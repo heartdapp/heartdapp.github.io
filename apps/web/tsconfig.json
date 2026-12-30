@@ -1,0 +1,9 @@
+{
+  "extends": ["astro/tsconfigs/strict", "@heartican/tsconfig/base.json"],
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "astro/client"]
+  },
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist"]
+}

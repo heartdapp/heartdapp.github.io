@@ -1,0 +1,26 @@
+{
+  "name": "@heartican/tui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.tsx",
+    "start": "bun src/index.tsx",
+    "build": "bun build src/index.tsx --compile --outfile dist/heartican",
+    "test": "bun test",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@heartican/client": "workspace:*",
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@heartican/tsconfig": "workspace:*",
+    "@types/bun": "~1.4.5",
+    "@types/react": "^19.3.4",
+    "ink-testing-library": "^4.0.0",
+    "react-devtools-core": "^8.0.1",
+    "typescript": "^6.0.3"
+  }
+}

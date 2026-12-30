@@ -1,0 +1,47 @@
+---
+import { status } from "../lib/status";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="heartican" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>{status.name}</title>
+  </head>
+  <body>
+    <main>
+      <h1>{status.name}</h1>
+      <dl>
+        <dt>Version</dt>
+        <dd>{status.version}</dd>
+        <dt>Commit</dt>
+        <dd>{status.commit}</dd>
+        <dt>Built</dt>
+        <dd><time datetime={status.builtAt}>{status.builtAt}</time></dd>
+      </dl>
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    margin: 0;
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1.5rem;
+  }
+  dd {
+    margin: 0;
+    font-family: ui-monospace, monospace;
+  }
+</style>
