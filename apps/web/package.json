@@ -10,7 +10,6 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@heartican/client": "workspace:*",
     "astro": "^7.5.5"
   },
   "devDependencies": {

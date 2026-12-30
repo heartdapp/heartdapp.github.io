@@ -1,5 +1,0 @@
-{
-  "extends": "@heartican/tsconfig/base.json",
-  "compilerOptions": { "jsx": "react-jsx", "types": ["bun"] },
-  "include": ["src"]
-}

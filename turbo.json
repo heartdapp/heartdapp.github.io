@@ -10,18 +10,9 @@
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
-    "test": {
-      "dependsOn": ["^test"]
-    },
     "dev": {
       "cache": false,
       "persistent": true
-    },
-    "@heartican/tui#dev": {
-      "cache": false,
-      "persistent": true,
-      "interactive": true,
-      "passThroughEnv": ["HEARTICAN_URL"]
     }
   }
 }
