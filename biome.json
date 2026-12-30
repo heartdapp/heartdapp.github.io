@@ -1,7 +1,23 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "formatter": { "indentStyle": "space", "indentWidth": 2 },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!packages/smart-rpc/src/core",
+      "!packages/smart-rpc/src/ethereum",
+      "!packages/smart-rpc/tests/core",
+      "!packages/smart-rpc/tests/ethereum"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2
+  },
   "overrides": [
     {
       "includes": ["**/*.astro"],

@@ -1,0 +1,45 @@
+{
+  "name": "@heartican/smart-rpc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JSON-RPC routing with failover, caching and rate-limit budgets for Ethereum and PulseChain.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ethereum": {
+      "types": "./dist/ethereum/index.d.ts",
+      "default": "./dist/ethereum/index.js"
+    },
+    "./pulsechain": {
+      "types": "./dist/pulsechain/index.d.ts",
+      "default": "./dist/pulsechain/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "viem": "^2.58.15"
+  },
+  "devDependencies": {
+    "@heartican/tsconfig": "workspace:*",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}
