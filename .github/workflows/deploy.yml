@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build:
     runs-on: ubuntu-latest
     permissions:
@@ -27,9 +30,6 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run typecheck
-      - run: bun run test
       - id: pages
         uses: actions/configure-pages@v6
       - run: bun run build --filter=@heartican/web
@@ -41,7 +41,7 @@ jobs:
           path: apps/web/dist
 
   deploy:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     permissions:
       pages: write

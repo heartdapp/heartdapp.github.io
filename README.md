@@ -17,10 +17,11 @@ bun install
 bun run dev        # runs in Turborepo's terminal UI
 bun run build
 bun run test
+bun run audit:rpc  # checks the live RPC endpoints for false data
 bun run typecheck
 bun run lint       # `bun run format` fixes what it can
 ```
 
 ## Deploy
 
-Every push to `main` runs the checks and deploys to GitHub Pages. The site URL and base path come from the repository's Pages settings, so custom domains need no code change.
+Every push to `main` deploys to GitHub Pages once the checks and the RPC security audit pass. Pull requests run the same checks. The site URL and base path come from the repository's Pages settings, so custom domains need no code change.

@@ -31,7 +31,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "audit:rpc": "vitest run --config vitest.audit.config.ts"
   },
   "dependencies": {
     "viem": "^2.58.15"
