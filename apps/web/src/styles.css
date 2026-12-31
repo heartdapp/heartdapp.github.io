@@ -294,7 +294,13 @@ a.wallet-row:not([href]),
   opacity: 0.7;
 }
 .account-balance {
+  font-variant-numeric: tabular-nums;
   opacity: 0.7;
+  transition: opacity 0.15s ease;
+}
+/* Still the last network's balance. */
+.account-balance[aria-busy="true"] {
+  opacity: 0.35;
 }
 .networks {
   display: grid;

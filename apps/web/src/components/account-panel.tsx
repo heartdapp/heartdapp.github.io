@@ -1,3 +1,4 @@
+import NumberFlow, { type Format } from "@number-flow/react";
 import { type Address as AddressType, formatUnits } from "viem";
 import {
   useBalance,
@@ -12,10 +13,10 @@ import { useCopy } from "../lib/use-copy";
 import { shortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 
-const amount = new Intl.NumberFormat(undefined, {
+const BALANCE_FORMAT: Format = {
   notation: "compact",
   maximumFractionDigits: 3,
-});
+};
 
 export function AccountPanel({
   address,
@@ -29,10 +30,15 @@ export function AccountPanel({
   const { chainId } = useConnection();
   const { data: ensName } = useEnsName({ chainId: mainnet.id, address });
   const chain = chains.find(({ id }) => id === chainId);
-  const { data: balance } = useBalance({
+  const { data: balance, isPlaceholderData } = useBalance({
     address,
     chainId: chain?.id,
-    query: { enabled: !!chain },
+    query: {
+      enabled: !!chain,
+      // Keep this account's last balance while another network's loads, so the digits can roll.
+      placeholderData: (last, query) =>
+        query?.queryKey[1].address === address ? last : undefined,
+    },
   });
   const {
     mutate: switchChain,
@@ -57,12 +63,18 @@ export function AccountPanel({
           {shortAddress(address)}
           <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
         </button>
-        <span className="account-balance">
-          {balance
-            ? `${amount.format(Number(formatUnits(balance.value, balance.decimals)))} ${balance.symbol}`
-            : chain
-              ? "…"
-              : "Choose a supported network"}
+        <span className="account-balance" aria-busy={isPlaceholderData}>
+          {balance && chain ? (
+            <NumberFlow
+              value={Number(formatUnits(balance.value, balance.decimals))}
+              format={BALANCE_FORMAT}
+              suffix={` ${balance.symbol}`}
+            />
+          ) : chain ? (
+            "…"
+          ) : (
+            "Choose a supported network"
+          )}
         </span>
       </div>
       <fieldset className="networks" disabled={switching}>
