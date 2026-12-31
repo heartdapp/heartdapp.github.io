@@ -10,12 +10,30 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "astro": "^7.5.5"
+    "@astrojs/react": "7.1.11",
+    "@coinbase/wallet-sdk": "4.4.0",
+    "@number-flow/react": "0.6.2",
+    "@safe-global/safe-apps-provider": "0.18.6",
+    "@safe-global/safe-apps-sdk": "9.1.0",
+    "@tanstack/react-query": "5.109.0",
+    "@wagmi/connectors": "8.2.5",
+    "@wagmi/core": "3.6.10",
+    "@walletconnect/ethereum-provider": "2.26.2",
+    "astro": "7.5.5",
+    "boring-avatars": "2.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "uqr": "0.1.3",
+    "vaul": "1.1.2",
+    "viem": "2.58.18",
+    "wagmi": "3.7.12"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@heartican/tsconfig": "workspace:*",
     "@types/node": "^24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "typescript": "^6.0.3"
   }
 }

@@ -1,0 +1,66 @@
+---
+import "../styles.css";
+import { Wallet } from "./wallet";
+---
+
+<header>
+  <a class="wordmark" href={import.meta.env.BASE_URL}>Heartican</a>
+  <Wallet client:load />
+</header>
+
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem
+      max(1rem, env(safe-area-inset-left));
+    background: Canvas;
+    border-bottom: 1px solid light-dark(#0000001f, #ffffff1f);
+  }
+  .wordmark {
+    color: inherit;
+    font-size: 1.125rem;
+    font-weight: 650;
+    text-decoration: none;
+  }
+  header :global(.connect-button) {
+    display: inline-flex;
+    align-items: center;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: CanvasText;
+    color: Canvas;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      opacity 0.15s ease,
+      transform 0.16s var(--ease-out);
+  }
+  .wordmark:focus-visible,
+  header :global(.connect-button:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+  header :global(.connect-button:active) {
+    transform: scale(0.97);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    header :global(.connect-button:hover) {
+      opacity: 0.85;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    header :global(.connect-button:active) {
+      transform: none;
+    }
+  }
+</style>

@@ -1,0 +1,45 @@
+# Known vulnerabilities that visitors cannot reach. Anything not listed here fails the check.
+# Remove an entry once its package can be upgraded.
+
+# css-what
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+# domutils
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+reason = "Runs only during the build, on SVG files from this repository. svgo does not support the fixed version."
+
+# zod
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+reason = "Used only by Reown's window, which this site never loads. Reown pins this version."

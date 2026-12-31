@@ -26,6 +26,36 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  # Fails on known high-severity vulnerabilities. The ignored ones are not reachable by visitors:
+  # domutils only runs in the build, and zod is only in Reown's window, which never loads.
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run audit:deps
+
+  # Checks the lockfile against https://osv.dev, which also lists malicious packages. Fails on any
+  # severity. Exceptions, with reasons, are in osv-scanner.toml.
+  osv-scan:
+    name: OSV scan
+    runs-on: ubuntu-latest
+    env:
+      OSV_VERSION: v2.8.1
+      OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install osv-scanner
+        run: |
+          curl -fsSL --retry 3 -o osv-scanner "https://github.com/google/osv-scanner/releases/download/$OSV_VERSION/osv-scanner_linux_amd64"
+          echo "$OSV_SHA256  osv-scanner" | sha256sum --check
+          chmod +x osv-scanner
+      - run: ./osv-scanner scan source --lockfile=bun.lock
+
   # Calls every default endpoint. Fails on false data or an unsafe address, not on an outage.
   rpc-audit:
     name: RPC security audit

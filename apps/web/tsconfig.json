@@ -1,6 +1,8 @@
 {
   "extends": ["astro/tsconfigs/strict", "@heartican/tsconfig/base.json"],
   "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node", "astro/client"]
   },

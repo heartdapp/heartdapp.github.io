@@ -1,4 +1,5 @@
 ---
+import Header from "../components/header.astro";
 import { status } from "../lib/status";
 ---
 
@@ -7,12 +8,13 @@ import { status } from "../lib/status";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="heartican" />
+    <meta name="description" content="Heartican" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
-    <title>{status.name}</title>
+    <title>Heartican</title>
   </head>
   <body>
+    <Header />
     <main>
       <h1>{status.name}</h1>
       <dl>
@@ -32,8 +34,15 @@ import { status } from "../lib/status";
     margin: 0;
     min-height: 100svh;
     display: grid;
-    place-items: center;
+    grid-template-rows: auto 1fr;
     font: 1rem/1.5 system-ui, sans-serif;
+  }
+  :global(html) {
+    color-scheme: light dark;
+  }
+  main {
+    place-self: center;
+    padding: 1rem;
   }
   dl {
     display: grid;
