@@ -21,4 +21,4 @@ Pull requests run the same checks as a deploy, from `checks.yml`:
 
 `contracts.yml` runs the last one every day too. There, a contract that could not be checked fails as well.
 
-The badges in the README show how each of these last went on `main`. They go by the names of the jobs, so a renamed job needs its new name there. Test coverage is counted by Codecov.
+Each badge in the README shows a result from the last deploy, and opens the report behind it. After every deploy, `.github/reports.mjs` writes both to the [`reports`](https://github.com/heartdapp/heartdapp.github.io/tree/reports) branch. It goes by the names of the jobs, so a renamed job needs its new name there.

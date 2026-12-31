@@ -6,15 +6,15 @@
 
 [Open the site](https://heartdapp.github.io/) · [Read the docs](https://heartdapp.github.io/docs/)
 
-<!-- Each check is one job of checks.yml, as it last ran on main. A renamed job needs its new name here. It also sends the coverage to Codecov. -->
+<!-- Each badge shows a result from the latest deploy, and opens the report behind it. .github/reports.mjs writes both. -->
 
-[![Deploy](https://img.shields.io/github/actions/workflow/status/heartdapp/heartdapp.github.io/deploy.yml?branch=main&label=deploy&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![Unit tests](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20Lint%2C%20types%2C%20tests%2C%20build&label=unit%20tests&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![Test coverage](https://img.shields.io/codecov/c/github/heartdapp/heartdapp.github.io/main?label=test%20coverage&style=flat-square)](https://app.codecov.io/gh/heartdapp/heartdapp.github.io)
-[![RPC security audit](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20RPC%20security%20audit&label=RPC%20security%20audit&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![Dependency audit](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20Dependency%20audit&label=dependency%20audit&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![OSV-Scanner](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20OSV%20scan&label=OSV-Scanner&style=flat-square)](https://google.github.io/osv-scanner/)
-[![Contracts and ABIs](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20Contracts%20and%20ABIs&label=contracts%20verified&style=flat-square)](https://heartdapp.github.io/docs/contracts/)
+[![Deploy](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Fdeploy.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/deploy.md)
+[![Unit tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Ftests.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/tests.md)
+[![Test coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Fcoverage.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/coverage.md)
+[![RPC security audit](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Frpc.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/rpc.md)
+[![Dependency audit](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Fdependencies.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/dependencies.md)
+[![OSV-Scanner](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Fosv.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/osv.md)
+[![Contracts verified](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fheartdapp%2Fheartdapp.github.io%2Freports%2Fcontracts.json&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/blob/reports/contracts.md)
 
 </div>
 
