@@ -1,12 +1,11 @@
-import { connect, reconnect } from "@wagmi/core";
-import { useEffect, useRef } from "react";
-import { useAccountEffect, useConfig } from "wagmi";
+import { connect } from "@wagmi/core";
+import { useEffect } from "react";
+import { useConfig, useConnectionEffect } from "wagmi";
 import {
   findWalletConnect,
   hasWalletConnectStorage,
   purgeWalletConnectStorage,
 } from "../lib/walletconnect";
-import { useConnectModal } from "./connect-modal-provider";
 
 const PROVIDER_TIMEOUT_MS = 6_000;
 const RETRY_MS = 2_000;
@@ -32,14 +31,8 @@ type SessionProvider = {
  */
 export function WalletSession() {
   const config = useConfig();
-  const { open } = useConnectModal();
-  const modalOpen = useRef(open);
 
-  useEffect(() => {
-    modalOpen.current = open;
-  }, [open]);
-
-  useAccountEffect({ onDisconnect: purgeWalletConnectStorage });
+  useConnectionEffect({ onDisconnect: purgeWalletConnectStorage });
 
   useEffect(() => {
     let disposed = false;
@@ -48,13 +41,8 @@ export function WalletSession() {
 
     const resume = async () => {
       const connector = findWalletConnect(config);
-      // Starting the provider opens a socket, so do it only for a saved session.
-      if (!connector || !hasWalletConnectStorage()) {
-        if (!modalOpen.current && config.state.status === "disconnected") {
-          await reconnect(config);
-        }
-        return;
-      }
+      // Starting the provider contacts Reown, so do it only for a saved session.
+      if (!connector || !hasWalletConnectStorage()) return;
 
       // The provider can hang while a phone's network wakes up.
       const provider = (await Promise.race([

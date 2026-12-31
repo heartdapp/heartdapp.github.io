@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { WagmiProvider } from "wagmi";
 import { config } from "../lib/wagmi";
+import { startWalletConnect } from "../lib/walletconnect";
 import { ConnectButton } from "./connect-button";
-import { ConnectModalProvider } from "./connect-modal-provider";
+import { WalletDialog } from "./wallet-dialog";
 import { WalletSession } from "./wallet-session";
 
 /** The header's wallet control, with the providers it needs. */
 export function Wallet() {
+  const [open, setOpen] = useState(false);
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -16,14 +18,19 @@ export function Wallet() {
         },
       }),
   );
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
-        <ConnectModalProvider>
-          <WalletSession />
-          <ConnectButton />
-        </ConnectModalProvider>
+        <WalletSession />
+        <ConnectButton
+          onClick={() => {
+            if (config.state.status !== "connected") startWalletConnect(config);
+            setOpen(true);
+          }}
+        />
+        <WalletDialog open={open} onClose={close} />
       </QueryClientProvider>
     </WagmiProvider>
   );

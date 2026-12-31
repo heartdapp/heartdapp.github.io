@@ -26,6 +26,19 @@ jobs:
       - run: bun run test
       - run: bun run build
 
+  # Fails on known high-severity vulnerabilities. The ignored ones are not reachable by visitors:
+  # domutils only runs in the build, and zod's needs a page to send itself oversized data.
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run audit:deps
+
   # Calls every default endpoint. Fails on false data or an unsafe address, not on an outage.
   rpc-audit:
     name: RPC security audit

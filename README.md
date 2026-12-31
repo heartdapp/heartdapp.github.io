@@ -18,13 +18,16 @@ bun run dev        # runs in Turborepo's terminal UI
 bun run build
 bun run test
 bun run audit:rpc  # checks the live RPC endpoints for false data
+bun run audit:deps # checks dependencies for known vulnerabilities
 bun run typecheck
 bun run lint       # `bun run format` fixes what it can
 ```
 
 ### Wallets
 
-The header's connect button uses wagmi and a vendored ConnectKit. WalletConnect and the Robinhood, Phantom, Rainbow and mobile MetaMask rows need a [Reown](https://cloud.reown.com) project ID. Copy `apps/web/.env.example` to `apps/web/.env` and set it there. For the deployed site, set the `WALLETCONNECT_PROJECT_ID` repository variable. Without one, those rows are hidden.
+The connect button lists installed wallets, Coinbase Wallet and WalletConnect, using wagmi. WalletConnect opens [Reown](https://dashboard.walletconnect.com)'s own window, and needs a project ID. Copy `apps/web/.env.example` to `apps/web/.env` and set it there. For the deployed site, set the `WALLETCONNECT_PROJECT_ID` repository variable. Without one, WalletConnect is hidden.
+
+The page has a content security policy in `apps/web/astro.config.ts`. A new server, such as another RPC endpoint, must be added there or the browser blocks it.
 
 ## Deploy
 
