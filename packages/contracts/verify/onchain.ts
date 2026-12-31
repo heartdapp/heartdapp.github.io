@@ -17,6 +17,8 @@ export const rpcUrls: Record<ChainId, [string, string]> = {
 
 /** What one endpoint says a contract is. A missing value means the contract has no such getter. */
 export interface OnchainState {
+  /** The bytecode that runs. For a proxy, the implementation's. */
+  code?: Hex;
   codeHash?: Hex;
   implementation?: Address;
   implementationCodeHash?: Hex;
@@ -55,13 +57,7 @@ const IMPLEMENTATION_SLOTS: Hex[] = [
 
 const lower = (address: string) => address.toLowerCase() as Address;
 
-async function getCodeHash(
-  client: PublicClient,
-  address: Address,
-): Promise<Hex | undefined> {
-  const code = await client.getCode({ address });
-  return code && keccak256(code);
-}
+const hashOf = (code: Hex | undefined) => code && keccak256(code);
 
 async function readImplementationSlot(
   client: PublicClient,
@@ -85,14 +81,15 @@ export async function readContracts(
     transport: http(url, {
       batch: { batchSize: 20 },
       retryCount: 4,
-      timeout: 20_000,
+      // They answer in under a second. Now and then a request hangs, and asking again is quicker.
+      timeout: 8_000,
     }),
   });
   const servedChain = await client.getChainId();
   if (servedChain !== chainId) throw new Error(`serves chain ${servedChain}`);
 
-  const [codeHashes, answers] = await Promise.all([
-    Promise.all(contracts.map(({ address }) => getCodeHash(client, address))),
+  const [codes, answers] = await Promise.all([
+    Promise.all(contracts.map(({ address }) => client.getCode({ address }))),
     client.multicall({
       multicallAddress: MULTICALL3,
       contracts: contracts.flatMap(({ address }) =>
@@ -106,7 +103,8 @@ export async function readContracts(
       const get = (getter: (typeof GETTERS)[number]) =>
         answers[index * GETTERS.length + GETTERS.indexOf(getter)]?.result;
       const state: OnchainState = {
-        codeHash: codeHashes[index],
+        code: codes[index],
+        codeHash: hashOf(codes[index]),
         name: get("name") as string | undefined,
         symbol: get("symbol") as string | undefined,
         decimals: get("decimals") as number | undefined,
@@ -122,10 +120,8 @@ export async function readContracts(
           : await readImplementationSlot(client, contract.address);
         if (implementation) {
           state.implementation = implementation;
-          state.implementationCodeHash = await getCodeHash(
-            client,
-            implementation,
-          );
+          state.code = await client.getCode({ address: implementation });
+          state.implementationCodeHash = hashOf(state.code);
         }
       }
       return state;

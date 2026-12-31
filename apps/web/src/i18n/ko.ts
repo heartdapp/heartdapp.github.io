@@ -22,6 +22,8 @@ export const ko: Messages = {
   mode: "모드",
   demo: "데모",
   live: "실제",
+  readOnly:
+    "실제 모드는 지금은 읽기 전용입니다. 사용해 보려면 메뉴에서 데모로 전환하세요.",
   order: "주문",
   market: "시장가",
   marketDetail: "현재 최적 가격으로 즉시 스왑합니다.",
@@ -78,6 +80,7 @@ export const ko: Messages = {
   connectToSee: "자산을 보려면 지갑을 연결하거나 추가하세요.",
   noPrices: "보유한 토큰 중 가격이 있는 토큰이 없습니다.",
   noTokens: "지갑에 목록에 있는 토큰이 없습니다.",
+  bridgedTokens: "브리지 토큰 {count}개",
   notCounted: "가격 정보가 없어 제외됨: {symbols}",
   loadFailed: "불러오지 못함: {networks}.",
   loadFailedPartial: "불러오지 못함: {networks}. 잔액이 완전하지 않습니다.",
@@ -131,9 +134,6 @@ export const ko: Messages = {
   extended: "연장됨",
   keep: "보유",
   stakeCopies: "이 지갑의 자산은 브리지로 온 것이라 스테이킹할 수 없습니다.",
-  stakesConnect:
-    "종료, 발행, 받기를 하려면 이 스테이킹이 있는 지갑을 연결하세요.",
-  stakesNone: "연결된 지갑에 이 스테이킹이 없습니다.",
   mintHint: "스테이킹마다 별도의 거래로 발행합니다.",
   rewardHint: "보상마다 별도의 거래로 받습니다. 보상은 만료되지 않습니다.",
   bonusHint: "네트워크마다 별도의 거래로 받습니다.",
@@ -241,6 +241,8 @@ export const ko: Messages = {
   claimReady:
     "준비되었습니다. Ethereum에서 거래를 한 번 더 하면 받을 수 있습니다. 기한은 없습니다.",
   claimConnect: "준비되었습니다. 받으려면 지갑을 연결하세요.",
+  claimElsewhere:
+    "준비되었습니다. 실제 모드는 지금은 읽기 전용이므로 bridge.pulsechain.com에서 받으세요. 기한은 없습니다.",
   stepSent: "{network}에서 전송",
   stepConfirmed: "{network}에서 확인",
   stepSigned: "브리지 서명",
@@ -262,6 +264,47 @@ export const ko: Messages = {
   sendUnconfirmed:
     "네트워크로 보냈지만 아직 확인되지 않았습니다. 다시 시도하기 전에 거래를 확인하세요.",
   demoSent: "데모입니다. 실제 거래는 이루어지지 않았습니다.",
+  oneStake: "{symbol} 스테이킹",
+  started: "시작일",
+  term: "기간",
+  daysServed: "{days}일 중 {served}일",
+  stakeId: "스테이킹 ID",
+  hedronMinted: "발행한 Hedron",
+  lastAdded: "마지막 추가일",
+  pool: "풀",
+  bonusNeeds: "보너스에 필요한 금액",
+  nextBonus: "다음 보너스",
+  poolStake: "풀의 스테이킹",
+  poolPart: "내 비율",
+  poolHolds: "풀이 보유한 스테이킹이라 직접 종료할 수 없습니다.",
+  previewOnly: "미리보기입니다. 실행하려면 {wallet} 지갑을 연결하세요.",
+  tokenize: "NFT로 바꾸기",
+  tokenizeNote:
+    "Hedron이 이 스테이킹을 나타내는 NFT를 만듭니다. NFT를 가진 사람이 스테이킹의 주인입니다. 언제든지 해제할 수 있습니다.",
+  tokenized: "NFT로 바뀜",
+  borrow: "Hedron 빌리기",
+  borrowNote:
+    "이 스테이킹이 전체 기간 동안 아직 발행하지 않은 HDRN을 Hedron이 모두 빌려줍니다. 이자와 함께 갚기 전에는 스테이킹을 종료하거나 Hedron을 발행할 수 없습니다. 30일마다 한 번씩 갚아야 합니다.",
+  borrowed: "빌림",
+  pay: "한 번 갚기",
+  payNote: "대출의 다음 상환분입니다.",
+  paymentMade: "상환됨",
+  loanDeadline:
+    "더 갚지 않으면 {date}부터 누구나 이 스테이킹을 가져갈 수 있습니다.",
+  loanOverdue:
+    "상환이 90일 넘게 밀려 지금 누구나 이 스테이킹을 가져갈 수 있습니다.",
+  sell: "Icosa에 팔기",
+  sellNote:
+    "스테이킹과 그 안의 HEX는 모두 영원히 Icosa의 것이 됩니다. 되돌릴 수 없습니다.",
+  sold: "판매됨",
+  youGet: "받는 금액",
+  youPay: "내는 금액",
+  youGiveUp: "넘기는 것",
+  wrap: "랩핑",
+  unwrapToken: "언랩핑",
+  wrapNote:
+    "{wrapped}은(는) 토큰 형태의 {symbol}이며 가치가 항상 같습니다. 언제든지 다시 바꿀 수 있습니다.",
+  wrapped: "랩핑됨",
   viewTransaction: "거래 보기",
   done: "완료",
 };

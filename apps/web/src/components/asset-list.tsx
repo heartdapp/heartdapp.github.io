@@ -1,7 +1,7 @@
 import { type CSSProperties, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
-import type { Stake } from "../lib/stakes";
+import type { ChainStaking, Stake } from "../lib/stakes";
 import type { ChainSnapshot, Holding, PriceOf } from "../lib/valuation";
 import { AssetSummary } from "./asset";
 import { AssetScreens } from "./asset-screens";
@@ -24,17 +24,19 @@ const same = (a: Holding, b: Holding) =>
 export function AssetList({
   assets,
   stakes,
+  chains,
   priceOf,
-  accounts,
+  wallets,
   connected,
   own,
 }: {
   assets: Holding[];
   /** Every stake in the wallets. */
   stakes: Stake[];
+  chains: ChainStaking[];
   priceOf: PriceOf;
-  /** Every wallet on the page. The connected one is first. */
-  accounts: Address[];
+  /** Every wallet on the page, with its own part of the assets. The connected one is first. */
+  wallets: { account: Address; assets: Holding[] }[];
   connected: Address | undefined;
   /** The connected wallet's part of the portfolio. */
   own: ChainSnapshot[];
@@ -45,6 +47,10 @@ export function AssetList({
   const row = useRef<HTMLButtonElement>(null);
   const shown =
     chosen && (assets.find((one) => same(one, chosen)) ?? emptied(chosen));
+  const parts = wallets.flatMap(({ account, assets }) => {
+    const held = shown && assets.find((one) => same(one, shown));
+    return held ? [{ account, held }] : [];
+  });
 
   return (
     <>
@@ -79,7 +85,9 @@ export function AssetList({
         {shown?.staked && (
           <StakedScreens
             asset={shown}
+            parts={parts}
             stakes={stakes.filter(({ asset }) => asset === shown.symbol)}
+            chains={chains}
             priceOf={priceOf}
             connected={connected}
             own={own}
@@ -88,8 +96,9 @@ export function AssetList({
         {shown && !shown.staked && (
           <AssetScreens
             asset={shown}
+            parts={parts}
             priceOf={priceOf}
-            accounts={accounts}
+            accounts={wallets.map(({ account }) => account)}
             connected={connected}
             own={own}
           />

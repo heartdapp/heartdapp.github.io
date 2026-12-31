@@ -85,6 +85,15 @@ describe("contracts.json", () => {
     }
   });
 
+  it("has a contract for every ABI, so `verify:contracts` checks them all", () => {
+    const used = new Set(contracts.map(({ abi }) => `${abi}Abi`));
+    // The standard itself. The next test compares every ERC-20 with it.
+    const standard = "erc20Abi";
+    expect(
+      Object.keys(abis).filter((name) => name !== standard && !used.has(name)),
+    ).toEqual([]);
+  });
+
   it("gives every ERC-20 an ABI with the standard functions", () => {
     const selectors = (abi: Abi) =>
       abi

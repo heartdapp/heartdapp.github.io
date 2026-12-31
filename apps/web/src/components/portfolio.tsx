@@ -1,48 +1,65 @@
-import NumberFlow from "@number-flow/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
-import { getAddress } from "viem";
-import { useConnection, WagmiContext } from "wagmi";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type Address, getAddress } from "viem";
+import { useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import { DEMO_ACCOUNT } from "../lib/demo";
-import { DOLLARS_FORMAT, formatShare, formatUsd } from "../lib/format";
+import {
+  formatCompact,
+  formatShare,
+  formatUsd,
+  type RollingKind,
+} from "../lib/format";
+import { NetworkProvider } from "../lib/network";
 import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
-import { queryClient } from "../lib/query-client";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { denomination, language, mode } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
 import { useStakes } from "../lib/stake-query";
-import { stakedAmounts, stakedHoldings } from "../lib/stakes";
+import { type Stake, stakedAmounts, stakedHoldings } from "../lib/stakes";
 import { tokenColor } from "../lib/token-colors";
 import { useHydrated } from "../lib/use-hydrated";
 import {
   byValue,
+  type ChainAmount,
+  type ChainSnapshot,
+  type Holding,
   priceBySymbol,
   type Slice,
+  tokensOn,
   toSlices,
   valuePortfolio,
 } from "../lib/valuation";
-import { config } from "../lib/wagmi";
 import { useTokenPlace } from "./asset";
 import { AssetList } from "./asset-list";
+import { BreakdownScreens } from "./breakdown";
+import { DemoMark } from "./demo-badge";
+import { EdgeGlow } from "./edge-glow";
+import { FloatingDrawer } from "./floating-drawer";
+import { CountUp, RollingNumber } from "./rolling-text";
 import { Transfers } from "./transfers";
 import { WalletActions } from "./wallet-actions";
 import "./portfolio.css";
 
-const units = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumFractionDigits: 3,
-});
-
 const colorOf = (slice: Slice) =>
   slice.includes ? "var(--other)" : tokenColor(slice.symbol);
 
-function Distribution({ slices }: { slices: Slice[] }) {
+/** Each place keeps its element whichever token is in it, so a new order slides and recolors instead of starting over. */
+const rankOf = ({ includes }: Slice, index: number) =>
+  includes ? "other" : index;
+
+function Distribution({
+  slices,
+  onOpen,
+}: {
+  slices: Slice[];
+  /** Shows every asset. */
+  onOpen: () => void;
+}) {
   const t = useTranslate();
   const inUnits = denomination.use() === "units";
   // "Other" mixes tokens, so its total is always in dollars.
   const format = ({ usd, amount }: { usd: number; amount?: number }) =>
-    inUnits && amount !== undefined ? units.format(amount) : formatUsd(usd);
+    inUnits && amount !== undefined ? formatCompact(amount) : formatUsd(usd);
   const nameOf = ({ symbol, includes }: Slice) =>
     includes ? t("other") : symbol;
   const [active, setActive] = useState<number>();
@@ -58,18 +75,21 @@ function Distribution({ slices }: { slices: Slice[] }) {
         <div className="portfolio-bar">
           {slices.map((slice, index) => (
             <button
-              key={slice.symbol}
+              key={rankOf(slice, index)}
               type="button"
               className="portfolio-segment"
-              style={{
-                flexGrow: slice.share,
-                background: colorOf(slice),
-              }}
+              style={
+                {
+                  "--share": slice.share,
+                  background: colorOf(slice),
+                } as CSSProperties
+              }
               aria-label={`${nameOf(slice)}: ${format(slice)}, ${formatShare(slice.share)}`}
               onPointerEnter={() => setActive(index)}
               onPointerLeave={() => setActive(undefined)}
               onFocus={() => setActive(index)}
               onBlur={() => setActive(undefined)}
+              onClick={onOpen}
             />
           ))}
         </div>
@@ -96,18 +116,29 @@ function Distribution({ slices }: { slices: Slice[] }) {
         )}
       </div>
       <ul className="portfolio-legend">
-        {slices.map((slice) => (
-          <li key={slice.symbol}>
+        {slices.map((slice, index) => (
+          <li
+            key={rankOf(slice, index)}
+            style={{ "--index": index } as CSSProperties}
+          >
             <span
               className="portfolio-dot"
               style={{ background: colorOf(slice) }}
             />
             {nameOf(slice)}
-            <span className="portfolio-share">
-              {inUnits && slice.amount !== undefined
-                ? units.format(slice.amount)
-                : formatShare(slice.share)}
-            </span>
+            {inUnits && slice.amount !== undefined ? (
+              <LegendNumber
+                value={slice.amount}
+                as="compact"
+                text={formatCompact(slice.amount)}
+              />
+            ) : (
+              <LegendNumber
+                value={slice.share}
+                as="share"
+                text={formatShare(slice.share)}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -115,22 +146,70 @@ function Distribution({ slices }: { slices: Slice[] }) {
   );
 }
 
-/** The total. Its digits roll whenever it changes. */
-function Balance({ usd }: { usd: number }) {
-  const tiny = usd > 0 && usd < 0.01;
+/** As wide as its final text from the start, so counting up to it moves nothing beside it. */
+function LegendNumber({
+  text,
+  ...number
+}: {
+  value: number;
+  as: RollingKind;
+  text: string;
+}) {
   return (
-    <NumberFlow
-      value={tiny ? 0.01 : usd}
-      prefix={tiny ? "<" : undefined}
-      locales="en-US"
-      format={DOLLARS_FORMAT}
-    />
+    <span className="portfolio-share" style={{ minWidth: `${text.length}ch` }}>
+      <CountUp {...number} />
+    </span>
   );
+}
+
+/** Stakes and the slower network usually follow the first tokens within this time. */
+const SPLIT_WAIT_MS = 1_000;
+
+/** Whether everything has loaded, or some of it has and the rest takes too long. The bar fills once, not for each part. */
+function useSplitReady(ready: boolean, loading: boolean) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => setLate(true), SPLIT_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [ready]);
+  return ready && (late || !loading);
+}
+
+/** More of the bridge's copies than this are counted, not listed. Hardly any of them has a market. */
+const MOST_COPIES = 2;
+
+/** Names whatever has no price, and so isn't in the total. */
+function useUncounted(holdings: Holding[]) {
+  const t = useTranslate();
+  const placeOf = useTokenPlace();
+  const missing = ({ chains }: Holding) =>
+    chains.filter(({ usd }) => usd === undefined);
+  const isCopy = ({ symbol, chainId }: ChainAmount) =>
+    tokensOn(chainId).some(
+      (token) => token.symbol === symbol && token.tags.includes("bridged"),
+    );
+  const copies = holdings.flatMap(missing).filter(isCopy).length;
+  const listsAll = copies <= MOST_COPIES;
+  const names = holdings.flatMap((holding) => {
+    const { symbol, usd } = holding;
+    const places = missing(holding).filter((one) => listsAll || !isCopy(one));
+    if (places.length === 0) return [];
+    // A token can have a price on one chain and none on the other.
+    return usd === undefined
+      ? symbol
+      : `${symbol} (${places.map(placeOf).join("; ")})`;
+  });
+  return listsAll
+    ? names
+    : [...names, t("bridgedTokens", { count: String(copies) })];
 }
 
 function PortfolioCard() {
   const t = useTranslate();
-  const placeOf = useTokenPlace();
   const chosen = language.use();
   const demo = mode.use() === "demo";
   const connection = useConnection();
@@ -164,25 +243,37 @@ function PortfolioCard() {
     stakedAmounts(staked.stakes),
     priceOf,
   );
-  const assets = [
-    ...valuePortfolio(snapshots, [], priceOf).holdings,
-    ...stakedHoldings(staked.stakes, priceOf),
-  ].sort(byValue);
+  const assetsOf = (held: ChainSnapshot[], stakes: Stake[]) => [
+    ...valuePortfolio(held, [], priceOf).holdings,
+    ...stakedHoldings(stakes, priceOf),
+  ];
+  const assets = assetsOf(snapshots, staked.stakes).sort(byValue);
+  const heldBy = (one: Address) =>
+    reads.flatMap(({ query, account }) =>
+      account === one ? (query.data ?? []) : [],
+    );
+  const wallets = accounts.map((account) => ({
+    account,
+    assets: assetsOf(
+      heldBy(account),
+      staked.stakes.filter(({ owner }) => owner === account),
+    ),
+  }));
   const connected = address && getAddress(address);
   const slices = toSlices(valuation);
-  // A token can have a price on one chain and none on the other.
-  const uncounted = valuation.holdings.flatMap(({ symbol, usd, chains }) => {
-    const missing = chains.filter((chain) => chain.usd === undefined);
-    if (missing.length === 0) return [];
-    return usd === undefined
-      ? symbol
-      : `${symbol} (${missing.map(placeOf).join("; ")})`;
-  });
-  const own = reads.flatMap(({ query, account }) =>
-    connected && account === connected ? (query.data ?? []) : [],
-  );
+  const uncounted = useUncounted(valuation.holdings);
+  const own = connected ? heldBy(connected) : [];
   // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
   const ready = snapshots.length > 0;
+  const splitReady = useSplitReady(ready, loading);
+  const title = (
+    <>
+      <DemoMark />
+      {t("balance")}
+    </>
+  );
+  const [breakdown, setBreakdown] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
 
   return (
     <>
@@ -193,15 +284,26 @@ function PortfolioCard() {
       >
         <div className="portfolio-header">
           <h1 id="portfolio-title">
-            {t("balance")}
-            {demo && <span className="portfolio-demo">{t("demo")}</span>}
+            {valuation.holdings.length > 0 ? (
+              <button
+                ref={opener}
+                type="button"
+                className="portfolio-open"
+                aria-haspopup="dialog"
+                onClick={() => setBreakdown(true)}
+              >
+                {title}
+              </button>
+            ) : (
+              title
+            )}
           </h1>
           <strong className="portfolio-balance">
-            {ready ? <Balance usd={valuation.total} /> : "—"}
+            {ready ? <RollingNumber value={valuation.total} as="usd" /> : "—"}
           </strong>
         </div>
-        {slices.length > 0 ? (
-          <Distribution slices={slices} />
+        {splitReady && slices.length > 0 ? (
+          <Distribution slices={slices} onOpen={() => setBreakdown(true)} />
         ) : (
           <>
             <div className="portfolio-bar portfolio-bar-empty" />
@@ -240,14 +342,24 @@ function PortfolioCard() {
           </p>
         )}
       </section>
+      <FloatingDrawer
+        open={breakdown}
+        onOpenChange={setBreakdown}
+        returnFocus={() => opener.current?.focus({ preventScroll: true })}
+      >
+        <BreakdownScreens
+          title={title}
+          valuation={valuation}
+          uncounted={uncounted}
+        />
+      </FloatingDrawer>
       <Transfers accounts={accounts} connected={connected} own={own} />
       <AssetList
-        // Starts over, so nothing typed in one mode is left in the other.
-        key={demo ? "demo" : "live"}
         assets={assets}
         stakes={staked.stakes}
+        chains={staked.chains}
         priceOf={priceOf}
-        accounts={accounts}
+        wallets={wallets}
         connected={connected}
         own={own}
       />
@@ -258,11 +370,9 @@ function PortfolioCard() {
 /** Everything in the connected and saved wallets. It shares the header's wallet connection through the wagmi config. */
 export function Portfolio() {
   return (
-    // Not WagmiProvider: a second one would reset the connection the header restores.
-    <WagmiContext value={config}>
-      <QueryClientProvider client={queryClient}>
-        <PortfolioCard />
-      </QueryClientProvider>
-    </WagmiContext>
+    <NetworkProvider>
+      <PortfolioCard />
+      <EdgeGlow />
+    </NetworkProvider>
   );
 }

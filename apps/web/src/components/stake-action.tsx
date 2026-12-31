@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import { isDeclined } from "../lib/declined";
-import { demoAction, isDemo } from "../lib/demo";
+import { dayFormat } from "../lib/format";
 import { language } from "../lib/settings";
 import {
   type ActionStep,
@@ -17,7 +17,6 @@ export function useStakeAction(account: Address) {
   const t = useTranslate();
   const [waiting, setWaiting] = useState<{ step: ActionStep; taker: string }>();
   const transaction = useTransaction((config, action: StakeAction) => {
-    if (isDemo(account)) return demoAction(action);
     const taker = takerOf(action) ?? "";
     return sendAction(config, account, action, (step) =>
       setWaiting({ step, taker }),
@@ -49,11 +48,7 @@ export function ActionError({ error }: { error: Error | null }) {
   );
 }
 
-/** Contracts count days in UTC. */
 export function useDate() {
-  const format = new Intl.DateTimeFormat(language.use(), {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  });
+  const format = dayFormat(language.use());
   return (day: number) => format.format(day);
 }

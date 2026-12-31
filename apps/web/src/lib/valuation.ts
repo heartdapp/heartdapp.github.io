@@ -1,5 +1,5 @@
 import { type Contract, contracts, tokenList } from "@heartican/contracts";
-import { formatUnits } from "viem";
+import { type Address, formatUnits } from "viem";
 
 /** What a pool says about its price: Uniswap V3's square root price, or the reserves of a V2 pair. */
 export type PoolState =
@@ -43,6 +43,12 @@ export interface Holding {
   amount: number;
   /** The same total by token and chain. The price can differ between them, or be missing on one. */
   chains: ChainAmount[];
+}
+
+/** What one wallet has of an asset. */
+export interface WalletPart {
+  account: Address;
+  held: Holding;
 }
 
 export interface Valuation {
@@ -209,7 +215,7 @@ export interface Slice extends Omit<PricedHolding, "amount" | "chains"> {
 }
 
 /** The largest holdings, then everything else as "Other", which is listed even when it is empty. */
-export function toSlices({ holdings, total }: Valuation, largest = 6): Slice[] {
+export function toSlices({ holdings, total }: Valuation, largest = 5): Slice[] {
   if (total <= 0) return [];
   const priced = holdings.filter(
     (holding): holding is PricedHolding => holding.usd !== undefined,

@@ -6,7 +6,6 @@ import {
   multicall,
   readContract,
   simulateContract,
-  writeContract,
 } from "@wagmi/core";
 import {
   type Address,
@@ -25,10 +24,11 @@ import {
   slice,
   TransactionReceiptNotFoundError,
 } from "viem";
-import { type AllowStep, allow, switchTo } from "./allowance";
+import { type AllowStep, allow } from "./allowance";
 import { STAKEABLE } from "./stakes";
 import type { ChainId } from "./transfer";
 import { tokensOn } from "./valuation";
+import { switchTo, writeContract } from "./wallet";
 
 /*
  * The PulseChain bridge, as bridge.pulsechain.com uses it. A token bridge on each chain locks or burns
@@ -36,7 +36,7 @@ import { tokensOn } from "./valuation";
  * To PulseChain, the validators deliver it. To Ethereum, someone has to claim it with their signatures.
  */
 
-/** Only the functions used here. A test compares them with the contracts' full ABIs. */
+/** Only the functions used here. tests/abis.test.ts compares them with the contracts. */
 export const bridgeAbis = {
   homeAmb: parseAbi([
     "event UserRequestForSignature(bytes32 indexed messageId, bytes encodedData)",
@@ -423,11 +423,12 @@ export const isOpen = ({ stage }: BridgeStatus) =>
 export const arrivesByItself = (from: ChainId) => from === ETHEREUM;
 
 /** Both chains' blocks come at a steady pace. */
-const BLOCK_SECONDS: Record<ChainId, number> = {
+export const BLOCK_SECONDS: Record<ChainId, number> = {
   [ETHEREUM]: 12,
   [PULSECHAIN]: 10,
 };
-const CONFIRMATIONS = 65;
+/** How many blocks the bridge waits for before it carries something over. */
+export const CONFIRMATIONS = 65;
 /** The validators usually take this long once they can sign. */
 const SIGNING_SECONDS = 120;
 
@@ -671,13 +672,13 @@ export async function readArrived(
 }
 
 /** What the token bridges tell each other. A router's transfer has the real receiver in its own data. */
-const deliveryAbi = parseAbi([
-  "function handleBridgedTokens(address token, address recipient, uint256 value)",
-  "function handleBridgedTokensAndCall(address token, address recipient, uint256 value, bytes data)",
-  "function handleNativeTokens(address token, address recipient, uint256 value)",
-  "function handleNativeTokensAndCall(address token, address recipient, uint256 value, bytes data)",
-  "function deployAndHandleBridgedTokens(address token, string name, string symbol, uint8 decimals, address recipient, uint256 value)",
-  "function deployAndHandleBridgedTokensAndCall(address token, string name, string symbol, uint8 decimals, address recipient, uint256 value, bytes data)",
+export const deliveryAbi = parseAbi([
+  "function handleBridgedTokens(address _token, address _recipient, uint256 _value)",
+  "function handleBridgedTokensAndCall(address _token, address _recipient, uint256 _value, bytes _data)",
+  "function handleNativeTokens(address _token, address _recipient, uint256 _value)",
+  "function handleNativeTokensAndCall(address _token, address _recipient, uint256 _value, bytes _data)",
+  "function deployAndHandleBridgedTokens(address _token, string _name, string _symbol, uint8 _decimals, address _recipient, uint256 _value)",
+  "function deployAndHandleBridgedTokensAndCall(address _token, string _name, string _symbol, uint8 _decimals, address _recipient, uint256 _value, bytes _data)",
 ]);
 /** A message's own header: its ID, both contracts, the gas, and how long the two chain IDs after it are. */
 const HEADER_BYTES = 79;

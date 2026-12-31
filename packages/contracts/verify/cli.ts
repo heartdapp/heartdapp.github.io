@@ -1,26 +1,34 @@
 /**
  * Checks every contract in the index against two RPC endpoints and a block explorer.
- * Exits with 1 if anything differs or could not be checked.
+ * Exits with 1 if anything differs or could not be checked. With `--allow-outage`, only if anything differs.
  */
 import type { Abi } from "viem";
 import * as abis from "../src/abis/index.js";
 import {
+  type Address,
   type ChainId,
   type Contract,
   chains,
   contracts,
   getToken,
 } from "../src/index.js";
+import { compareBytecode } from "./bytecode.js";
 import { compareOnchain, compareSource } from "./compare.js";
-import { getVerifiedSource } from "./explorers.js";
+import {
+  FALLBACK_BUDGET_MS,
+  getVerifiedSource,
+  type Lookup,
+} from "./explorers.js";
 import { readContracts, rpcUrls } from "./onchain.js";
 
 /** Requests in flight per explorer, kept low because Etherscan's limit is shared with other people. */
 const EXPLORER_CONCURRENCY = 3;
 /** How long to keep retrying a busy explorer. */
 const EXPLORER_BUDGET_MS = 45_000;
+const allowOutage = process.argv.includes("--allow-outage");
 
 const abiByExport = new Map<string, Abi>(Object.entries(abis));
+const abiOf = ({ abi }: Contract) => abiByExport.get(`${abi}Abi`) ?? [];
 
 interface Report {
   problems: string[];
@@ -44,11 +52,11 @@ async function checkOnchain(
         const states = await readContracts(url, chainId, list);
         list.forEach((contract, index) => {
           const token = getToken(chainId, contract.address);
-          for (const problem of compareOnchain(
-            contract,
-            token,
-            states[index] ?? {},
-          )) {
+          const state = states[index] ?? {};
+          for (const problem of [
+            ...compareOnchain(contract, token, state),
+            ...compareBytecode(contract, abiOf(contract), state.code),
+          ]) {
             reports[index]?.problems.push(`${host}: ${problem}`);
           }
         });
@@ -67,19 +75,25 @@ async function checkExplorer(
   reports: Report[],
 ): Promise<void> {
   const deadline = Date.now() + EXPLORER_BUDGET_MS;
+  const answers = new Map<Address, Promise<Lookup>>();
+  /** Asks once per address, because bridged tokens share an implementation. */
+  const lookUp = (address: Address) => {
+    const answer =
+      answers.get(address) ?? getVerifiedSource(chainId, address, deadline);
+    answers.set(address, answer);
+    return answer;
+  };
   const queue = list.entries();
   const worker = async () => {
     for (const [index, contract] of queue) {
       const report = reports[index];
       if (!report) continue;
       try {
-        const own = await getVerifiedSource(
-          chainId,
-          contract.address,
-          deadline,
-        );
+        if (Date.now() > deadline + FALLBACK_BUDGET_MS)
+          throw new Error("no time left, because the others got no answer");
+        const own = await lookUp(contract.address);
         const code = contract.implementation
-          ? await getVerifiedSource(chainId, contract.implementation, deadline)
+          ? await lookUp(contract.implementation)
           : own;
         report.explorers = [...new Set([own.explorer, code.explorer])];
         // Sourcify lacks some contracts that Etherscan has verified, so a gap there proves nothing.
@@ -90,10 +104,9 @@ async function checkExplorer(
           report.unchecked.push("Etherscan: busy, and Sourcify has no source");
           continue;
         }
-        const abi = abiByExport.get(`${contract.abi}Abi`) ?? [];
         for (const problem of compareSource(
           contract,
-          abi,
+          abiOf(contract),
           own.source,
           code.source,
         )) {
@@ -107,7 +120,7 @@ async function checkExplorer(
   await Promise.all(Array.from({ length: EXPLORER_CONCURRENCY }, worker));
 }
 
-async function checkChain(chainId: ChainId): Promise<boolean> {
+async function checkChain(chainId: ChainId) {
   const list = contracts.filter((contract) => contract.chainId === chainId);
   const reports = list.map(
     (): Report => ({
@@ -134,8 +147,12 @@ async function checkChain(chainId: ChainId): Promise<boolean> {
       : report.unchecked.length
         ? "????"
         : "ok  ";
-    const by = report.explorers.join(" + ") || "no explorer";
-    const note = contract.unverified ? `not verified on ${by}` : by;
+    const by = report.explorers.join(" + ");
+    const note = !by
+      ? "no explorer answered"
+      : contract.unverified
+        ? `not verified on ${by}`
+        : by;
     lines.push(`  ${status} ${contract.address}  ${contract.name}  (${note})`);
     for (const problem of report.problems) lines.push(`         ${problem}`);
     for (const problem of report.unchecked) {
@@ -146,8 +163,16 @@ async function checkChain(chainId: ChainId): Promise<boolean> {
     `  ${list.length - failed - unchecked} ok, ${failed} failed, ${unchecked} not fully checked`,
   );
   console.log(lines.join("\n"));
-  return failed + unchecked === 0;
+  return { failed, unchecked };
 }
 
-const passed = await Promise.all([checkChain(1), checkChain(369)]);
-if (passed.includes(false)) process.exitCode = 1;
+const results = await Promise.all([checkChain(1), checkChain(369)]);
+const failed = results.reduce((sum, chain) => sum + chain.failed, 0);
+const unchecked = results.reduce((sum, chain) => sum + chain.unchecked, 0);
+if (failed || (unchecked && !allowOutage)) process.exitCode = 1;
+// GitHub shows this on the run, because the job itself passes.
+else if (unchecked) {
+  console.log(
+    `::warning::${unchecked} contracts could not be fully checked, because an endpoint or explorer did not answer`,
+  );
+}

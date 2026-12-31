@@ -4,7 +4,7 @@ import { COMMUNIS, HEX, stakeAbis } from "./stake-reads";
 import type { CommunisStake, HexStake, Stake } from "./stakes";
 import type { ChainId } from "./transfer";
 
-/** Only the functions read here. A test compares them with the contract's full ABI. */
+/** Only the functions read here. tests/abis.test.ts compares them with the contract. */
 export const communisAbi = parseAbi([
   "function stakeIdStartBonusPayout(uint256) view returns (uint256)",
   "function stakeIdEndBonusPayout(uint256) view returns (uint256)",

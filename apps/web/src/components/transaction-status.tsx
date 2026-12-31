@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Hash } from "viem";
 import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
-import { isDemoHash } from "../lib/demo";
+import { isMock } from "../mock/config";
 import { CheckIcon } from "./icons";
 
 /** Follows a transaction that was sent. */
@@ -26,9 +26,9 @@ export function TransactionStatus({
   onDone: () => void;
 }) {
   const t = useTranslate();
-  const { chains } = useConfig();
-  const explorer = chains.find(({ id }) => id === chainId)?.blockExplorers
-    ?.default.url;
+  const config = useConfig();
+  const explorer = config.chains.find(({ id }) => id === chainId)
+    ?.blockExplorers?.default.url;
 
   return (
     <>
@@ -43,7 +43,7 @@ export function TransactionStatus({
         </strong>
         {children}
       </div>
-      {isDemoHash(hash) ? (
+      {isMock(config) ? (
         <p className="pairing-hint">{t("demoSent")}</p>
       ) : (
         <a

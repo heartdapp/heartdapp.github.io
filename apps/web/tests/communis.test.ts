@@ -1,11 +1,5 @@
-import * as abis from "@heartican/contracts/abis";
-import { type Abi, toFunctionSignature } from "viem";
 import { describe, expect, it } from "vitest";
-import {
-  type CommunisWallet,
-  communisAbi,
-  communisMint,
-} from "../src/lib/communis";
+import { type CommunisWallet, communisMint } from "../src/lib/communis";
 import type { HexStake } from "../src/lib/stakes";
 
 const stakeOf = (
@@ -164,15 +158,5 @@ describe("communisMint", () => {
     expect(mint(20000000000000000n, 2500, 179)).toBeUndefined();
     expect(mint(20000000000000000n, 2501, 180)).toBeUndefined();
     expect(mint(9_999n, 2500, 180)).toBeUndefined();
-  });
-});
-
-describe("communisAbi", () => {
-  it("matches the contract's full ABI", () => {
-    const known = (abis.communisAbi as Abi).flatMap((item) =>
-      item.type === "function" ? toFunctionSignature(item) : [],
-    );
-    for (const item of communisAbi)
-      expect(known).toContain(toFunctionSignature(item));
   });
 });

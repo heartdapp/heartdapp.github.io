@@ -28,8 +28,8 @@ import {
   useStranded,
 } from "../lib/bridge-query";
 import { isDeclined } from "../lib/declined";
-import { DEMO_FEE_PER_GAS, demoBridge, demoSend, isDemo } from "../lib/demo";
-import { formatAmount, formatUsd } from "../lib/format";
+import { isDemo } from "../lib/demo";
+import { formatAmount } from "../lib/format";
 import { planSend, receiverOf, type SendDraft } from "../lib/send";
 import { denomination } from "../lib/settings";
 import {
@@ -48,6 +48,7 @@ import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
 import { ClockIcon, FlipIcon, TestIcon } from "./icons";
 import { Keypad } from "./keypad";
+import { RollingText } from "./rolling-text";
 import { SendAmount, SendCard, SendParty } from "./send-card";
 import { TransactionStatus } from "./transaction-status";
 import { TransferPanel } from "./transfers";
@@ -113,7 +114,6 @@ export function SendPanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
-  const demo = isDemo(from);
   const field = useRef<HTMLInputElement>(null);
   const [amount, setAmount] = useState(NO_AMOUNT);
   const setting = denomination.use();
@@ -123,14 +123,13 @@ export function SendPanel({
 
   const { mutate, isPending, isSuccess, error, sent, reset } = useTransaction(
     (config, { transfer, bridged }: SendRequest) => {
-      if (!bridged)
-        return demo ? demoSend(transfer) : sendToken(config, transfer);
-      const send = { ...transfer, route: bridged.route };
-      return demo ? demoBridge(send) : sendBridge(config, send, setStep);
+      if (!bridged) return sendToken(config, transfer);
+      return sendBridge(config, { ...transfer, route: bridged.route }, setStep);
     },
     (request, hash, replaced) => {
       const transfer = sentTransfer(request, hash);
-      if (transfer && !demo) rememberSent(transfer, replaced);
+      // The mock chains forget it when the page is reloaded.
+      if (transfer && !isDemo(from)) rememberSent(transfer, replaced);
     },
   );
 
@@ -140,11 +139,11 @@ export function SendPanel({
   const isNative = !!plan && !plan.held.token;
   const { data: fees } = useEstimateFeesPerGas({
     chainId: plan?.held.chainId,
-    query: { enabled: isNative && !demo },
+    query: { enabled: isNative },
   });
-  const feePerGas = demo ? DEMO_FEE_PER_GAS : fees?.maxFeePerGas;
-  const terms = useBridgeTerms(from, route);
-  const stranded = useStranded(from, route?.from, to);
+  const feePerGas = fees?.maxFeePerGas;
+  const terms = useBridgeTerms(route);
+  const stranded = useStranded(route?.from, to);
 
   // Typing goes to the amount without choosing it first.
   useEffect(() => {
@@ -389,15 +388,20 @@ export function SendPanel({
                   })}
                 </span>
                 <span>
-                  {!terms.data
-                    ? t("fee", { amount: "—" })
-                    : terms.data.fee === 0n
-                      ? t("noFee")
-                      : t("fee", {
-                          amount: price
-                            ? formatUsd(toWhole(fee ?? 0n, decimals) * price)
-                            : inTokens(fee ?? 0n),
-                        })}
+                  {!terms.data ? (
+                    t("fee", { amount: "—" })
+                  ) : terms.data.fee === 0n ? (
+                    t("noFee")
+                  ) : (
+                    <RollingText
+                      message="fee"
+                      name="amount"
+                      value={toWhole(fee ?? 0n, decimals) * (price || 1)}
+                      as={price ? "usd" : "amount"}
+                      unit={price ? undefined : symbol}
+                      wraps={!price}
+                    />
+                  )}
                 </span>
               </>
             )

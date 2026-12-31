@@ -89,6 +89,7 @@ export function useScreens<View extends string>(first: View) {
       setMounted([...mounted.filter((screen) => screen !== next), next]);
     },
     back: () => setPath(path.slice(0, -1)),
+    backTo: (screen: View) => setPath(path.slice(0, path.indexOf(screen) + 1)),
     remove: useCallback(
       (gone: View) =>
         setMounted((screens) => screens.filter((screen) => screen !== gone)),
@@ -103,7 +104,7 @@ export function DrawerScreens<View extends string>({
   children,
 }: {
   screens: ReturnType<typeof useScreens<View>>;
-  titleOf: (screen: View) => string;
+  titleOf: (screen: View) => ReactNode;
   /** Draws a screen's content. */
   children: (screen: View) => ReactNode;
 }) {

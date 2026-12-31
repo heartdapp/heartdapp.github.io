@@ -4,11 +4,17 @@ import type { MessageKey } from "../i18n/en";
 import { formatAmount, formatShare, formatUsd } from "../lib/format";
 import { denomination } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
-import { type Stake, stakeValue } from "../lib/stakes";
+import type { Stake } from "../lib/stakes";
 import { tokenColor } from "../lib/token-colors";
-import { assetOf, type Holding, type PriceOf } from "../lib/valuation";
+import {
+  assetOf,
+  type ChainAmount,
+  type Holding,
+  type WalletPart,
+} from "../lib/valuation";
 import { AssetSummary, useTokenPlace } from "./asset";
-import { StakeRow } from "./stakes";
+import { WalletStakes } from "./stakes";
+import { WalletTag } from "./wallet-tag";
 
 /** A chain has the color of its own coin. A copy from the other chain has a paler one. */
 function placeColor(chainId: number, symbol: string) {
@@ -20,56 +26,70 @@ function placeColor(chainId: number, symbol: string) {
     : `color-mix(in oklab, ${color} 45%, var(--card))`;
 }
 
-/** An asset, and how it is split between the chains. */
-export function AssetOverview({ asset }: { asset: Holding }) {
+/** An asset, how it is split between the chains, and what each wallet has of it on them. */
+export function AssetOverview({
+  asset,
+  parts,
+}: {
+  asset: Holding;
+  parts: WalletPart[];
+}) {
   const t = useTranslate();
   const placeOf = useTokenPlace();
   const inUnits = denomination.use() === "units";
-  const { usd: totalUsd, amount: total } = asset;
+  const { usd: totalUsd, amount: total, chains } = asset;
   // By value, or by amount when some of it has no price.
-  const byValue =
-    totalUsd && asset.chains.every(({ usd }) => usd !== undefined);
-  const parts = asset.chains
-    .map((part) => ({
-      key: `${part.chainId} ${part.symbol}`,
-      place: placeOf(part),
-      color: placeColor(part.chainId, part.symbol),
-      share: byValue
-        ? (part.usd ?? 0) / totalUsd
-        : total && part.amount / total,
-      text:
-        part.usd === undefined || inUnits
-          ? formatAmount(part.amount)
-          : formatUsd(part.usd),
-    }))
-    .sort((a, b) => b.share - a.share);
+  const byValue = totalUsd && chains.every(({ usd }) => usd !== undefined);
+  const shareOf = ({ usd = 0, amount }: ChainAmount) =>
+    byValue ? usd / totalUsd : total && amount / total;
+  const largestFirst = (amounts: ChainAmount[]) =>
+    amounts
+      .map((one) => ({
+        ...one,
+        key: `${one.chainId} ${one.symbol}`,
+        color: placeColor(one.chainId, one.symbol),
+        share: shareOf(one),
+      }))
+      .sort((a, b) => b.share - a.share);
+  const textOf = ({ usd, amount }: { usd?: number; amount: number }) =>
+    usd === undefined || inUnits ? formatAmount(amount) : formatUsd(usd);
 
   return (
     <>
       <div className="asset asset-card">
         <AssetSummary asset={asset} />
       </div>
-      {parts.length > 0 && (
+      {chains.length > 0 && (
         <section className="asset-chains">
           <h3>
             {t("chains")}
-            <span>{new Set(asset.chains.map((one) => one.chainId)).size}</span>
+            <span>{new Set(chains.map((one) => one.chainId)).size}</span>
           </h3>
           <div className="asset-bar" aria-hidden="true">
-            {parts.map(({ key, share, color }) => (
+            {largestFirst(chains).map(({ key, share, color }) => (
               <span key={key} style={{ flexGrow: share, background: color }} />
             ))}
           </div>
-          <ul>
-            {parts.map(({ key, place, color, share, text }) => (
-              <li key={key}>
-                <span className="asset-dot" style={{ background: color }} />
-                {place}
-                <span className="asset-share">{formatShare(share)}</span>
-                <span className="asset-chain-value">{text}</span>
-              </li>
-            ))}
-          </ul>
+          {parts.map(({ account, held }) => (
+            <div key={account} className="wallet-group">
+              <WalletTag address={account}>
+                {parts.length > 1 && textOf(held)}
+              </WalletTag>
+              <ul>
+                {largestFirst(held.chains).map(({ key, share, ...one }) => (
+                  <li key={key}>
+                    <span
+                      className="asset-dot"
+                      style={{ background: one.color }}
+                    />
+                    {placeOf(one)}
+                    <span className="asset-share">{formatShare(share)}</span>
+                    <span className="asset-chain-value">{textOf(one)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </section>
       )}
     </>
@@ -82,7 +102,7 @@ export interface AssetAction {
   onClick: (() => void) | undefined;
 }
 
-/** What can be done with an asset, side by side. */
+/** What can be done with an asset, one above the other. */
 export function AssetActions({
   actions,
   whyNot,
@@ -121,31 +141,23 @@ export function AssetActions({
 /** A token's balance, and what can be done with it. */
 export function AssetPanel({
   asset,
+  parts,
   pools,
-  priceOf,
+  onPool,
   children,
 }: {
   asset: Holding;
-  /** The part of its pool's stake that a Maximus token stands for, on each chain. */
+  parts: WalletPart[];
+  /** The part of its pool's stake that each wallet's Maximus tokens stand for, on each chain. */
   pools: Stake[];
-  priceOf: PriceOf;
+  onPool: (pool: Stake) => void;
   /** Its actions. */
   children: ReactNode;
 }) {
   return (
     <>
-      <AssetOverview asset={asset} />
-      {pools.length > 0 && (
-        <ul className="stakes">
-          {pools.map((stake) => (
-            <StakeRow
-              key={stake.key}
-              stake={stake}
-              usd={stakeValue(stake, priceOf)}
-            />
-          ))}
-        </ul>
-      )}
+      <AssetOverview asset={asset} parts={parts} />
+      <WalletStakes parts={parts} stakes={pools} onChoose={onPool} />
       {children}
     </>
   );

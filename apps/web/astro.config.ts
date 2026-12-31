@@ -50,6 +50,8 @@ export default defineConfig({
         `connect-src ${connectSources.join(" ")}`,
         "img-src 'self' data: blob:",
         "font-src 'self'",
+        // Demo's mock chains run in one.
+        "worker-src 'self'",
         "frame-src https://verify.walletconnect.org",
         "base-uri 'none'",
         "form-action 'none'",

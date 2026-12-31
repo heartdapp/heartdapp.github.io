@@ -7,6 +7,8 @@ import {
 import { useMemo } from "react";
 import type { Address, Hash } from "viem";
 import { type Config, useConfig } from "wagmi";
+import { isMock } from "../mock/config";
+import { readMockHistory } from "../mock/history";
 import {
   type BridgeRoute,
   type BridgeStatus,
@@ -18,13 +20,6 @@ import {
   readBridgeStatus,
   readBridgeTerms,
 } from "./bridge";
-import {
-  demoBridgeStatus,
-  demoBridgeTerms,
-  demoBridgeTransfers,
-  isDemo,
-  isDemoHash,
-} from "./demo";
 import { parseAddress } from "./saved-wallets";
 import { setting } from "./settings";
 import { portfolioChains } from "./snapshot";
@@ -102,12 +97,9 @@ const historyQuery = (config: Config, chainId: ChainId, account: Address) =>
   queryOptions({
     queryKey: ["bridge", "history", chainId, account],
     queryFn: async (): Promise<HistoryTransfer[]> => {
-      if (isDemo(account))
-        return demoBridgeTransfers(chainId).map((transfer) => ({
-          ...transfer,
-          arrived: demoBridgeStatus(transfer.hash).stage === "arrived",
-        }));
-      const transfers = await readBridgeHistory(account, chainId);
+      const transfers = isMock(config)
+        ? await readMockHistory(config, account, chainId)
+        : await readBridgeHistory(account, chainId);
       const arrived = await readArrived(config, chainId, transfers);
       return transfers.map((transfer) => ({
         ...transfer,
@@ -126,15 +118,12 @@ function useStatusQuery() {
   const config = useConfig();
   const queryClient = useQueryClient();
   return (transfer: BridgeTransfer) => {
-    const demo = isDemoHash(transfer.hash);
     const queryKey = ["bridge", "status", transfer.key];
     return queryOptions({
       queryKey,
       queryFn: async (): Promise<BridgeStatus> => {
         const before = queryClient.getQueryData<BridgeStatus>(queryKey);
-        const status = demo
-          ? demoBridgeStatus(transfer.hash)
-          : await readBridgeStatus(config, transfer);
+        const status = await readBridgeStatus(config, transfer);
         // It just arrived, so it is in a balance now.
         if (before && !isSettled(before) && isSettled(status))
           queryClient.invalidateQueries({ queryKey: ["portfolio"] });
@@ -142,7 +131,6 @@ function useStatusQuery() {
       },
       refetchInterval: ({ state: { data } }) => {
         if (isSettled(data)) return false;
-        if (demo) return 1_000;
         // Waits for a person, not for the bridge.
         return data?.stage === "ready" ? MINUTE_MS : 12_000;
       },
@@ -215,35 +203,29 @@ export function useBridgeTransfers(accounts: Address[]) {
 }
 
 /** What the bridge asks for a token now. */
-export function useBridgeTerms(
-  account: Address,
-  route: BridgeRoute | undefined,
-) {
+export function useBridgeTerms(route: BridgeRoute | undefined) {
   const config = useConfig();
   return useQuery({
-    queryKey: ["bridge", "terms", route?.from, route?.symbol, isDemo(account)],
+    queryKey: ["bridge", "terms", route?.from, route?.symbol],
     enabled: !!route,
     staleTime: MINUTE_MS,
     refetchInterval: 5 * MINUTE_MS,
     queryFn: () => {
       if (!route) throw new Error("No route");
-      return isDemo(account)
-        ? demoBridgeTerms(route)
-        : readBridgeTerms(config, route);
+      return readBridgeTerms(config, route);
     },
   });
 }
 
 /** Whether what is sent to an address over the bridge could never be used there. */
 export function useStranded(
-  account: Address,
   from: ChainId | undefined,
   to: Address | undefined,
 ) {
   const config = useConfig();
   return useQuery({
     queryKey: ["bridge", "stranded", from, to],
-    enabled: !!from && !!to && !isDemo(account),
+    enabled: !!from && !!to,
     staleTime: 5 * MINUTE_MS,
     queryFn: () => {
       if (!from || !to) throw new Error("No address");

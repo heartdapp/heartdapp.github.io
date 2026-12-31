@@ -1,0 +1,97 @@
+---
+import appleTouchIcon from "../assets/apple-touch-icon.png";
+import heart from "../assets/heart.svg";
+import shareImage from "../assets/share.png";
+import Header from "../components/header.astro";
+import { FRAME_SCRIPT } from "../lib/frame";
+import { THEME_SCRIPT } from "../lib/theme";
+
+interface Props {
+  title: string;
+  description: string;
+  /** For content that needs more than a phone's width. The drawer stays as it is. */
+  wide?: boolean;
+}
+
+const { title, description, wide } = Astro.props;
+
+// Browsers that can't show an SVG use this one. A project site's base has no slash at its end.
+const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.ico`;
+
+// Apps that preview links need full addresses. Without SITE_URL there is only this server's.
+const site = Astro.site ?? Astro.url;
+const share = {
+  "og:type": "website",
+  "og:site_name": "Heartican",
+  "og:title": title,
+  "og:description": description,
+  "og:url": new URL(Astro.url.pathname, site).href,
+  "og:image": new URL(shareImage.src, site).href,
+  "og:image:type": "image/png",
+  "og:image:width": String(shareImage.width),
+  "og:image:height": String(shareImage.height),
+  "og:image:alt":
+    "The Heartican logo. Your HEX portfolio on Ethereum and PulseChain.",
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script is:inline set:html={FRAME_SCRIPT} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" sizes="32x32" href={favicon} />
+    <link rel="icon" type="image/svg+xml" href={heart.src} />
+    <link rel="apple-touch-icon" href={appleTouchIcon.src} />
+    <title>{title}</title>
+    {
+      Object.entries(share).map(([property, content]) => (
+        <meta property={property} content={content} />
+      ))
+    }
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline set:html={THEME_SCRIPT} />
+  </head>
+  <body class:list={{ wide }}>
+    <Header />
+    <main>
+      <slot />
+    </main>
+    <slot name="footer" />
+  </body>
+</html>
+
+<style>
+  body {
+    margin: 0;
+    min-height: 100svh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  :global(html) {
+    color-scheme: light dark;
+  }
+  /* Every color here uses light-dark() or a system color, so this is the whole theme. */
+  :global(html[data-theme="light"]) {
+    color-scheme: light;
+  }
+  :global(html[data-theme="dark"]) {
+    color-scheme: dark;
+  }
+  main {
+    box-sizing: border-box;
+    width: 100%;
+    /* The content, plus the space beside it. */
+    max-width: calc(var(--column) + 2 * 0.75rem);
+    margin: 0 auto;
+    padding: 0.75rem 0.75rem clamp(1rem, 3vw, 2rem);
+  }
+  .wide > :global(:is(header, main)) {
+    --column: 64rem;
+  }
+</style>

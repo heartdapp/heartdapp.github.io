@@ -25,6 +25,8 @@ interface SourcifyResponse {
 }
 
 const TIMEOUT_MS = 15_000;
+/** How much longer to ask once the explorers' own time is up. Shared by all contracts, so an outage ends soon. */
+export const FALLBACK_BUDGET_MS = 20_000;
 const NOT_VERIFIED = "Contract source code not verified";
 
 export function parseSource(response: SourceResponse): VerifiedSource {
@@ -136,6 +138,8 @@ export async function getVerifiedSource(
       // Still busy or down, so ask Sourcify.
     }
   }
-  const source = await retryUntil(Date.now() + 10_000, () => sourcify(address));
+  const source = await retryUntil(deadline + FALLBACK_BUDGET_MS, () =>
+    sourcify(address),
+  );
   return { explorer: "Sourcify", source };
 }

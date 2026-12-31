@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
 import { formatUnits } from "viem";
 import { useTranslate } from "../i18n";
-import { formatAmount, formatUsd } from "../lib/format";
-import { tidyAmount } from "../lib/transfer";
+import { tidyAmount, toWhole } from "../lib/transfer";
+import { RollingNumber, RollingText } from "./rolling-text";
 
 /** A token amount, with what it is worth and how much there is. */
 export function AmountField({
@@ -33,6 +33,8 @@ export function AmountField({
   onText: (text: string) => void;
 }) {
   const t = useTranslate();
+  // An empty field is worth nothing, so the first amount rolls up from there.
+  const worth = value ?? (Number(text) === 0 ? 0n : undefined);
 
   return (
     <div className="field">
@@ -65,14 +67,18 @@ export function AmountField({
       />
       <span id={`${id}-available`} className="send-available">
         <span>
-          {price && value !== undefined
-            ? formatUsd(Number(formatUnits(value, decimals)) * price)
-            : ""}
+          {!!price && worth !== undefined && (
+            <RollingNumber value={toWhole(worth, decimals) * price} as="usd" />
+          )}
         </span>
         <span>
-          {t("available", {
-            amount: `${formatAmount(Number(formatUnits(balance, decimals)))} ${symbol}`,
-          })}
+          <RollingText
+            message="available"
+            name="amount"
+            value={toWhole(balance, decimals)}
+            unit={symbol}
+            wraps
+          />
         </span>
       </span>
     </div>

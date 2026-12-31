@@ -41,6 +41,15 @@
   white-space: nowrap;
 }
 
+/* Yellow letters can't be read on a light page, so there the yellow goes behind them. */
+.demo-mark {
+  border-radius: 0.1em;
+  background: light-dark(var(--gold), transparent);
+  box-shadow: 0 0 0 0.125em light-dark(var(--gold), transparent);
+  color: light-dark(var(--black), var(--gold));
+  text-transform: uppercase;
+}
+
 .short-address {
   font-family: var(--mono);
   /* Monospace letters are wider. This keeps the room for a wallet's name. */
@@ -76,7 +85,7 @@
   --initial-transform: calc(100% + var(--gap));
   position: fixed;
   inset: auto 0 calc(var(--gap) + var(--keyboard, 0px));
-  z-index: 11;
+  z-index: 12;
   width: min(var(--column), calc(100vw - 1.5rem));
   margin-inline: auto;
   padding-top: var(--inset);

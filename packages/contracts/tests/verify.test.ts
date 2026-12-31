@@ -1,7 +1,8 @@
-import type { Abi } from "viem";
+import { type Abi, type Hex, parseAbi, toEventSelector } from "viem";
 import { describe, expect, it } from "vitest";
 import { erc20Abi, usdcAbi } from "../src/abis/index.js";
 import { type Contract, contracts, getToken } from "../src/index.js";
+import { compareBytecode, readBytecode } from "../verify/bytecode.js";
 import {
   compareAbi,
   compareOnchain,
@@ -64,6 +65,91 @@ describe("compareAbi", () => {
     expect(compareAbi(erc20Abi, rest)).toHaveLength(1);
     const payable = { ...first, stateMutability: "payable" } as Abi[number];
     expect(compareAbi([payable, ...rest], erc20Abi)).toHaveLength(2);
+  });
+
+  it.each([
+    ["an input's name", "function f(uint256 b) returns (uint256 x)"],
+    ["an input's type", "function f(uint8 a) returns (uint256 x)"],
+    ["an output's name", "function f(uint256 a) returns (uint256 y)"],
+    ["an output's type", "function f(uint256 a) returns (bool x)"],
+  ])("reports another name or type: %s", (_, changed) => {
+    const f = parseAbi(["function f(uint256 a) returns (uint256 x)"]);
+    expect(compareAbi(f, f)).toEqual([]);
+    expect(compareAbi(parseAbi([changed]) as Abi, f)).toHaveLength(2);
+  });
+
+  it("reports what a struct, an event or an error has inside", () => {
+    const struct = (name: string) =>
+      parseAbi([`struct S { uint40 ${name}; }`, "function f() returns (S)"]);
+    expect(compareAbi(struct("id"), struct("day"))).toHaveLength(2);
+    const event = parseAbi(["event E(address indexed a)"]);
+    expect(compareAbi(event, parseAbi(["event E(address a)"]))).toHaveLength(2);
+    expect(compareAbi([], parseAbi(["error Paused(uint256 day)"]))).toEqual([
+      "missing from our ABI: error Paused(uint256 day)",
+    ]);
+  });
+});
+
+describe("compareBytecode", () => {
+  const abi = parseAbi([
+    "function transfer(address to, uint256 amount) returns (bool)",
+    "function balanceOf(address owner) view returns (uint256)",
+    "event Sent(address to)",
+  ]);
+  const topic = toEventSelector("event Sent(address to)").slice(2);
+  // Each compares the call's selector, and then jumps: DUP1 PUSH4 EQ PUSH2 JUMPI, or DUP2 in between.
+  const transfer = "8063a9059cbb1461010057";
+  const balanceOf = "6370a0823181146100aa57";
+  const sent = `7f${topic}a1`;
+  const code = `0x${transfer}${balanceOf}${sent}` as Hex;
+
+  it("finds the functions", () => {
+    expect([...readBytecode(code).functions]).toEqual([
+      "0xa9059cbb",
+      "0x70a08231",
+    ]);
+  });
+
+  it("isn't fooled by the same bytes inside another number", () => {
+    const hidden = `0x7f${transfer.padEnd(64, "0")}` as Hex;
+    expect(readBytecode(hidden).functions.size).toBe(0);
+  });
+
+  it("finds selectors that start with zeros, which take fewer bytes", () => {
+    const { functions } = readBytecode("0x80620abcde1461010057");
+    expect([...functions]).toEqual(["0x000abcde"]);
+  });
+
+  it("accepts an ABI that matches", () => {
+    expect(compareBytecode({}, abi, code)).toEqual([]);
+    expect(compareBytecode({ unverified: true }, abi, code)).toEqual([]);
+  });
+
+  it("reports a function that isn't there", () => {
+    expect(compareBytecode({}, abi, `0x${transfer}${sent}`)).toEqual([
+      "balanceOf (0x70a08231) is not in the bytecode",
+    ]);
+  });
+
+  it("wants all of it when no explorer has the source", () => {
+    const [first, second, event] = abi;
+    const unverified = true;
+    // Explorers report these for the others. Bytecode can leave events out, or have the functions of a contract it creates.
+    expect(compareBytecode({}, [first, event], code)).toEqual([]);
+    expect(compareBytecode({ unverified }, [first, event], code)).toEqual([
+      "the bytecode has 0x70a08231, which our ABI lacks",
+    ]);
+    const silent = `0x${transfer}${balanceOf}` as Hex;
+    expect(compareBytecode({}, abi, silent)).toEqual([]);
+    expect(compareBytecode({ unverified }, abi, silent)).toEqual([
+      "event Sent is not in the bytecode",
+    ]);
+    expect(second.name).toBe("balanceOf");
+  });
+
+  it("ignores other small numbers it compares", () => {
+    const zero = `${code}8063000000011461010057` as Hex;
+    expect(compareBytecode({ unverified: true }, abi, zero)).toEqual([]);
   });
 });
 

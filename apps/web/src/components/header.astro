@@ -1,14 +1,18 @@
 ---
 import heart from "../assets/heart.svg";
 import "../styles.css";
+import { DemoBadge } from "./demo-badge";
 import { Wallet } from "./wallet";
 ---
 
 <header>
-  <a class="wordmark" href={import.meta.env.BASE_URL}>
-    <img src={heart.src} alt="" width="32" height="32" />
-    Heartican
-  </a>
+  <div class="brand">
+    <a class="wordmark" href={import.meta.env.BASE_URL}>
+      <img src={heart.src} alt="" width="32" height="32" />
+      Heartican
+    </a>
+    <DemoBadge client:load />
+  </div>
   <Wallet client:load />
 </header>
 
@@ -36,6 +40,21 @@ import { Wallet } from "./wallet";
     background: linear-gradient(Canvas, transparent);
     content: "";
     pointer-events: none;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+  .brand :global(.demo-badge) {
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--black);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    white-space: nowrap;
   }
   .wordmark {
     display: flex;

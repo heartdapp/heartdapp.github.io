@@ -1,8 +1,8 @@
-import { useId, useRef, useState } from "react";
+import { NumberFlowGroup } from "@number-flow/react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { type Address, formatUnits } from "viem";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { formatAmount, formatUsd } from "../lib/format";
 import {
   type EndQuote,
   endQuote,
@@ -15,7 +15,6 @@ import {
   type OwnStake,
   useCommunisMints,
   useHexToday,
-  useLoan,
   useMintable,
   useSupply,
   useWalletStaking,
@@ -29,7 +28,6 @@ import {
   nextPeriod,
   type Stake,
   type StakeAmount,
-  stakeValue,
   unlockDay,
 } from "../lib/stakes";
 import { parseAmount, type TokenBalance, toWhole } from "../lib/transfer";
@@ -37,9 +35,11 @@ import type { ChainSnapshot, PriceOf } from "../lib/valuation";
 import { AmountField } from "./amount-field";
 import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
+import { HsiPanel } from "./hsi-panel";
+import { RollingDate, RollingNumber, RollingText } from "./rolling-text";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
-import { inTokens, StakeRow } from "./stakes";
+import { inTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
 
 const ICOSA_KINDS: Record<string, IcosaStake["kind"]> = {
@@ -52,13 +52,16 @@ function StakeTerms({
   end,
   children,
 }: {
-  end: string | undefined;
-  children: string;
+  end: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <p className="stake-summary">
-      {end && <strong>{end}</strong>}
-      {children}
+      {/* Its numbers move together when one of them gets longer. */}
+      <NumberFlowGroup>
+        {end && <strong>{end}</strong>}
+        {children}
+      </NumberFlowGroup>
     </p>
   );
 }
@@ -75,13 +78,20 @@ function HexTerms({
   today: number;
 }) {
   const t = useTranslate();
-  const dateOf = useDate();
-  const tShares = formatAmount(newTShares(amount, days, shareRate));
-  // It locks at the start of the next day.
-  const date = dateOf(hexDate(today + 1 + days));
   return (
     <StakeTerms
-      end={`${t("tShares", { amount: tShares })} · ${t("stakeEnds", { date })}`}
+      end={
+        <>
+          <RollingText
+            message="tShares"
+            name="amount"
+            value={newTShares(amount, days, shareRate)}
+            after=" ·"
+          />{" "}
+          {/* It locks at the start of the next day. */}
+          <RollingDate message="stakeEnds" day={hexDate(today + 1 + days)} />
+        </>
+      }
     >
       {t("stakeWarning")}
     </StakeTerms>
@@ -102,19 +112,22 @@ function IcosaTerms({
   supply: bigint;
   hexDay: number;
 }) {
-  const t = useTranslate();
-  const dateOf = useDate();
   const days = icosaTerm(amount + (existing?.amount ?? 0n), supply);
   return (
     <StakeTerms
-      end={t("stakeUnlocks", { date: dateOf(hexDate(hexDay + days)) })}
+      end={<RollingDate message="stakeUnlocks" day={hexDate(hexDay + days)} />}
     >
-      {existing
-        ? t("icosaAdds", {
+      <RollingText
+        message={existing ? "icosaAdds" : "icosaTerm"}
+        name="days"
+        value={days}
+        values={
+          existing && {
             amount: inTokens({ symbol, amount: toWhole(existing.amount, 9) }),
-            days: String(days),
-          })
-        : t("icosaTerm", { days: String(days) })}
+          }
+        }
+        wraps
+      />
     </StakeTerms>
   );
 }
@@ -127,7 +140,6 @@ function LockTerms({
   chain: ChainStaking;
 }) {
   const t = useTranslate();
-  const dateOf = useDate();
   const lock = lockOf(symbol);
   const pool = lock && pools[lock.pool];
   if (!pool) return null;
@@ -138,9 +150,9 @@ function LockTerms({
   return (
     <StakeTerms
       end={
-        day === undefined
-          ? undefined
-          : t("stakeUnlocksFrom", { date: dateOf(hexDate(day)) })
+        day !== undefined && (
+          <RollingDate message="stakeUnlocksFrom" day={hexDate(day)} />
+        )
       }
     >
       {t("lockTerm", {
@@ -188,9 +200,9 @@ export function StakePanel({
   const held =
     balances.find(({ chainId }) => chainId === chosenChain) ?? balances[0];
   const readFrom = held?.chainId ?? 1;
-  const { shareRate, today } = useHexToday(account, readFrom, isHex && !!held);
+  const { shareRate, today } = useHexToday(readFrom, isHex && !!held);
   const staking = useWalletStaking(account, readFrom, !isHex && !!held);
-  const supply = useSupply(account, readFrom, symbol);
+  const supply = useSupply(readFrom, symbol);
 
   if (sent?.request.type === "stake") {
     const { chainId, amount: staked, days: term } = sent.request;
@@ -391,33 +403,6 @@ export function StakePanel({
   );
 }
 
-/** Chooses a stake to end. */
-export function EndListPanel({
-  stakes,
-  priceOf,
-  onChoose,
-}: {
-  stakes: OwnStake[];
-  priceOf: PriceOf;
-  onChoose: (stake: OwnStake) => void;
-}) {
-  const t = useTranslate();
-  if (stakes.length === 0)
-    return <p className="drawer-note">{t("noStakes")}</p>;
-  return (
-    <ul className="stakes">
-      {stakes.map((one) => (
-        <StakeRow
-          key={one.stake.key}
-          stake={one.stake}
-          usd={stakeValue(one.stake, priceOf)}
-          onClick={() => onChoose(one)}
-        />
-      ))}
-    </ul>
-  );
-}
-
 /** What ending a stake pays and costs. */
 function EndResult({
   chainId,
@@ -432,8 +417,12 @@ function EndResult({
   const rows = (amounts: StakeAmount[], sign: string, className?: string) =>
     amounts.map((one) => (
       <dd key={one.symbol} className={className}>
-        {sign}
-        {inTokens(one)}
+        <RollingNumber
+          value={one.amount}
+          as="amount"
+          before={sign}
+          after={` ${one.symbol}`}
+        />
       </dd>
     ));
   return (
@@ -441,7 +430,7 @@ function EndResult({
       {staked && (
         <>
           <dt>{t("staked")}</dt>
-          <dd>{inTokens(staked)}</dd>
+          {rows([staked], "")}
         </>
       )}
       {earned.length > 0 && (
@@ -464,75 +453,20 @@ function EndResult({
             key={one.symbol}
             className={index === 0 ? "stake-total" : "stake-total-more"}
           >
-            {inTokens(one)}
+            <RollingNumber
+              value={one.amount}
+              as="amount"
+              after={` ${one.symbol}`}
+            />
             {price !== undefined && (
-              <small>{formatUsd(one.amount * price)}</small>
+              <small>
+                <RollingNumber value={one.amount * price} as="usd" />
+              </small>
             )}
           </dd>
         );
       })}
     </dl>
-  );
-}
-
-/** What stands in the way of ending an HSI: Hedron holds it as an NFT, or for a loan. */
-function HsiStep({
-  account,
-  stake,
-  own,
-}: {
-  account: Address;
-  stake: Extract<Stake, { kind: "hsi" }>;
-  own: ChainSnapshot[];
-}) {
-  const t = useTranslate();
-  const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
-    useStakeAction(account);
-  const loan = useLoan(account, stake);
-  const { chainId, isLoaned, tokenId } = stake;
-
-  if (sent) {
-    return (
-      <TransactionStatus
-        chainId={chainId}
-        hash={sent.hash}
-        isSuccess={isSuccess}
-        error={error}
-        done={t(sent.request.type === "repay" ? "loanRepaid" : "unwrapped")}
-        // Back to ending it, which is possible now.
-        onDone={reset}
-      >
-        <span className="sent-detail">
-          {stake.staked && inTokens(stake.staked)}
-        </span>
-      </TransactionStatus>
-    );
-  }
-
-  return (
-    <>
-      <p className="stake-summary">
-        {!isLoaned
-          ? t("unwrapFirst", { id: String(tokenId) })
-          : loan.data !== undefined
-            ? t("repayFirst", {
-                amount: inTokens({ symbol: "HDRN", amount: loan.data }),
-              })
-            : t(loan.isError ? "loanUnknown" : "loading")}
-      </p>
-      <ActionError error={error} />
-      <GasNote chainId={chainId} own={own} />
-      <button
-        type="button"
-        className="wallet-action"
-        disabled={isPending || (isLoaned && loan.data === undefined)}
-        onClick={() =>
-          mutate({ type: isLoaned ? "repay" : "unwrap", chainId, stake })
-        }
-      >
-        {isPending ? waitingFor() : t(isLoaned ? "repay" : "unwrap")}
-      </button>
-    </>
   );
 }
 
@@ -609,6 +543,15 @@ export function EndPanel({
   const [amount, setAmount] = useState(
     part ? formatUnits(part.whole, part.decimals) : "",
   );
+  // Hedron has it as an NFT or for a loan, which has to be undone first. Then this is where it ends.
+  const blocked = stake.isLoaned
+    ? "repay"
+    : stake.kind === "hsi" && stake.tokenId !== undefined
+      ? "unwrap"
+      : undefined;
+  const [undoing, setUndoing] = useState<"repay" | "unwrap" | undefined>(
+    blocked,
+  );
   const [refused, setRefused] = useState<MessageKey>();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
     useStakeAction(account);
@@ -639,8 +582,18 @@ export function EndPanel({
     );
   }
 
-  if (stake.kind === "hsi" && (stake.isLoaned || stake.tokenId !== undefined))
-    return <HsiStep account={account} stake={stake} own={own} />;
+  const how = undoing ?? blocked;
+  if (stake.kind === "hsi" && how)
+    return (
+      <HsiPanel
+        account={account}
+        chosen={{ stake, chain }}
+        how={how}
+        own={own}
+        priceOf={priceOf}
+        onDone={() => setUndoing(undefined)}
+      />
+    );
 
   const value = part && parseAmount(amount, part.decimals);
   const problem =
@@ -661,8 +614,8 @@ export function EndPanel({
   const unminted =
     mintable.data && communis.data
       ? [
-          ...(hdrn ? [{ symbol: "HDRN", amount: hdrn }] : []),
           ...(com ? [{ symbol: "COM", amount: toWhole(com.amount, 12) }] : []),
+          ...(hdrn ? [{ symbol: "HDRN", amount: hdrn }] : []),
         ]
       : undefined;
 

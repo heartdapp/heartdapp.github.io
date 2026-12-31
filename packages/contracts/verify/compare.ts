@@ -1,9 +1,4 @@
-import {
-  type Abi,
-  type AbiParameter,
-  toEventSelector,
-  toFunctionSelector,
-} from "viem";
+import type { Abi, AbiParameter } from "viem";
 import type { Contract, Token } from "../src/index.js";
 import type { VerifiedSource } from "./explorers.js";
 import type { OnchainState } from "./onchain.js";
@@ -40,31 +35,37 @@ export function compareOnchain(
     );
 }
 
-const types = (parameters: readonly AbiParameter[] = []): string =>
+/** Names count too: viem uses them to read events and structs. */
+const list = (
+  parameters: readonly (AbiParameter & { indexed?: boolean })[] = [],
+): string =>
   parameters
-    .map((parameter) =>
-      "components" in parameter
-        ? `(${types(parameter.components)})${parameter.type.slice(5)}`
-        : parameter.type,
-    )
-    .join(",");
+    .map((parameter) => {
+      const type =
+        "components" in parameter
+          ? `(${list(parameter.components)})${parameter.type.slice(5)}`
+          : parameter.type;
+      return [type, parameter.indexed && "indexed", parameter.name]
+        .filter(Boolean)
+        .join(" ");
+    })
+    .join(", ");
 
-/** One line per function and event: enough to change how a call is encoded, sent or decoded. */
+/** One line for everything in it: functions, events, errors, the constructor, and what takes plain transfers. */
 function describeAbi(abi: Abi): Set<string> {
-  const lines = new Set<string>();
-  for (const item of abi) {
-    if (item.type === "function") {
-      lines.add(
-        `function ${item.name}(${types(item.inputs)}) ${item.stateMutability} returns (${types(item.outputs)}) ${toFunctionSelector(item)}`,
-      );
-    } else if (item.type === "event") {
-      const indexed = item.inputs.map((input) => (input.indexed ? 1 : 0));
-      lines.add(
-        `event ${item.name}(${types(item.inputs)}) indexed ${indexed.join("")} ${toEventSelector(item)}`,
-      );
-    }
-  }
-  return lines;
+  return new Set(
+    abi.map((item) =>
+      [
+        item.type,
+        `${"name" in item ? item.name : ""}(${"inputs" in item ? list(item.inputs) : ""})`,
+        "anonymous" in item && item.anonymous && "anonymous",
+        "stateMutability" in item && item.stateMutability,
+        "outputs" in item && `returns (${list(item.outputs)})`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  );
 }
 
 export function compareAbi(ours: Abi, verified: Abi): string[] {

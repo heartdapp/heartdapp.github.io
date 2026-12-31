@@ -15,6 +15,7 @@
       "dependencies": {
         "@astrojs/react": "7.1.11",
         "@coinbase/wallet-sdk": "4.4.0",
+        "@evmts/zevm": "0.2.0",
         "@heartican/contracts": "workspace:*",
         "@number-flow/react": "0.6.2",
         "@safe-global/safe-apps-provider": "0.18.6",
@@ -214,6 +215,30 @@
     "@emnapi/runtime": ["@emnapi/runtime@2.0.0-beta.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-ayb/PyyLzpwRyFVxeC0uoEHu59QlB1iWGcGsOpXQcaB/Dc+uGfBmNmpCHp3HmTT0t8lSsMmg3j7+tdJW/TlHjQ=="],
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
+
+    "@evmts/zevm": ["@evmts/zevm@0.2.0", "", { "optionalDependencies": { "@evmts/zevm-darwin-arm64": "0.2.0", "@evmts/zevm-darwin-x64": "0.2.0", "@evmts/zevm-freebsd-arm64": "0.2.0", "@evmts/zevm-freebsd-x64": "0.2.0", "@evmts/zevm-linux-arm64-gnu": "0.2.0", "@evmts/zevm-linux-arm64-musl": "0.2.0", "@evmts/zevm-linux-x64-gnu": "0.2.0", "@evmts/zevm-linux-x64-musl": "0.2.0", "@evmts/zevm-win32-arm64-msvc": "0.2.0", "@evmts/zevm-win32-ia32-msvc": "0.2.0", "@evmts/zevm-win32-x64-msvc": "0.2.0" } }, "sha512-aRh0b6zmUON1gLN6D2rvrEHtWb7p69S+HteuTSlSrlPHV87G++u5Gw+2u10TzaaBVD3Ona/kLfgT/67XEQRQ8g=="],
+
+    "@evmts/zevm-darwin-arm64": ["@evmts/zevm-darwin-arm64@0.2.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-6FnvJ3b4AuKtWfndWHitLFIAOyRm0Ikbv8lzbxxAUNgJ4qEgB6tzJ2DTqyL/m15TJEMFhmaXdcqmAfdWtBwqtQ=="],
+
+    "@evmts/zevm-darwin-x64": ["@evmts/zevm-darwin-x64@0.2.0", "", { "os": "darwin", "cpu": "x64" }, "sha512-pMU0yU61JL7XafDVA0LhLzQoScpfy+9gcGeqMMbZPFF9Bg0ZVFfwM3QeXwn5keaNBBlr7Mv4IzHCQdcYPwVqUA=="],
+
+    "@evmts/zevm-freebsd-arm64": ["@evmts/zevm-freebsd-arm64@0.2.0", "", { "os": "freebsd", "cpu": "arm64" }, "sha512-GIpP5Kpo7Z5DjfIAz16NhUcxghA5inillgun9yT9UKqT7xMY3ticF4aOOVMJwPNbiicRYlEwI/G8lxcN3rWX9Q=="],
+
+    "@evmts/zevm-freebsd-x64": ["@evmts/zevm-freebsd-x64@0.2.0", "", { "os": "freebsd", "cpu": "x64" }, "sha512-6XjxKvYJTtDQRHgJf1dg87qAo+jEpP8kajz2+VyvnATP0jFb/gTza5gXimi0E6f1TIVjBV7C2waDUE9Zw3MmZA=="],
+
+    "@evmts/zevm-linux-arm64-gnu": ["@evmts/zevm-linux-arm64-gnu@0.2.0", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-He0KGEmaDby5SNO+JrnxVVHtRIFQLdRmAssFYmn64oFtI/NsotCvk5n7VXbzSn15yPeoxNYJ2yLzYMu0eluSNQ=="],
+
+    "@evmts/zevm-linux-arm64-musl": ["@evmts/zevm-linux-arm64-musl@0.2.0", "", { "os": "linux", "cpu": "arm64", "libc": "musl" }, "sha512-7TGR+LHlqlorQ/xS44ymGrpcZmvsgqBv6gv++U2j+ZFTbcJLZCJ78LteGytNxgxFqeYlB7hy9QxZAAXNTU8Z1Q=="],
+
+    "@evmts/zevm-linux-x64-gnu": ["@evmts/zevm-linux-x64-gnu@0.2.0", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-NTxlO+TI+Lj5AqwAb7Sglv+9bimQw23WeZzz+tiGLGXUisB7+x/5HUTMt98HAnIslB4L6Ta0MKHPURvksRjufw=="],
+
+    "@evmts/zevm-linux-x64-musl": ["@evmts/zevm-linux-x64-musl@0.2.0", "", { "os": "linux", "cpu": "x64", "libc": "musl" }, "sha512-dSKKpFZTtt4JpSyL98f5ujtODhhON7p0v4D8jEGTqpJ7ZvEg/G78Ol55p4Ip80+HErmdfr1PwZ6NVEwrVIrQGA=="],
+
+    "@evmts/zevm-win32-arm64-msvc": ["@evmts/zevm-win32-arm64-msvc@0.2.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-NlaIHoAP5vf58Ro7lzPpWhcanbQCq038q84vLRaii4AbCZkkZ52TclEOy0yRQQcWKpWrWxdubPjVJMUIYzB36g=="],
+
+    "@evmts/zevm-win32-ia32-msvc": ["@evmts/zevm-win32-ia32-msvc@0.2.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-KrLoz3SZ2432P0UmmsUwEyA+YebhBbax9NWq0DlVlTi1MAejZFdXLbCodPzFVSu/mTKYOs5C1b1yrMEOlAJ59g=="],
+
+    "@evmts/zevm-win32-x64-msvc": ["@evmts/zevm-win32-x64-msvc@0.2.0", "", { "os": "win32", "cpu": "x64" }, "sha512-C6u8a0+WsO8NmB3/2T/rvSXn3ed0pEtSFV5lRqDYNCyTPe1I5sHHNP+5C/WlDjEmrJNwN7NJDEBUpxwbPAurJw=="],
 
     "@heartican/contracts": ["@heartican/contracts@workspace:packages/contracts"],
 

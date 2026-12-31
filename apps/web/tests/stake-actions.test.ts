@@ -1,4 +1,3 @@
-import * as abis from "@heartican/contracts/abis";
 import {
   type Config,
   getConnection,
@@ -6,7 +5,7 @@ import {
   simulateContract,
   writeContract,
 } from "@wagmi/core";
-import { type Abi, toFunctionSignature } from "viem";
+import { zeroAddress } from "viem";
 import { describe, expect, it, vi } from "vitest";
 import {
   callOf,
@@ -18,7 +17,6 @@ import {
   renewal,
   type StakeAction,
   sendAction,
-  stakeActionAbis,
   takerOf,
 } from "../src/lib/stake-actions";
 import {
@@ -62,24 +60,6 @@ const on = (hexDay: number) => ({
   hexDay,
   paidPerShare: Array.from({ length: hexDay + 1 }, (_, day) => day / 1e4),
 });
-
-it.each(Object.entries(stakeActionAbis))(
-  "calls %s as it is deployed",
-  (name, abi) => {
-    const all = new Map<string, Abi>(Object.entries(abis));
-    // Diamond Hands and TEAM pay rewards from contracts of their own, which are called the same way.
-    const full =
-      name === "rewardDistributor"
-        ? all.get("teamRewardDistributorAbi")
-        : all.get(`${name}Abi`);
-    const deployed = full?.flatMap((item) =>
-      item.type === "function" ? toFunctionSignature(item) : [],
-    );
-    for (const item of abi) {
-      expect(deployed).toContain(toFunctionSignature(item));
-    }
-  },
-);
 
 describe("ending a HEX stake", () => {
   it("returns everything until it locks", () => {
@@ -151,6 +131,7 @@ describe("a new HEX stake", () => {
 
 const DAY = 2_000;
 const wallet: AccountStakes = {
+  account: zeroAddress,
   chainId: 369,
   hedronDay: DAY - HEDRON_FIRST_DAY,
   hex: [],
@@ -276,7 +257,7 @@ it("extends a lock in its last period, and restakes it after", () => {
 describe("the contract each action calls", () => {
   const called = (action: StakeAction) => {
     const { functionName, args, takes } = callOf(action, OWNER);
-    return [functionName, args, takes?.amount];
+    return [functionName, args, takes && "amount" in takes && takes.amount];
   };
   const start = (symbol: string, changes = {}) =>
     called({ type: "stake", chainId: 369, symbol, amount: 5n, ...changes });
@@ -369,6 +350,8 @@ describe("the contract each action calls", () => {
 });
 
 describe("sending an action", () => {
+  // Only the mock chains can be sent to.
+  const demo = { connectors: [{ type: "demo" }] } as unknown as Config;
   const mocked = (result: unknown) => {
     vi.mocked(getConnection).mockReturnValue({ chainId: 369 } as never);
     vi.mocked(simulateContract)
@@ -382,7 +365,7 @@ describe("sending an action", () => {
   const mintHedron = () => {
     const one = only({ hex: [stake()] });
     if (!isHexStake(one)) throw new Error("Not HEX");
-    return sendAction({} as Config, OWNER, {
+    return sendAction(demo, OWNER, {
       type: "hedron",
       chainId: 369,
       stake: one,
@@ -404,9 +387,7 @@ describe("sending an action", () => {
     const join = { type: "stake", chainId: 369, symbol: "DECI", amount: 5n };
     const steps: string[] = [];
     const run = () =>
-      sendAction({} as Config, OWNER, join as StakeAction, (step) =>
-        steps.push(step),
-      );
+      sendAction(demo, OWNER, join as StakeAction, (step) => steps.push(step));
     mocked(true);
     vi.mocked(readContract).mockReset().mockResolvedValue(5n);
     await run();

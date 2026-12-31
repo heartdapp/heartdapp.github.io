@@ -22,6 +22,8 @@ export const es: Messages = {
   mode: "Modo",
   demo: "Demo",
   live: "Real",
+  readOnly:
+    "El modo Real es solo de lectura por ahora. Para probar esto, cambia a Demo en el menú.",
   order: "Orden",
   market: "Mercado",
   marketDetail: "Intercambia al instante al mejor precio disponible.",
@@ -82,6 +84,7 @@ export const es: Messages = {
   connectToSee: "Conecta o agrega una billetera para ver tus activos.",
   noPrices: "Ninguno de tus tokens tiene precio.",
   noTokens: "Tus billeteras no tienen ninguno de los tokens listados.",
+  bridgedTokens: "{count} tokens del puente",
   notCounted: "No se incluyen, sin precio disponible: {symbols}",
   loadFailed: "No se pudo cargar {networks}.",
   loadFailedPartial:
@@ -138,9 +141,6 @@ export const es: Messages = {
   keep: "Conservar",
   stakeCopies:
     "La parte de esta billetera llegó por el puente, así que no se puede poner en stake.",
-  stakesConnect:
-    "Para terminar, acuñar o reclamar, conecta la billetera que tiene estos stakes.",
-  stakesNone: "La billetera conectada no tiene ninguno de estos stakes.",
   mintHint: "Cada stake se acuña en su propia transacción.",
   rewardHint:
     "Cada recompensa se reclama en su propia transacción. Las recompensas no caducan.",
@@ -249,6 +249,8 @@ export const es: Messages = {
   claimReady:
     "Está listo. Reclamarlo es una transacción más, en Ethereum. No hay fecha límite.",
   claimConnect: "Está listo. Para reclamarlo, conecta una billetera.",
+  claimElsewhere:
+    "Está listo. El modo Real es solo de lectura por ahora, así que reclámalo en bridge.pulsechain.com. No hay fecha límite.",
   stepSent: "Enviado desde {network}",
   stepConfirmed: "Confirmado en {network}",
   stepSigned: "Firmado por el puente",
@@ -270,6 +272,47 @@ export const es: Messages = {
   sendUnconfirmed:
     "Se envió a la red, pero no está confirmado. Revisa la transacción antes de intentarlo de nuevo.",
   demoSent: "Esto es una demo. No se hizo ninguna transacción real.",
+  oneStake: "Stake de {symbol}",
+  started: "Inicio",
+  term: "Plazo",
+  daysServed: "{served} de {days} días",
+  stakeId: "ID del stake",
+  hedronMinted: "Hedron acuñado",
+  lastAdded: "Última aportación",
+  pool: "Pool",
+  bonusNeeds: "Necesario para un bono",
+  nextBonus: "Próximo bono",
+  poolStake: "El stake del pool",
+  poolPart: "Tu parte",
+  poolHolds: "El pool tiene este stake, así que no puedes terminarlo tú.",
+  previewOnly: "Esto es una vista previa. Para hacerlo, conecta {wallet}.",
+  tokenize: "Convertir en NFT",
+  tokenizeNote:
+    "Hedron crea un NFT que representa este stake. Quien tenga el NFT es dueño del stake. Puedes desenvolverlo en cualquier momento.",
+  tokenized: "Ya es un NFT",
+  borrow: "Pedir Hedron prestado",
+  borrowNote:
+    "Hedron te presta todo el HDRN que este stake aún no ha acuñado, para todo su plazo. Hasta que lo devuelvas con intereses, no puedes terminar el stake ni acuñar su Hedron. Hay que hacer un pago cada 30 días.",
+  borrowed: "Préstamo recibido",
+  pay: "Hacer un pago",
+  payNote: "Este es el próximo pago del préstamo.",
+  paymentMade: "Pago hecho",
+  loanDeadline:
+    "Sin otro pago, cualquiera puede quedarse con este stake desde el {date}.",
+  loanOverdue:
+    "Los pagos llevan más de 90 días de retraso, así que cualquiera puede quedarse ya con este stake.",
+  sell: "Vender a Icosa",
+  sellNote:
+    "Icosa se queda para siempre con el stake y todo su HEX. No se puede deshacer.",
+  sold: "Vendido",
+  youGet: "Recibes",
+  youPay: "Pagas",
+  youGiveUp: "Entregas",
+  wrap: "Envolver",
+  unwrapToken: "Desenvolver",
+  wrapNote:
+    "{wrapped} es {symbol} en forma de token, y siempre vale lo mismo. Puedes volver a cambiarlo en cualquier momento.",
+  wrapped: "Envuelto",
   viewTransaction: "Ver transacción",
   done: "Listo",
 };

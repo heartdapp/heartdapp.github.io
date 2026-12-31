@@ -10,6 +10,7 @@ import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import { chainName } from "./asset";
 import { FlipIcon } from "./icons";
+import { RollingNumber } from "./rolling-text";
 
 const chainLogo = (chainId: number) =>
   tokenInfo(portfolioChains.find(({ id }) => id === chainId)?.symbol ?? "")
@@ -140,7 +141,11 @@ export function SendAmount({
           onClick={onFlip}
         >
           <span className="send-equals">=</span>
-          {other}
+          {inDollars || usd === undefined ? (
+            <RollingNumber value={tokens} as="amount" after={` ${symbol}`} />
+          ) : (
+            <RollingNumber value={usd} as="usd" />
+          )}
           <FlipIcon />
         </button>
       )}

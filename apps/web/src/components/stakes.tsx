@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { formatAmount, formatShare, formatUsd } from "../lib/format";
@@ -8,8 +9,9 @@ import {
   type StakeAmount,
   stakeValue,
 } from "../lib/stakes";
-import type { PriceOf } from "../lib/valuation";
+import type { PriceOf, WalletPart } from "../lib/valuation";
 import { chainName } from "./asset";
+import { WalletTag } from "./wallet-tag";
 import "./stakes.css";
 
 export const inTokens = ({ symbol, amount }: StakeAmount) =>
@@ -43,7 +45,7 @@ export function StakeRow({
   const nft = tokenId === undefined ? "" : ` #${tokenId}`;
   const name =
     kind === "hsi"
-      ? `HSI${nft}`
+      ? `Hedron HSI${nft}`
       : kind === "icosa" || kind === "nft"
         ? "Icosa"
         : undefined;
@@ -121,32 +123,56 @@ export function StakeRow({
   );
 }
 
-/** Every stake, the next to end first. */
-export function StakesList({
+/** Each wallet's stakes under its name tag, the next to end first. */
+export function WalletStakes({
+  parts,
   stakes,
   priceOf,
+  onChoose,
 }: {
+  parts: WalletPart[];
+  /** Every wallet's. */
   stakes: Stake[];
-  priceOf: PriceOf;
+  /** Missing when they have no value of their own. */
+  priceOf?: PriceOf;
+  onChoose: (stake: Stake) => void;
 }) {
+  return parts.map(({ account, held: { usd } }) => {
+    const own = stakes.filter(({ owner }) => owner === account);
+    return (
+      own.length > 0 && (
+        <div key={account} className="wallet-group">
+          <WalletTag address={account}>
+            {priceOf && parts.length > 1 && usd !== undefined && formatUsd(usd)}
+          </WalletTag>
+          <ul className="stakes">
+            {own.sort(bySoonest).map((stake) => (
+              <StakeRow
+                key={stake.key}
+                stake={stake}
+                usd={priceOf && stakeValue(stake, priceOf)}
+                onClick={() => onChoose(stake)}
+              />
+            ))}
+          </ul>
+        </div>
+      )
+    );
+  });
+}
+
+/** Every stake of a token, by wallet. */
+export function StakesList(props: ComponentProps<typeof WalletStakes>) {
   const t = useTranslate();
-  if (stakes.length === 0)
-    return <p className="drawer-note">{t("noStakes")}</p>;
+  const { length } = props.stakes;
+  if (length === 0) return <p className="drawer-note">{t("noStakes")}</p>;
   return (
     <section className="stakes-section">
       <h3 className="stakes-title">
         {t("stakes")}
-        <span className="stakes-count">{stakes.length}</span>
+        <span className="stakes-count">{length}</span>
       </h3>
-      <ul className="stakes">
-        {stakes.toSorted(bySoonest).map((stake) => (
-          <StakeRow
-            key={stake.key}
-            stake={stake}
-            usd={stakeValue(stake, priceOf)}
-          />
-        ))}
-      </ul>
+      <WalletStakes {...props} />
     </section>
   );
 }
