@@ -1,3 +1,5 @@
+@import "./palette.css";
+
 .address {
   display: inline-flex;
   align-items: center;
@@ -16,6 +18,22 @@
 }
 .address-avatar svg {
   display: block;
+}
+/* The avatar library needs hex colors, so replace them here to get P3 on screens that show it. */
+.avatar [fill="#ffdb01"] {
+  fill: var(--gold);
+}
+.avatar [fill="#00eaff"] {
+  fill: var(--cyan);
+}
+.avatar [fill="#00ff99"] {
+  fill: var(--mint);
+}
+.avatar [fill="#ff0f6f"] {
+  fill: var(--rose);
+}
+.avatar [fill="#8000ff"] {
+  fill: var(--violet);
 }
 .address-label {
   overflow: hidden;

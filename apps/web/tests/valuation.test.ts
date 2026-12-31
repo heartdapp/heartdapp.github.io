@@ -1,0 +1,141 @@
+import { contracts, tokenList } from "@heartican/contracts";
+import { describe, expect, it } from "vitest";
+import { TOKEN_COLORS } from "../src/lib/token-colors";
+import {
+  type ChainSnapshot,
+  type PoolState,
+  priceTokens,
+  toSlices,
+  valuePortfolio,
+} from "../src/lib/valuation";
+
+const token = (chainId: number, symbol: string) => {
+  const found = tokenList.tokens.find(
+    (t) => t.chainId === chainId && t.symbol === symbol,
+  );
+  if (!found) throw new Error(`no ${symbol}`);
+  return found.address;
+};
+const pool = (name: string) => {
+  const found = contracts.find((c) => c.name === name);
+  if (!found) throw new Error(`no ${name}`);
+  return found.address;
+};
+
+const WPLS = token(369, "WPLS");
+const WETH = token(1, "WETH");
+// 1 WPLS = $0.00001, 1 HEX = 200 WPLS, 1 HDRN = 0.01 HEX.
+const pulsechainPools = new Map<string, PoolState>([
+  [
+    pool("PulseX V1 WPLS/DAI"),
+    { reserves: [100_000n * 10n ** 18n, 10n ** 18n] },
+  ],
+  [
+    pool("PulseX V1 HEX/WPLS"),
+    { reserves: [10n * 10n ** 8n, 2_000n * 10n ** 18n] },
+  ],
+  [pool("PulseX V2 HEX/HDRN"), { reserves: [10n ** 8n, 100n * 10n ** 9n] }],
+]);
+// 1 WETH = $2,500, so the raw USDC/WETH price is 1e18 / 2500e6 = 4e8, whose root is 2e4.
+const ethereumPools = new Map<string, PoolState>([
+  [pool("Uniswap V3 USDC/WETH"), { sqrtPriceX96: 20_000n * 2n ** 96n }],
+]);
+
+const snapshot = (
+  chainId: 1 | 369,
+  native: bigint,
+  balances: Record<string, bigint> = {},
+): ChainSnapshot => ({
+  chainId,
+  native:
+    chainId === 1
+      ? { symbol: "ETH", wrapped: WETH, balance: native }
+      : { symbol: "PLS", wrapped: WPLS, balance: native },
+  balances: new Map(
+    Object.entries(balances).map(([s, value]) => [token(chainId, s), value]),
+  ),
+  pools: chainId === 1 ? ethereumPools : pulsechainPools,
+});
+
+describe("priceTokens", () => {
+  it("follows pools across tokens with different decimals", () => {
+    const prices = priceTokens({ chainId: 369, pools: pulsechainPools });
+    expect(prices.get(WPLS)).toBeCloseTo(0.00001, 12);
+    expect(prices.get(token(369, "HEX"))).toBeCloseTo(0.002, 12);
+    expect(prices.get(token(369, "HDRN"))).toBeCloseTo(0.00002, 12);
+    expect(prices.has(token(369, "PLSX"))).toBe(false);
+  });
+
+  it("reads Uniswap V3 prices", () => {
+    const prices = priceTokens({ chainId: 1, pools: ethereumPools });
+    expect(prices.get(WETH)).toBeCloseTo(2500, 6);
+  });
+});
+
+describe("valuePortfolio", () => {
+  it("adds up both chains, largest first", () => {
+    const { holdings, total } = valuePortfolio([
+      snapshot(1, 10n ** 18n, { DAI: 5n * 10n ** 18n }),
+      snapshot(369, 0n, { DAI: 10n * 10n ** 18n }),
+    ]);
+    expect(holdings.map(({ symbol }) => symbol)).toEqual(["ETH", "DAI"]);
+    expect(holdings[1]?.usd).toBeCloseTo(15, 9);
+    expect(total).toBeCloseTo(2515, 6);
+  });
+
+  it("names tokens it cannot price instead of counting them as zero", () => {
+    const { holdings, unpriced } = valuePortfolio([
+      snapshot(369, 0n, { MAXI: 10n ** 8n }),
+    ]);
+    expect(holdings).toEqual([]);
+    expect(unpriced).toEqual(["MAXI"]);
+  });
+});
+
+describe("toSlices", () => {
+  const value = (...usd: number[]) => {
+    const holdings = usd.map((amount, i) => ({ symbol: `T${i}`, usd: amount }));
+    const total = usd.reduce((sum, amount) => sum + amount, 0);
+    return { holdings, total, unpriced: [] };
+  };
+
+  it("keeps six assets and groups the rest", () => {
+    const slices = toSlices(value(30, 20, 15, 10, 10, 5, 6, 4));
+    expect(slices).toHaveLength(7);
+    expect(slices[6]).toMatchObject({ symbol: "Other", usd: 10, share: 0.1 });
+    expect(slices[6]?.includes).toHaveLength(2);
+    expect(slices.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
+  });
+
+  it("lists an empty Other when nothing is left over", () => {
+    expect(toSlices(value(3, 2, 1)).map(({ symbol }) => symbol)).toEqual([
+      "T0",
+      "T1",
+      "T2",
+      "Other",
+    ]);
+    expect(toSlices(value(3, 2, 1))[3]).toMatchObject({ usd: 0, share: 0 });
+    expect(toSlices(value())).toEqual([]);
+  });
+});
+
+describe("TOKEN_COLORS", () => {
+  it("gives every token that can have a price its own color", () => {
+    const inPools = new Set(
+      contracts.flatMap(({ chainId, tokens = [] }) =>
+        tokens.map((address) => `${chainId}_${address}`),
+      ),
+    );
+    const priced = tokenList.tokens
+      .filter(
+        ({ chainId, address, tags }) =>
+          tags.includes("stablecoin") || inPools.has(`${chainId}_${address}`),
+      )
+      .map(({ symbol }) => symbol);
+    expect(Object.keys(TOKEN_COLORS).sort()).toEqual(
+      [...new Set(["ETH", "PLS", ...priced])].sort(),
+    );
+    const colors = Object.values(TOKEN_COLORS);
+    expect(new Set(colors).size).toBe(colors.length);
+  });
+});

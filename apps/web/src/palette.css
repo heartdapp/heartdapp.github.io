@@ -1,0 +1,68 @@
+/*
+ * Brand colors from hex.com and pulsechain.com, sampled 2026-12-30.
+ * Both sites are sRGB. On P3 screens each accent keeps its hue and lightness and gains saturation.
+ */
+:root {
+  --gold: #ffdb01; /* HEX gradient, stop 1 */
+  --orange: #ff851f; /* HEX gradient, stop 2 */
+  --coral: #ff3d3d; /* HEX gradient, stop 3 */
+  --rose: #ff0f6f; /* HEX gradient, stop 4 */
+  --magenta: #ff00ff; /* HEX gradient, stop 5 */
+  --cyan: #00eaff; /* PulseChain gradient, stop 1 */
+  --blue: #0080ff; /* PulseChain gradient, stop 2 */
+  --violet: #8000ff; /* PulseChain gradient, stop 3 */
+  --orchid: #e619e6; /* PulseChain gradient, stop 4 */
+  --red: #ff0000; /* PulseChain gradient, stop 5 */
+  --periwinkle: #898bf1; /* pulsechain.com links */
+  --mint: #00ff99; /* PulseX mark on both sites, stop 1 */
+  --green: #00ff55; /* PulseX mark on both sites, stop 2 */
+
+  --black: #000000; /* Both sites, background */
+  --ink: #111111; /* hex.com, page */
+  --plum: #141222; /* hex.com, section */
+  --midnight: #0b1425; /* hex.com, section */
+  --navy: #112233; /* hex.com, section and dark text */
+  --gray: #aaaaaa; /* hex.com, secondary text */
+  --silver: #cccccc; /* hex.com, secondary text */
+  --mist: #eeeeee; /* hex.com, buttons */
+  --white: #ffffff; /* Both sites, text */
+
+  --gradient-hex: linear-gradient(
+    30deg,
+    var(--gold),
+    var(--orange) 30%,
+    var(--coral) 52%,
+    var(--rose) 70%,
+    var(--magenta)
+  );
+  --gradient-pulsechain: linear-gradient(
+    210deg,
+    var(--cyan),
+    var(--blue) 25%,
+    var(--violet) 50%,
+    var(--orchid) 75%,
+    var(--red)
+  );
+  --gradient-pulsex: linear-gradient(210deg, var(--mint), var(--green));
+}
+
+/* Neutrals are the same color in both spaces, so they need no P3 value. */
+@supports (color: color(display-p3 1 1 1)) {
+  @media (color-gamut: p3) {
+    :root {
+      --gold: color(display-p3 0.9951 0.8602 0);
+      --orange: color(display-p3 0.9847 0.5099 0);
+      --coral: color(display-p3 1 0.1173 0.1638);
+      --rose: color(display-p3 0.9628 0 0.422);
+      --magenta: color(display-p3 0.9413 0 0.9983);
+      --cyan: color(display-p3 0.368 0.9099 1);
+      --blue: color(display-p3 0.1798 0.4866 1);
+      --violet: color(display-p3 0.4608 0 0.9782);
+      --orchid: color(display-p3 0.8493 0.0988 0.9003);
+      --red: color(display-p3 0.9553 0.0344 0);
+      --periwinkle: color(display-p3 0.5347 0.5378 0.9443);
+      --mint: color(display-p3 0.3809 1 0.6081);
+      --green: color(display-p3 0.3869 1 0.3629);
+    }
+  }
+}

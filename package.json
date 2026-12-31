@@ -15,6 +15,7 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "audit:rpc": "turbo run audit:rpc",
+    "verify:contracts": "turbo run verify:contracts",
     "audit:deps": "bun audit --audit-level=high --ignore=GHSA-42h4-gpjh-8xhf --ignore=GHSA-67qx-9g9r-35qr --ignore=GHSA-mrhx-c7xc-m3w5",
     "audit:osv": "osv-scanner scan source --lockfile=bun.lock",
     "typecheck": "turbo run typecheck",
