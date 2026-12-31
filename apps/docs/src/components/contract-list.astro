@@ -1,0 +1,184 @@
+---
+import {
+  type ChainId,
+  type Contract,
+  chains,
+  contracts,
+  getToken,
+} from "@heartdapp/contracts";
+import VerifiedMark from "./verified-mark.astro";
+
+interface Props {
+  chainId: ChainId;
+  /** The tokens, or everything else. */
+  show: "tokens" | "others";
+}
+
+const { chainId, show } = Astro.props;
+
+const BLOCKCHAINS = "../../../../packages/contracts/blockchains";
+const logos = import.meta.glob<string>(
+  "../../../../packages/contracts/blockchains/*/assets/*/logo.{svg,png}",
+  { eager: true, query: "?url&no-inline", import: "default" },
+);
+const EXPLORERS: Record<ChainId, string> = {
+  1: "https://etherscan.io/address/",
+  // Goes on to the explorer itself. Without "ipfs", there is a page to click through first.
+  369: "https://ipfs.scan.pulsechain.com/address/",
+};
+
+/** Etherscan hasn't answered for these yet, and Sourcify doesn't have them. */
+const PENDING = ["pCOM", "pDECI", "pLUCKY"];
+
+const isToken = ({ type }: Contract) => type === "erc20" || type === "erc721";
+const rows = contracts
+  .filter(
+    (one) => one.chainId === chainId && isToken(one) === (show === "tokens"),
+  )
+  .map((contract) => {
+    const { address, name, unverified } = contract;
+    const folder = `${BLOCKCHAINS}/${chains[chainId].slug}/assets/${address}`;
+    // Only the NFTs have none.
+    const symbol = getToken(chainId, address)?.symbol ?? "NFT";
+    return {
+      address,
+      name,
+      symbol,
+      unverified,
+      pending: PENDING.includes(symbol),
+      logo: logos[`${folder}/logo.svg`] ?? logos[`${folder}/logo.png`],
+    };
+  });
+---
+
+<ul class="not-content contracts">
+  {
+    rows.map(({ address, name, symbol, unverified, pending, logo }) => (
+      <li>
+        <a href={EXPLORERS[chainId] + address}>
+          {show === "tokens" && (
+            <span class="logo" data-pagefind-ignore aria-hidden="true">
+              {logo ? (
+                <img src={logo} alt="" loading="lazy" />
+              ) : (
+                symbol.charAt(0)
+              )}
+            </span>
+          )}
+          <span class="about">
+            <strong>{name}</strong>{" "}
+            {show === "tokens" && <small>{symbol}</small>}
+          </span>
+          {/* Without the spaces, the search reads the name and address as one word. */}{" "}
+          <code>{address}</code>
+          <span class="mark">
+            <VerifiedMark no={unverified} />
+            {pending && <span class="star">*</span>}
+          </span>
+        </a>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  /* The rows of the site's tokens, from asset-list.css. */
+  ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0;
+    list-style: none;
+  }
+  a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 1.75rem;
+    align-items: center;
+    column-gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.5rem 1rem 0.5rem 1.25rem;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--sl-color-white);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+  }
+  a:has(.logo) {
+    grid-template-columns: auto minmax(0, 1fr) auto 1.75rem;
+    padding-inline-start: 0.5rem;
+  }
+  .logo {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    overflow: hidden;
+    border-radius: 50%;
+    /* Some logos are a dark mark with nothing behind it. */
+    background: #fff;
+    color: #000;
+    font-weight: 600;
+  }
+  .logo img {
+    width: 100%;
+    height: 100%;
+  }
+  strong,
+  small {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    font-weight: 600;
+  }
+  small,
+  code,
+  .mark {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  code {
+    font-size: 0.75rem;
+  }
+  .mark {
+    display: grid;
+    position: relative;
+  }
+  /* Next to the mark, without moving it out of line with the others. */
+  .star {
+    position: absolute;
+    left: 1.375rem;
+  }
+  /* The address goes under the name, on two lines if it has to. */
+  @media (max-width: 40rem) {
+    a {
+      grid-template-columns: minmax(0, 1fr) 1.75rem;
+      row-gap: 0.125rem;
+      padding-block: 0.75rem;
+      border-radius: 1.75rem;
+    }
+    a:has(.logo) {
+      grid-template-columns: auto minmax(0, 1fr) 1.75rem;
+    }
+    code {
+      grid-column: -3 / -2;
+      grid-row: 2;
+      font-size: 0.6875rem;
+      overflow-wrap: anywhere;
+    }
+    .mark {
+      grid-column: -2 / -1;
+      grid-row: 1 / 3;
+    }
+    .logo {
+      grid-row: 1 / 3;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      background: var(--surface-hover);
+    }
+  }
+</style>

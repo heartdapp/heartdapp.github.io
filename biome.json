@@ -8,6 +8,7 @@
   "files": {
     "includes": [
       "**",
+      "!apps/docs/src/content",
       "!apps/web/mock-chains/*.json",
       "!apps/web/src/mock/state",
       "!packages/clear-signing/ercs",

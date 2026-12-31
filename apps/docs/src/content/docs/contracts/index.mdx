@@ -1,0 +1,42 @@
+---
+title: Contracts
+description: Every contract the site uses on Ethereum and PulseChain, and whether it is verified.
+sidebar:
+  label: All contracts
+tableOfContents:
+  maxHeadingLevel: 3
+---
+
+import ContractList from "../../../components/contract-list.astro";
+import VerifiedMark from "../../../components/verified-mark.astro";
+
+- <VerifiedMark /> A block explorer has the contract's source code, and it matches what is on the chain. A token is also the project's own, not another by the same name.
+- <VerifiedMark no /> No explorer has the source code.
+
+`bun run verify:contracts` checks all of this every day. [How contracts are verified](verify/) says how, and what else is known about the ones that aren't.
+
+HEX through WATER, and the NFTs, have the same address on both chains. Tokens that came over the PulseChain bridge, which holds the original on the other chain, are listed on the chain they came to. One that shares its name with a token already there gets a letter for where it came from: pHEX on Ethereum is PulseChain's HEX, and eHEX on PulseChain is Ethereum's.
+
+This list is made from [`contracts.json`](https://github.com/heartdapp/heartdapp.github.io/blob/main/packages/contracts/src/contracts.json), so it is never behind.
+
+## Ethereum
+
+### Tokens on Ethereum
+
+<ContractList chainId={1} show="tokens" />
+
+\* Not confirmed at this address yet, because Etherscan hasn't answered. Its bytecode is the same as pHEX's and the other copies' here, whose source is verified.
+
+### Everything else on Ethereum
+
+<ContractList chainId={1} show="others" />
+
+## PulseChain
+
+### Tokens on PulseChain
+
+<ContractList chainId={369} show="tokens" />
+
+### Everything else on PulseChain
+
+<ContractList chainId={369} show="others" />

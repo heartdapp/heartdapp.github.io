@@ -1,0 +1,285 @@
+/*
+ * The docs, looking like the site: its plain page, gray surfaces, pills and round corners, with no lines or shadows.
+ * The grays are those of apps/web/src/styles.css. Color is for the logo, the notes and the brand page.
+ */
+@import "../../../web/src/palette.css";
+
+/* Starlight's "white" is the strongest text and its "black" the page, in dark and light. */
+:root,
+:root[data-theme="light"] {
+  --surface: light-dark(#f5f5f5, #1c1d1f);
+  --surface-hover: light-dark(#ececec, #26272a);
+  --fill: light-dark(#0000000f, #ffffff14);
+  --fill-hover: light-dark(#0000001a, #ffffff1f);
+  --muted: light-dark(#666666, #a1a1a1);
+
+  --sl-color-white: CanvasText;
+  --sl-color-gray-1: light-dark(#1c1d1f, #ececec);
+  --sl-color-gray-2: light-dark(#333333, #d6d6d6);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: light-dark(#8c8c8c, #6b6b6b);
+  --sl-color-gray-5: light-dark(#d6d6d6, #3a3b3e);
+  --sl-color-gray-6: var(--surface);
+  --sl-color-gray-7: var(--surface);
+  --sl-color-black: Canvas;
+  --sl-color-accent-low: var(--surface-hover);
+  --sl-color-accent: CanvasText;
+  --sl-color-accent-high: CanvasText;
+  --sl-color-text-accent: CanvasText;
+  --sl-color-text-invert: Canvas;
+  --sl-color-bg-nav: Canvas;
+  --sl-color-bg-sidebar: Canvas;
+  --sl-color-bg-inline-code: var(--fill);
+  --sl-color-hairline: transparent;
+  --sl-color-hairline-light: transparent;
+  --sl-color-hairline-shade: transparent;
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+
+  --sl-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.375rem;
+  --sl-text-h3: 1.125rem;
+  --sl-text-h4: 1rem;
+  --sl-text-h5: 1rem;
+  --sl-sidebar-pad-x: 0.75rem;
+}
+:focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 2px;
+}
+
+/* The top. The page fades out as it scrolls under it. */
+header.header::after,
+mobile-starlight-toc nav::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 0.75rem;
+  background: linear-gradient(Canvas, transparent);
+  content: "";
+  pointer-events: none;
+}
+.site-title {
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.site-title img {
+  height: 1.75rem;
+}
+.social-icons::after {
+  display: none;
+}
+.social-icons a {
+  border-radius: 50%;
+}
+starlight-theme-select label {
+  border-radius: 999px;
+}
+site-search button[data-open-modal] {
+  border: 0;
+  border-radius: 999px;
+}
+.sl-menu-button {
+  background: none;
+  color: CanvasText;
+}
+
+/* The pages, as pills. */
+.sidebar-content ul {
+  --sl-sidebar-item-padding-inline: 0.75rem;
+}
+.sidebar-content ul ul li {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.sidebar-content .large {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.sidebar-content .caret {
+  color: var(--muted);
+}
+.sidebar-content a,
+.right-sidebar-panel a {
+  border-radius: 999px;
+  transition: background-color 0.15s ease;
+}
+.sidebar-content a {
+  padding-block: 0.4375rem;
+  font-weight: 500;
+}
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:is(:hover, :focus) {
+  background: var(--surface);
+  color: CanvasText;
+}
+.right-sidebar-panel h2 {
+  padding-inline: 0.5rem;
+  font-size: 0.8125rem;
+}
+.right-sidebar-panel a[aria-current="true"] {
+  font-weight: 600;
+}
+.mobile-preferences {
+  border: 0;
+  padding-inline: 0.75rem;
+}
+mobile-starlight-toc .toggle {
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+/* What can be pressed. */
+.sl-link-card,
+.pagination-links [rel] {
+  border: 0;
+  background: var(--surface);
+  transition:
+    background-color 0.15s ease,
+    transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.sl-link-card {
+  border-radius: 1.75rem;
+  padding: 1.25rem;
+}
+.sl-link-card .title,
+.pagination-links .link-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.sl-link-card .description {
+  font-size: 0.875rem;
+}
+.sl-markdown-content .card-grid {
+  gap: 0.75rem;
+}
+.pagination-links {
+  gap: 0.75rem;
+}
+.pagination-links [rel] {
+  border-radius: 999px;
+  padding: 0.75rem 1.5rem;
+  font-size: 0.875rem;
+}
+.sl-link-card:active,
+.pagination-links [rel]:active {
+  transform: scale(0.985);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sl-link-card:active,
+  .pagination-links [rel]:active {
+    transform: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .sl-link-card:hover,
+  .pagination-links [rel]:hover,
+  site-search button[data-open-modal]:hover {
+    background: var(--surface-hover);
+  }
+  .sidebar-content a:not([aria-current="page"]):hover {
+    background: var(--fill);
+  }
+}
+
+/* The text. */
+h1#_top,
+.sl-markdown-content :is(h1, h2, h3, h4):not(:where(.not-content *)) {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.content-panel:first-child {
+  padding-bottom: 0;
+}
+.sl-markdown-content a:not(:where(.not-content *)) {
+  text-decoration-color: var(--sl-color-gray-4);
+  text-underline-offset: 0.2em;
+}
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  text-decoration-color: currentColor;
+}
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border-radius: 0.375rem;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.sl-markdown-content table:not(:where(.not-content *)) {
+  border-radius: 1.25rem;
+  background: var(--surface);
+  padding: 0.5rem 1.25rem;
+}
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  border: 0;
+}
+.sl-markdown-content th:not(:where(.not-content *)) {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* A note says what it is with a circle, like a token. */
+.starlight-aside {
+  --sl-color-asides-text-accent: CanvasText;
+  border: 0;
+  border-radius: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  color: var(--sl-color-text);
+}
+.starlight-aside__title {
+  gap: 0.625rem;
+}
+.starlight-aside__icon {
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  padding: 0.25rem;
+  background: var(--blue);
+  color: var(--white);
+}
+.starlight-aside--tip .starlight-aside__icon {
+  background: var(--mint);
+  color: var(--black);
+}
+.starlight-aside--caution .starlight-aside__icon {
+  background: var(--gold);
+  color: var(--black);
+}
+.starlight-aside--danger .starlight-aside__icon {
+  background: var(--red);
+}
+
+/* The search. */
+@media (min-width: 50rem) {
+  site-search button[data-open-modal] {
+    background: var(--surface);
+    padding-inline: 1rem;
+  }
+  site-search dialog {
+    border-radius: 1.75rem;
+  }
+}
+site-search button > kbd {
+  background: none;
+}
+site-search dialog {
+  border: 0;
+  background: light-dark(#ffffff, #1c1d1f);
+}
+site-search dialog::backdrop {
+  background: #0000007a;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#starlight__search {
+  /* The results. */
+  --sl-color-black: light-dark(#f5f5f5, #121212);
+  --pagefind-ui-border-radius: 1.25rem;
+  --pagefind-ui-border-width: 0px;
+  --pagefind-ui-background: var(--fill);
+  --sl-search-corners: 1.25rem;
+}

@@ -1,0 +1,214 @@
+---
+import { TOKEN_COLORS } from "../../../web/src/lib/token-colors";
+import palette from "../../../web/src/palette.css?raw";
+import { groupColors, readPalette, textOn } from "../lib/brand";
+
+interface Props {
+  /** One of the titles that groupColors gives. The gradients without it. */
+  group?: string;
+}
+
+const { group } = Astro.props;
+const { colors, gradients } = readPalette(palette);
+const shown = groupColors(colors).find(({ title }) => title === group)?.colors;
+if (group && !shown) throw new Error(`No brand colors in "${group}"`);
+const TITLES: Record<string, string> = {
+  hex: "HEX",
+  pulsechain: "PulseChain",
+  pulsex: "PulseX",
+};
+/** The token it stands for in the portfolio, unless that is where it comes from anyway. */
+const tokenOf = (name: string, source: string) => {
+  const token = Object.keys(TOKEN_COLORS).find(
+    (symbol) => TOKEN_COLORS[symbol] === name,
+  );
+  return token && source.split(",")[0] !== token ? token : undefined;
+};
+---
+
+{
+  shown ? (
+    <ul class="not-content colors">
+      {shown.map(({ name, hex, p3, source }) => {
+        const text = textOn(hex);
+        const token = tokenOf(name, source);
+        return (
+          <li>
+            <div
+              class="swatch"
+              style={`--original: ${hex}; --shown: var(--${name}); color: ${text.color}`}
+            >
+              <span aria-hidden="true">Aa</span>
+            </div>
+            <div class="about">
+              <strong class="name">{name}</strong>
+              <button type="button" data-copy={hex}>
+                <span>{hex}</span>
+              </button>
+              {p3 && (
+                <button type="button" data-copy={p3}>
+                  <span>{p3.slice("color(display-".length, -1)}</span>
+                </button>
+              )}
+              <span class="detail">{source}</span>
+              {token && <span class="detail">{token} in the portfolio</span>}
+              <span class="detail">
+                {text.color === "black" ? "Black" : "White"} text,{" "}
+                {text.contrast.toFixed(1)}:1
+              </span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  ) : (
+    <ul class="not-content gradients">
+      {gradients.map(({ name, css, colors: stops }) => (
+        <li>
+          <div class="swatch" style={`background: var(--gradient-${name})`} />
+          <div class="about">
+            <strong>{TITLES[name] ?? name}</strong>
+            <span class="detail stops">{stops.join(", ")}</span>
+            <button type="button" data-copy={css}>
+              <span>Copy CSS</span>
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<script>
+  const SHOWN_MS = 1_500;
+  /** Says what was copied to a screen reader. */
+  const said = document.createElement("p");
+  said.className = "sr-only";
+  said.setAttribute("role", "status");
+  document.body.append(said);
+
+  document.addEventListener("click", async ({ target }) => {
+    const button =
+      target instanceof Element &&
+      target.closest<HTMLButtonElement>("[data-copy]");
+    const text = button && button.dataset.copy;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return; // The browser refused, so nothing says "Copied".
+    }
+    button.dataset.copied = "";
+    said.textContent = `Copied ${text}`;
+    setTimeout(() => {
+      delete button.dataset.copied;
+      said.textContent = "";
+    }, SHOWN_MS);
+  });
+</script>
+
+<style>
+  ul {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    overflow: hidden;
+    border-radius: 1.25rem;
+    background: var(--surface);
+  }
+  .swatch {
+    flex: none;
+    width: 7rem;
+    padding: 0.75rem 0.875rem;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .colors .swatch {
+    background: linear-gradient(
+      to right,
+      var(--original) 50%,
+      var(--shown) 50%
+    );
+    /* Black and white would run into the page. */
+    box-shadow: inset 0 0 0 1px light-dark(#0000001a, #ffffff1f);
+    border-radius: 1.25rem 0 0 1.25rem;
+  }
+  .about {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    min-width: 0;
+    padding: 0.75rem 0.875rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  strong {
+    color: var(--sl-color-white);
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+  .name,
+  .stops::first-letter {
+    text-transform: capitalize;
+  }
+  .detail {
+    color: var(--muted);
+  }
+  button {
+    position: relative;
+    /* A larger target than its text, without moving anything. */
+    margin: 0 -0.5rem;
+    padding: 0.125rem 0.5rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    color: inherit;
+    font: 0.75rem/1.5 var(--sl-font-mono);
+    text-align: start;
+    cursor: copy;
+  }
+  button:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 0;
+  }
+  button[data-copied] span {
+    visibility: hidden;
+  }
+  button[data-copied]::after {
+    position: absolute;
+    left: 0.5rem;
+    content: "Copied";
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover {
+      background: var(--fill-hover);
+    }
+  }
+  /* Room for cards side by side, with the color on top. */
+  @media (min-width: 40rem) {
+    ul {
+      grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    }
+    li {
+      flex-direction: column;
+    }
+    .swatch {
+      width: auto;
+      height: 6rem;
+    }
+    .colors .swatch {
+      border-radius: 1.25rem 1.25rem 0 0;
+    }
+  }
+  @media (forced-colors: active) {
+    .swatch {
+      forced-color-adjust: none;
+    }
+  }
+</style>
