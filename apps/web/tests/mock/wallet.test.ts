@@ -27,7 +27,8 @@ beforeAll(async () => {
   ]);
   snapshots = all.map(({ snapshot }) => snapshot);
   stakes = all.flatMap((one) => one.stakes);
-});
+  // The other files' chains start at the same time.
+}, 60_000);
 
 const portfolio = () => valuePortfolio(snapshots, stakedAmounts(stakes));
 
@@ -69,7 +70,14 @@ it("prices every asset but the ones with no pool", () => {
         : `${symbol} ${chainId}`,
     );
   });
-  expect(unpriced.sort()).toEqual(["BASE 1", "POLY 1", "POLY 369", "TEAM 1"]);
+  expect(unpriced.sort()).toEqual([
+    "BASE 1",
+    "POLY 1",
+    "POLY 369",
+    "TEAM 1",
+    "WATER 1",
+    "WATER 369",
+  ]);
 });
 
 it.each([1, 369])("has every kind of stake in every state on %i", (chainId) => {

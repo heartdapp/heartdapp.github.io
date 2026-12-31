@@ -30,9 +30,9 @@
   font-size: 0.875rem;
   cursor: pointer;
 }
-.transfers-failed {
+.page-section .transfers-note {
   --text-muted: light-dark(#666666, #9c9c9c);
-  margin: 0.75rem 0.5rem 0;
+  margin: 0.5rem 1.25rem 0;
 }
 .transfer-summary {
   display: flex;
@@ -68,7 +68,7 @@
   position: absolute;
   top: 1.625rem;
   bottom: -0.875rem;
-  left: 0.6875rem;
+  inset-inline-start: 0.6875rem;
   width: 0.125rem;
   border-radius: 999px;
   background: var(--fill-hover);

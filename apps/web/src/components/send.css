@@ -35,8 +35,10 @@
 }
 .drawer button.send-open {
   --press: 0.985;
-  margin: -1rem 0 -0.5rem -1rem;
-  padding: 1rem 0 0.5rem 1rem;
+  margin-block: -1rem -0.5rem;
+  margin-inline: -1rem 0;
+  padding-block: 1rem 0.5rem;
+  padding-inline: 1rem 0;
   border-radius: 1.5rem;
   background: none;
   text-align: start;
@@ -72,6 +74,13 @@
 .send-stack img,
 .token-chain {
   background: #fff;
+}
+/* A token without a logo has its first letter there. */
+.send-stack > span:last-child {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #000;
 }
 .send-stack svg {
   display: block;
@@ -159,6 +168,7 @@
 .send-number {
   position: relative;
   max-width: 100%;
+  direction: ltr;
   /* A long amount gets smaller to stay on one line. */
   font-size: min(2.75rem, calc(150cqi / var(--digits)));
   font-weight: 700;
@@ -237,6 +247,7 @@
 }
 .send-note {
   margin: 0;
+  text-wrap: pretty;
   padding: 0 0.5rem;
   color: var(--muted);
   font-size: 0.8125rem;
@@ -253,6 +264,10 @@
 }
 .drawer .send-keypad button {
   height: 3rem;
+}
+/* Makes room for the notes above it. */
+.drawer .swap-form .send-keypad button {
+  height: 2.5rem;
 }
 .drawer .send-submit,
 .drawer .wallet-action-primary {
@@ -350,7 +365,8 @@
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.5rem 1rem 0.5rem 0.5rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.5rem 1rem;
   background: none;
   font-weight: 600;
   line-height: 1.35;
@@ -376,7 +392,7 @@
 }
 .token-chain {
   position: absolute;
-  right: -0.125rem;
+  inset-inline-end: -0.125rem;
   bottom: -0.125rem;
   width: 1.125rem;
   height: 1.125rem;

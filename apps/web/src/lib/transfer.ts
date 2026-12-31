@@ -40,32 +40,32 @@ export const chainsOf = (symbol: string) =>
       tokensOn(chain.id).some((token) => token.symbol === symbol),
   );
 
+/** Every token there is, with what one wallet has of it. Takes that wallet's snapshots only. */
+export const tokensIn = (snapshots: ChainSnapshot[]): TokenBalance[] =>
+  portfolioChains.flatMap(({ id: chainId, symbol: native }) => {
+    const snapshot = snapshots.find((one) => one.chainId === chainId);
+    if (!snapshot) return [];
+    const { balance } = snapshot.native;
+    return [
+      { chainId, symbol: native, decimals: 18, balance },
+      ...tokensOn(chainId).map(({ symbol, address, decimals }) => ({
+        chainId,
+        symbol,
+        token: address,
+        decimals,
+        balance: snapshot.balances.get(address) ?? 0n,
+      })),
+    ];
+  });
+
 /** Every token of an asset that one wallet holds, its copies last. Takes that wallet's snapshots only. */
-export function balancesOf(
+export const balancesOf = (
   snapshots: ChainSnapshot[],
   asset: string,
-): TokenBalance[] {
-  return portfolioChains
-    .flatMap(({ id: chainId, symbol: native }): TokenBalance[] => {
-      const snapshot = snapshots.find((one) => one.chainId === chainId);
-      if (!snapshot) return [];
-      if (native === asset) {
-        const { balance } = snapshot.native;
-        return [{ chainId, symbol: native, decimals: 18, balance }];
-      }
-      return tokensOn(chainId)
-        .filter(({ symbol }) => assetOf(symbol) === asset)
-        .map(({ symbol, address, decimals }) => ({
-          chainId,
-          symbol,
-          token: address,
-          decimals,
-          balance: snapshot.balances.get(address) ?? 0n,
-        }));
-    })
-    .filter(({ balance }) => balance > 0n)
+): TokenBalance[] =>
+  tokensIn(snapshots)
+    .filter(({ symbol, balance }) => balance > 0n && assetOf(symbol) === asset)
     .sort((a, b) => Number(a.symbol !== asset) - Number(b.symbol !== asset));
-}
 
 /**
  * Tidies a typed amount. Some phones' number pads have a comma for the decimal point. In "1,000" it

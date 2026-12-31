@@ -1,7 +1,8 @@
 import NumberFlow, { type Format } from "@number-flow/react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { useTranslate } from "../i18n";
-import { formatAmount, formatUsd } from "../lib/format";
+import { currencyAffixes, numberLocale, useFormat } from "../lib/format";
+import { language } from "../lib/settings";
 import { decimalsIn } from "../lib/slippage";
 import { portfolioChains } from "../lib/snapshot";
 import { tokenInfo } from "../lib/token-info";
@@ -53,7 +54,7 @@ export function SendParty({
           <AddressAvatar address={address} />
         </span>
         <img src={chainLogo(chainId)} alt="" />
-        <img src={logo} alt="" />
+        {logo ? <img src={logo} alt="" /> : <span>{symbol.charAt(0)}</span>}
       </span>
       <span className="send-names">
         <ShortAddress address={address} />
@@ -69,12 +70,16 @@ const TOKENS: Format = { maximumFractionDigits: 8 };
 
 /** The large number. Its digits roll as they change. */
 function BigNumber({ text, inDollars }: { text: string; inDollars: boolean }) {
+  const chosen = language.use();
+  const locale = numberLocale(chosen);
+  const { before, after, decimal } = currencyAffixes(chosen);
+  const trailing = text.endsWith(".") ? decimal : "";
   return (
     <NumberFlow
       value={Number(text)}
-      locales="en-US"
-      prefix={inDollars ? "$" : undefined}
-      suffix={text.endsWith(".") ? "." : undefined}
+      locales={locale}
+      prefix={inDollars && before ? before : undefined}
+      suffix={inDollars ? trailing + after || undefined : trailing || undefined}
       format={{
         ...(inDollars ? DOLLARS : TOKENS),
         minimumFractionDigits: decimalsIn(text),
@@ -107,14 +112,21 @@ export function SendAmount({
   onText?: (text: string) => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
+  const { before, after } = currencyAffixes(fmt.language);
   const other = inDollars
-    ? `${formatAmount(tokens)} ${symbol}`
-    : usd !== undefined && formatUsd(usd);
+    ? `${fmt.amount(tokens)} ${symbol}`
+    : usd !== undefined && fmt.usd(usd);
+  const affixWidth = inDollars
+    ? (before + after).replace(/[\u200e\u200f]/g, "").length
+    : 1;
 
   return (
     <div
       className="send-amounts"
-      style={{ "--digits": text.length + 1 } as CSSProperties}
+      style={
+        { "--digits": text.length + Math.max(1, affixWidth) } as CSSProperties
+      }
     >
       <div className="send-number" data-muted={!onText}>
         <BigNumber text={text} inDollars={inDollars} />

@@ -1,4 +1,6 @@
 import { useTranslate } from "../i18n";
+import { decimalSeparator } from "../lib/format";
+import { language } from "../lib/settings";
 import { DeleteIcon } from "./icons";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "delete"];
@@ -15,8 +17,9 @@ export function Keypad({
   onKey: (key: string) => void;
 }) {
   const t = useTranslate();
+  const decimal = decimalSeparator(language.use());
   return (
-    <div className={`keypad ${className}`}>
+    <div className={`keypad ${className}`} dir="ltr">
       {KEYS.map((key) => (
         <button
           key={key}
@@ -25,7 +28,7 @@ export function Keypad({
           aria-label={key === "delete" ? t("deleteDigit") : undefined}
           onClick={() => onKey(key)}
         >
-          {key === "delete" ? <DeleteIcon /> : key}
+          {key === "delete" ? <DeleteIcon /> : key === "." ? decimal : key}
         </button>
       ))}
     </div>

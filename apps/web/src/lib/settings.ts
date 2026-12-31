@@ -72,5 +72,5 @@ export const mode = setting<"demo" | "live">(
   "live",
   oneOf("demo", "live"),
 );
-/** A percentage, such as "0.5". Nothing on the site swaps yet, so nothing reads it but the menu. */
+/** How much worse than its price a swap may turn out, as a percentage, such as "0.5". */
 export const slippage = setting<string>("slippage", "0.5", isSlippage);

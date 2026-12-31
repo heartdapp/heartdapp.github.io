@@ -3,10 +3,12 @@ import type { Address } from "viem";
 import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import type { SendDraft } from "../lib/send";
+import { otherChain, routeFrom } from "../lib/bridge";
+import { planSend, type SendDraft } from "../lib/send";
 import { portfolioChains } from "../lib/snapshot";
 import { usePoolShares } from "../lib/stake-query";
 import { STAKEABLE, type Stake } from "../lib/stakes";
+import { isTraded, type SwapDraft } from "../lib/swap";
 import { balancesOf, chainsOf } from "../lib/transfer";
 import type {
   ChainSnapshot,
@@ -21,14 +23,20 @@ import { ReceivePanel } from "./receive-panel";
 import { ScanPanel } from "./scan-panel";
 import { SendFromPanel, SendToPanel } from "./send-options";
 import { SendPanel } from "./send-panel";
+import { SlippagePanel } from "./slippage-panel";
 import { StakeDetail } from "./stake-detail";
 import { StakePanel } from "./stake-panels";
+import { SwapPanel, SwapTokenPanel } from "./swap-panel";
 import { WrapPanel, wrapChain, wrappable } from "./wrap-panel";
 
 type View =
   | "asset"
   | "pool"
   | "stake"
+  | "swap"
+  | "swapFrom"
+  | "swapTo"
+  | "slippage"
   | "send"
   | "from"
   | "to"
@@ -39,6 +47,10 @@ type View =
 const TITLES: Record<Exclude<View, "asset">, MessageKey> = {
   pool: "poolShare",
   stake: "stake",
+  swap: "swap",
+  swapFrom: "from",
+  swapTo: "to",
+  slippage: "slippage",
   send: "send",
   from: "from",
   to: "to",
@@ -47,7 +59,7 @@ const TITLES: Record<Exclude<View, "asset">, MessageKey> = {
   scan: "scanTitle",
 };
 
-/** A token's balance, chains and actions. Stake, Send and Receive push their own screens. */
+/** A token's balance, chains and actions. Each action pushes its own screen. */
 export function AssetScreens({
   asset,
   parts,
@@ -67,6 +79,7 @@ export function AssetScreens({
   const screens = useScreens<View>("asset");
   const { push, back } = screens;
   const [draft, setDraft] = useState<SendDraft>({ recipient: "" });
+  const [swap, setSwap] = useState<SwapDraft>({});
   const { symbol } = asset;
   const sends = canSend(useConfig());
   const sendable = balancesOf(own, symbol);
@@ -82,58 +95,83 @@ export function AssetScreens({
   const pools = usePoolShares(symbol, parts);
   const [pool, setPool] = useState<Stake>();
 
+  const swappable = sendable.find(isTraded);
+  const bridgeable = sendable.find((held) =>
+    routeFrom(held.chainId, held.symbol),
+  );
+  /** Why nothing can be done with any of it. */
+  const stuck = (): MessageKey | undefined => {
+    if (!sends) return "readOnly";
+    if (!connected) return "sendConnect";
+    return loaded && !sendable.length ? "sendNone" : undefined;
+  };
+  /** An action that takes some of the asset, when there is some it works for. */
+  const taking = (
+    label: MessageKey,
+    works: boolean,
+    onClick: () => void,
+    whyNot?: MessageKey,
+  ): AssetAction => ({
+    label,
+    onClick: sends && works ? onClick : undefined,
+    whyNot: stuck() ?? (loaded ? whyNot : undefined),
+  });
+  const openSend = (next: Omit<SendDraft, "recipient">) => {
+    setDraft({ recipient: "", ...next });
+    push("send");
+  };
+
   const actions: AssetAction[] = [
     ...(isStakeable
       ? [
-          {
-            label: "stake" as const,
-            onClick:
-              sends && stakeable.length ? () => push("stake") : undefined,
-          },
+          taking(
+            "stake",
+            stakeable.length > 0,
+            () => push("stake"),
+            "stakeCopies",
+          ),
         ]
       : []),
-    {
-      label: "send",
-      onClick:
-        sends && sendable.length
-          ? () => {
-              setDraft({ recipient: "", from: sendable[0] });
-              push("send");
-            }
-          : undefined,
-    },
+    taking(
+      "swap",
+      !!swappable,
+      () => {
+        setSwap({ from: swappable });
+        push("swap");
+      },
+      "swapNoMarket",
+    ),
+    taking("send", sendable.length > 0, () => openSend({ from: sendable[0] })),
+    taking(
+      "bridge",
+      !!bridgeable,
+      () =>
+        bridgeable &&
+        openSend({ from: bridgeable, to: otherChain(bridgeable.chainId) }),
+      "bridgeNone",
+    ),
     { label: "receive", onClick: () => push("receive") },
     ...(wrapping
       ? [
-          {
-            label: isCoin ? ("wrap" as const) : ("unwrapToken" as const),
-            onClick:
-              sends && (isCoin ? coin : token) > 0n
-                ? () => push("wrap")
-                : undefined,
-          },
+          taking(
+            isCoin ? "wrap" : "unwrapToken",
+            (isCoin ? coin : token) > 0n,
+            () => push("wrap"),
+          ),
         ]
       : []),
   ];
-  const whyNot = (): MessageKey | undefined => {
-    if (!sends) return "readOnly";
-    if (!connected) return isStakeable ? "stakeConnect" : "sendConnect";
-    if (!loaded) return undefined;
-    if (!sendable.length) return "sendNone";
-    return isStakeable ? "stakeCopies" : undefined;
+  const titleOf = (screen: View) => {
+    if (screen === "asset") return symbol;
+    const crosses = screen === "send" && planSend(sendable, draft)?.route;
+    const title = t(crosses ? "bridge" : TITLES[screen]);
+    return ["stake", "send", "receive"].includes(screen)
+      ? `${title} ${symbol}`
+      : title;
   };
 
   return (
-    <DrawerScreens
-      screens={screens}
-      titleOf={(screen) =>
-        screen === "asset"
-          ? symbol
-          : ["stake", "send", "receive"].includes(screen)
-            ? `${t(TITLES[screen])} ${symbol}`
-            : t(TITLES[screen])
-      }
-    >
+    <DrawerScreens screens={screens} titleOf={titleOf}>
       {(screen) => {
         switch (screen) {
           case "asset":
@@ -147,7 +185,7 @@ export function AssetScreens({
                   push("pool");
                 }}
               >
-                <AssetActions actions={actions} whyNot={whyNot()} />
+                <AssetActions actions={actions} />
               </AssetPanel>
             );
           case "pool":
@@ -165,6 +203,36 @@ export function AssetScreens({
                 />
               )
             );
+          case "swap":
+            return (
+              connected && (
+                <SwapPanel
+                  account={connected}
+                  own={own}
+                  priceOf={priceOf}
+                  draft={swap}
+                  onDraft={setSwap}
+                  onFrom={() => push("swapFrom")}
+                  onTo={() => push("swapTo")}
+                  onSlippage={() => push("slippage")}
+                  onDone={back}
+                />
+              )
+            );
+          case "swapFrom":
+          case "swapTo":
+            return (
+              <SwapTokenPanel
+                side={screen === "swapFrom" ? "from" : "to"}
+                own={own}
+                priceOf={priceOf}
+                draft={swap}
+                onDraft={setSwap}
+                onDone={back}
+              />
+            );
+          case "slippage":
+            return <SlippagePanel />;
           case "send":
             return connected ? (
               <SendPanel

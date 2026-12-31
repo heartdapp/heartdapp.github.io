@@ -1,10 +1,12 @@
+import type { CSSProperties } from "react";
 import { useTranslate } from "../i18n";
-import { formatAmount, formatUsd } from "../lib/format";
+import { useFormat } from "../lib/format";
 import { denomination } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
 import { tokenInfo } from "../lib/token-info";
 import { assetOf, type ChainAmount, type Holding } from "../lib/valuation";
 import { LockIcon } from "./icons";
+import { RollingNumber } from "./rolling-text";
 
 export const chainName = (chainId: number) =>
   portfolioChains.find(({ id }) => id === chainId)?.name;
@@ -47,13 +49,28 @@ export function AssetName({
   );
 }
 
+/** Rolls as it changes. It can't wrap, so one too long for its row is smaller. */
+function AssetNumber({ value, as }: { value: number; as: "amount" | "usd" }) {
+  const fmt = useFormat();
+  const { length } = as === "usd" ? fmt.usd(value) : fmt.amount(value);
+  return (
+    <span
+      className="asset-number"
+      style={{ "--length": length } as CSSProperties}
+    >
+      <RollingNumber value={value} as={as} />
+    </span>
+  );
+}
+
 /** An asset's logo and name, with its value and amount in the order that the Amounts setting puts them. */
 export function AssetSummary({ asset }: { asset: Holding }) {
   const inUnits = denomination.use() === "units";
   const { symbol, amount, usd } = asset;
   const { isStablecoin } = tokenInfo(symbol);
-  const units = formatAmount(amount);
-  const value = usd === undefined ? undefined : formatUsd(usd);
+  const units = <AssetNumber value={amount} as="amount" />;
+  const value =
+    usd === undefined ? undefined : <AssetNumber value={usd} as="usd" />;
   const [main, detail] =
     value === undefined
       ? [units]

@@ -1,8 +1,23 @@
 import { version } from "../../package.json";
 
-export const status = {
-  name: "heartican",
-  version,
-  commit: process.env.GITHUB_SHA?.slice(0, 7) || "dev",
-  builtAt: new Date().toISOString(),
-};
+const DEFAULT_REPOSITORY = "heartican/heartican.github.io";
+
+/** What the footer shows about this build. */
+export function buildStatus(
+  env: { GITHUB_SHA?: string; GITHUB_REPOSITORY?: string } = process.env,
+  now = new Date(),
+) {
+  const repository = env.GITHUB_REPOSITORY || DEFAULT_REPOSITORY;
+  const sourceUrl = `https://github.com/${repository}`;
+  const sha = env.GITHUB_SHA;
+  return {
+    name: "heartican",
+    version,
+    commit: sha?.slice(0, 7) || "dev",
+    commitUrl: sha ? `${sourceUrl}/commit/${sha}` : undefined,
+    builtAt: now.toISOString(),
+    sourceUrl,
+  };
+}
+
+export const status = buildStatus();

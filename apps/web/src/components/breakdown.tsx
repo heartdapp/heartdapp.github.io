@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslate } from "../i18n";
-import { formatAmount, formatShare, formatUsd } from "../lib/format";
+import { useFormat } from "../lib/format";
 import { denomination } from "../lib/settings";
 import { tokenColor } from "../lib/token-colors";
 import type { Holding, Valuation } from "../lib/valuation";
@@ -10,6 +10,7 @@ import { RollingNumber } from "./rolling-text";
 
 /** An asset's part of the balance. One without a price has none, so only its amount shows. */
 function BreakdownRow({ asset, total }: { asset: Holding; total: number }) {
+  const fmt = useFormat();
   const inUnits = denomination.use() === "units";
   const { symbol, usd, amount } = asset;
   const share = usd === undefined || total <= 0 ? undefined : usd / total;
@@ -17,9 +18,9 @@ function BreakdownRow({ asset, total }: { asset: Holding; total: number }) {
     <li className="asset breakdown-row">
       <AssetName asset={asset} />
       <span className="asset-value">
-        {share === undefined ? "—" : formatShare(share)}
+        {share === undefined ? "—" : fmt.share(share)}
         <small>
-          {usd === undefined || inUnits ? formatAmount(amount) : formatUsd(usd)}
+          {usd === undefined || inUnits ? fmt.amount(amount) : fmt.usd(usd)}
         </small>
       </span>
       <span className="breakdown-meter" aria-hidden="true">

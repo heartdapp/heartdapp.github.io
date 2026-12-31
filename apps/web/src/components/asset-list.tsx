@@ -6,6 +6,7 @@ import type { ChainSnapshot, Holding, PriceOf } from "../lib/valuation";
 import { AssetSummary } from "./asset";
 import { AssetScreens } from "./asset-screens";
 import { FloatingDrawer } from "./floating-drawer";
+import { PageSection } from "./page-section";
 import { StakedScreens } from "./staked-screens";
 import "./asset-list.css";
 
@@ -55,27 +56,29 @@ export function AssetList({
   return (
     <>
       {assets.length > 0 && (
-        <ul className="assets" aria-label={t("assets")}>
-          {assets.map((asset, index) => (
-            <li
-              key={`${asset.symbol} ${asset.staked ? "staked" : ""}`}
-              style={{ "--index": Math.min(index, 6) } as CSSProperties}
-            >
-              <button
-                type="button"
-                className="asset"
-                aria-haspopup="dialog"
-                onClick={({ currentTarget }) => {
-                  row.current = currentTarget;
-                  setChosen(asset);
-                  setOpen(true);
-                }}
+        <PageSection title={t("tokens")}>
+          <ul className="assets">
+            {assets.map((asset, index) => (
+              <li
+                key={`${asset.symbol} ${asset.staked ? "staked" : ""}`}
+                style={{ "--index": Math.min(index, 6) } as CSSProperties}
               >
-                <AssetSummary asset={asset} />
-              </button>
-            </li>
-          ))}
-        </ul>
+                <button
+                  type="button"
+                  className="asset"
+                  aria-haspopup="dialog"
+                  onClick={({ currentTarget }) => {
+                    row.current = currentTarget;
+                    setChosen(asset);
+                    setOpen(true);
+                  }}
+                >
+                  <AssetSummary asset={asset} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </PageSection>
       )}
       <FloatingDrawer
         open={open}

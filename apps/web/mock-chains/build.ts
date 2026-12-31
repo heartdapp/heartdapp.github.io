@@ -1,4 +1,8 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { contracts } from "@heartican/contracts";
 import { connect } from "@wagmi/core";
 import { type Address, type Hash, type Hex, numberToHex } from "viem";
@@ -8,23 +12,33 @@ import {
   hexDaySlots,
   type SavedAccount,
   type SavedChain,
+  type SimilarCode,
   word,
 } from "../src/mock/chain";
 import { createMockConfig } from "../src/mock/config";
 import type { SentTransaction } from "../src/mock/sent";
 import { PARTS, tryEverything } from "./everything";
 import { type ChainId, type Lab, openLab } from "./lab";
-import { type Recorder, record } from "./recorder";
+import { type Recorder, readAhead, record } from "./recorder";
 import { fillWallet } from "./wallet";
 
 /*
- * Makes the copies that Demo starts from. Run it with `bun run mock:build`, which takes a few minutes. It
- * reads the real chains, fills the demo wallet, and then tries everything the site can do, so that every
- * piece of storage any of it touches ends up in the copy.
+ * Makes the copies that Demo starts from. Run it with `bun run mock:build`, which takes a while. It reads the
+ * real chains, fills the demo wallet, and then tries everything the site can do, so that every piece of storage
+ * any of it touches ends up in the copy. It starts itself once more for each part of everything, so that they
+ * run at the same time.
  */
 
 const OUT = new URL("../src/mock/state/", import.meta.url);
-const blocks = process.argv.slice(2).map(BigInt);
+const {
+  values: { part: only },
+  positionals,
+} = parseArgs({
+  args: process.argv.slice(2),
+  options: { part: { type: "string" } },
+  allowPositionals: true,
+});
+const blocks = positionals.map(BigInt);
 const chainIds = [1, 369] as const;
 
 const recorders = Object.fromEntries(
@@ -35,7 +49,22 @@ const recorders = Object.fromEntries(
 const save = () => {
   for (const id of chainIds) recorders[id].save();
 };
-process.on("exit", save);
+
+if (!only) {
+  console.log("Reading what the last copies needed");
+  const last = <Copy>(path: string): Copy =>
+    JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  await Promise.all(
+    chainIds.map((id) =>
+      readAhead(
+        recorders[id],
+        last(`../src/mock/state/${id}.json`),
+        last(`empty-${id}.json`),
+      ),
+    ),
+  );
+  save();
+}
 
 const labs = Object.fromEntries(
   await Promise.all(
@@ -50,8 +79,24 @@ const [connector] = config.connectors;
 if (!connector) throw new Error("No wallet");
 await connect(config, { connector });
 
-console.log("Filling the wallet");
+if (!only) console.log("Filling the wallet");
 const sent = await fillWallet(labs, config);
+
+if (only) {
+  const part = PARTS.find((one) => String(one) === only);
+  if (!part) throw new Error(`No part ${only}`);
+  const problems = await tryEverything(part, labs, config, console.log);
+  const read = chainIds.map((id) => {
+    const { codes, accounts, slots } = recorders[id];
+    return [id, { codes, accounts, slots }];
+  });
+  process.send?.(Object.fromEntries(read), () => {
+    if (problems.length > 0) console.error(problems.join("\n"));
+    process.exit(problems.length > 0 ? 1 : 0);
+  });
+  // Until it is sent.
+  await new Promise(() => {});
+}
 save();
 
 // What every contract in the list is made of, whether or not anything here calls it.
@@ -69,13 +114,47 @@ const starts = {
 } as Record<ChainId, SavedChain["block"]>;
 
 console.log("Trying everything");
-const problems: string[] = [];
-for (const part of PARTS)
-  problems.push(...(await tryEverything(part, labs, config, console.log)));
+const numbers = chainIds.map((id) =>
+  String(BigInt(recorders[id].block.number as Hex)),
+);
+const went = await Promise.all(
+  PARTS.map(async (part) => {
+    const run = fork(fileURLToPath(import.meta.url), [
+      ...numbers,
+      `--part=${part}`,
+    ]);
+    run.on("message", (read) => {
+      for (const id of chainIds)
+        recorders[id].add((read as Record<ChainId, Recorder>)[id]);
+    });
+    const [code] = await once(run, "close");
+    return code === 0;
+  }),
+);
 save();
-if (problems.length > 0) {
-  console.error(problems.join("\n"));
-  process.exit(1);
+if (went.includes(false)) process.exit(1);
+
+/** Pools of one kind only differ in the few numbers that each was made with. */
+function shorten(codes: Hex[]): (Hex | SimilarCode)[] {
+  return codes.map((code, index) => {
+    for (const [like, other] of codes.slice(0, index).entries()) {
+      if (other.length !== code.length) continue;
+      const parts: SimilarCode["parts"] = [];
+      let last = -1;
+      for (let at = 0; at < code.length; at += 1) {
+        const digit = code.charAt(at);
+        if (digit === other.charAt(at)) continue;
+        const part = parts.at(-1);
+        // A few that are the same in between take less space than another part.
+        if (part && at - last < 8) part[1] += code.slice(last + 1, at + 1);
+        else parts.push([at, digit]);
+        last = at;
+      }
+      if (JSON.stringify(parts).length < code.length / 10)
+        return { like, parts };
+    }
+    return code;
+  });
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -130,7 +209,7 @@ for (const id of chainIds) {
   const copy: SavedChain = {
     chainId: id,
     block: starts[id],
-    codes: known,
+    codes: shorten(known),
     accounts: saved,
     hexDays,
     sent: await Promise.all(history),

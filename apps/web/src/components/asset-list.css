@@ -18,10 +18,12 @@
 }
 .asset {
   display: flex;
+  container-type: inline-size;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.625rem 1.25rem 0.625rem 0.625rem;
+  padding-block: 0.625rem;
+  padding-inline: 0.625rem 1.25rem;
   box-sizing: border-box;
   border: 0;
   border-radius: 999px;
@@ -114,7 +116,8 @@ button.asset:focus-visible {
 .wallet-tag .address {
   --avatar-size: 1.25rem;
   gap: 0.375rem;
-  padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.25rem 0.625rem;
   border-radius: 999px;
   background: var(--fill);
 }
@@ -152,6 +155,7 @@ button.asset:focus-visible {
 .asset-chain-value {
   margin-inline-start: auto;
 }
+/* One above the other, however many there are. */
 .asset-actions {
   display: grid;
   gap: 0.5rem;
@@ -181,7 +185,14 @@ button.asset:focus-visible {
   font-size: 0.8125rem;
 }
 /* The space it keeps for rolling digits would make its line taller than the text beside it. */
-:is(.send-available, .stake-summary, .stake-result, .send-details, .send-pill)
+:is(
+    .asset-number,
+    .send-available,
+    .stake-summary,
+    .stake-result,
+    .send-details,
+    .send-pill
+  )
   number-flow-react {
   margin-block: -0.25em;
 }
@@ -234,7 +245,7 @@ button.asset:focus-visible {
 }
 .asset-lock {
   position: absolute;
-  right: -0.25rem;
+  inset-inline-end: -0.25rem;
   bottom: -0.25rem;
   display: grid;
   place-items: center;
@@ -274,6 +285,10 @@ button.asset:focus-visible {
   /* Only an amount in the quadrillions is too long for a small phone. */
   overflow-wrap: anywhere;
   text-align: end;
+}
+/* The room left by the logo, the gaps and the shortest name, over the width of its characters. */
+.asset-number {
+  font-size: min(1em, (100cqi - 7.75rem) / (var(--length) * 0.62));
 }
 .asset small {
   color: light-dark(#666666, #9c9c9c);

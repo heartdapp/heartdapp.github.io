@@ -16,7 +16,7 @@ import {
   useBridgeTransfers,
 } from "../lib/bridge-query";
 import { isDeclined } from "../lib/declined";
-import { formatAmount } from "../lib/format";
+import { formatAmount, useFormat } from "../lib/format";
 import type { ChainId } from "../lib/transfer";
 import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot } from "../lib/valuation";
@@ -27,12 +27,13 @@ import { chainName } from "./asset";
 import { DrawerScreens, FloatingDrawer, useScreens } from "./floating-drawer";
 import { GasNote } from "./gas-note";
 import { CheckIcon } from "./icons";
+import { PageSection } from "./page-section";
 import { RollingText } from "./rolling-text";
 import { TokenLogo } from "./send-card";
 import "./transfers.css";
 
-const amountOf = ({ amount, arrives }: BridgeTransfer) =>
-  `${formatAmount(amount)} ${arrives}`;
+const amountOf = ({ amount, arrives }: BridgeTransfer, lang: string) =>
+  `${formatAmount(amount, lang)} ${arrives}`;
 
 /** How many steps are behind it. */
 const STEPS_DONE: Record<BridgeStatus["stage"], number> = {
@@ -59,6 +60,7 @@ export function TransferPanel({
   onDone?: () => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const config = useConfig();
   const { data: status, isError, refetch } = useBridgeStatus(transfer);
   const claim = useTransaction(
@@ -83,7 +85,7 @@ export function TransferPanel({
         message={message}
         name="done"
         value={status.done}
-        values={{ needed: String(status.needed) }}
+        values={{ needed: fmt.integer(status.needed) }}
       />
     );
   const steps = [
@@ -116,7 +118,7 @@ export function TransferPanel({
       <div className="transfer-summary">
         <TokenLogo symbol={arrives} chainId={there} />
         <span className="asset-name">
-          <strong>{amountOf(transfer)}</strong>
+          <strong>{amountOf(transfer, fmt.language)}</strong>
           <small>
             {networks.from} → {networks.to}
           </small>
@@ -244,14 +246,13 @@ function TransferRow({
   onOpen: (row: HTMLButtonElement) => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const sends = canSend(useConfig());
   const { from, arrives } = transfer;
   const there = otherChain(from);
   const stage = status?.stage;
   const state =
-    stage === "arrived" ? (
-      t("arrived")
-    ) : stage === "ready" ? (
+    stage === "ready" ? (
       sends && t("claim")
     ) : stage === "failed" ? (
       t("notArrived")
@@ -275,7 +276,7 @@ function TransferRow({
       >
         <TokenLogo symbol={arrives} chainId={there} />
         <span className="asset-name">
-          <span>{amountOf(transfer)}</span>
+          <span>{amountOf(transfer, fmt.language)}</span>
           <small>
             {stage === "ready"
               ? t("readyToClaim")
@@ -306,7 +307,7 @@ function TransferScreens(props: Parameters<typeof TransferPanel>[0]) {
   );
 }
 
-/** Transfers between chains that are on their way, ready to claim, or arrived today. */
+/** Transfers between chains that are on their way, ready to claim, or failed today. */
 export function Transfers({
   accounts,
   connected,
@@ -317,7 +318,8 @@ export function Transfers({
   own: ChainSnapshot[];
 }) {
   const t = useTranslate();
-  const { transfers, failed, retry } = useBridgeTransfers(accounts);
+  const fmt = useFormat();
+  const { transfers, loading, failed, retry } = useBridgeTransfers(accounts);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<BridgeTransfer>();
   const [all, setAll] = useState(false);
@@ -330,42 +332,58 @@ export function Transfers({
 
   return (
     <>
-      {sorted.length > 0 && (
-        <ul className="assets transfers" aria-label={t("transfers")}>
-          {(all ? sorted : sorted.slice(0, SHOWN)).map((followed) => (
-            <TransferRow
-              key={followed.transfer.key}
-              followed={followed}
-              onOpen={(button) => {
-                row.current = button;
-                setChosen(followed.transfer);
-                setOpen(true);
-              }}
-            />
-          ))}
-        </ul>
-      )}
-      {!all && sorted.length > SHOWN && (
-        <button
-          type="button"
-          className="transfers-more"
-          onClick={() => setAll(true)}
-        >
-          {t("showAll", { count: String(sorted.length) })}
-        </button>
-      )}
-      {failed && (
-        <p className="portfolio-note transfers-failed" role="alert">
-          {t("transfersFailed")}{" "}
-          <button type="button" className="portfolio-retry" onClick={retry}>
-            {t("tryAgain")}
-          </button>
-        </p>
+      {accounts.length > 0 && (
+        <PageSection title={t("bridge")}>
+          {sorted.length > 0 ? (
+            <ul className="assets transfers">
+              {(all ? sorted : sorted.slice(0, SHOWN)).map((followed) => (
+                <TransferRow
+                  key={followed.transfer.key}
+                  followed={followed}
+                  onOpen={(button) => {
+                    row.current = button;
+                    setChosen(followed.transfer);
+                    setOpen(true);
+                  }}
+                />
+              ))}
+            </ul>
+          ) : (
+            !failed && (
+              <p className="portfolio-note transfers-note">
+                {t(loading ? "loading" : "noTransfers")}
+              </p>
+            )
+          )}
+          {!all && sorted.length > SHOWN && (
+            <button
+              type="button"
+              className="transfers-more"
+              onClick={() => setAll(true)}
+            >
+              {t("showAll", { count: fmt.integer(sorted.length) })}
+            </button>
+          )}
+          {failed && (
+            <p className="portfolio-note transfers-note" role="alert">
+              {t("transfersFailed")}{" "}
+              <button type="button" className="portfolio-retry" onClick={retry}>
+                {t("tryAgain")}
+              </button>
+            </p>
+          )}
+        </PageSection>
       )}
       <FloatingDrawer
         open={open}
         onOpenChange={setOpen}
-        returnFocus={() => row.current?.focus({ preventScroll: true })}
+        returnFocus={() => {
+          // Its row is gone once it arrived, so the first of the others gets it.
+          const next = row.current?.isConnected
+            ? row.current
+            : document.querySelector<HTMLElement>(".assets button");
+          next?.focus({ preventScroll: true });
+        }}
       >
         {chosen && (
           <TransferScreens transfer={chosen} connected={connected} own={own} />
