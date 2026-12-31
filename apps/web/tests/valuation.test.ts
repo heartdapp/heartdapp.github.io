@@ -1,4 +1,4 @@
-import { contracts, tokenList } from "@heartican/contracts";
+import { contracts, tokenList } from "@heartdapp/contracts";
 import { describe, expect, it } from "vitest";
 import { TOKEN_COLORS } from "../src/lib/token-colors";
 import {

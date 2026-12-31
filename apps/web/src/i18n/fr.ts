@@ -249,7 +249,6 @@ export const fr: Messages = {
   bridgeStranded:
     "Cette adresse est un contrat absent de {network}. Les jetons envoyés là seraient perdus.",
   transfer: "Transfert",
-  noTransfers: "Aucun transfert en cours.",
   toNetwork: "Vers {network}",
   notArrived: "Pas arrivé",
   readyToClaim: "Prêt à réclamer",

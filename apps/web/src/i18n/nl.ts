@@ -247,7 +247,6 @@ export const nl: Messages = {
   bridgeStranded:
     "Dat adres is een contract dat niet op {network} staat. Tokens die je daarheen stuurt gaan verloren.",
   transfer: "Overdracht",
-  noTransfers: "Er lopen geen overdrachten.",
   toNetwork: "Naar {network}",
   notArrived: "Niet aangekomen",
   readyToClaim: "Klaar om te claimen",

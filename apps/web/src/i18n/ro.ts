@@ -245,7 +245,6 @@ export const ro: Messages = {
   bridgeStranded:
     "Acea adresă este un contract care nu există pe {network}. Tokenurile trimise acolo s-ar pierde.",
   transfer: "Transfer",
-  noTransfers: "Niciun transfer în curs.",
   toNetwork: "Către {network}",
   notArrived: "Nu a ajuns",
   readyToClaim: "Gata de revendicat",

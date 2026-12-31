@@ -1,4 +1,4 @@
-const STORAGE_KEY = "heartican.theme";
+const STORAGE_KEY = "heartdapp.theme";
 
 export const THEMES = ["system", "light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];

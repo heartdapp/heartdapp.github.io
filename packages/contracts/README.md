@@ -1,4 +1,4 @@
-# @heartican/contracts
+# @heartdapp/contracts
 
 Contracts for HEX, Hedron, Icosa, Communis, Maximus, PulseX and the PulseChain bridge on Ethereum (1) and PulseChain (369), plus the tokens and pools used to price them, and the exchanges that swaps go through: Uniswap on Ethereum, PulseX and 9mm on PulseChain.
 
@@ -16,8 +16,8 @@ import {
   getLogoPath,
   getToken,
   tokenList,
-} from "@heartican/contracts";
-import { hexAbi } from "@heartican/contracts/abis";
+} from "@heartdapp/contracts";
+import { hexAbi } from "@heartdapp/contracts/abis";
 
 const hex = getToken(369, "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39"); // any case
 getContract(369, hex.address).abi; // "hex", exported as hexAbi

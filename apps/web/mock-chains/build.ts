@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { contracts } from "@heartican/contracts";
+import { contracts } from "@heartdapp/contracts";
 import { connect } from "@wagmi/core";
 import { type Address, type Hash, type Hex, numberToHex } from "viem";
 import { DEMO_ACCOUNT } from "../src/lib/demo";

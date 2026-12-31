@@ -234,7 +234,6 @@ export const ar: Messages = {
   bridgeStranded:
     "هذا العنوان يخص عقداً غير موجود على {network}. الرموز المرسلة إليه ستضيع.",
   transfer: "تحويل",
-  noTransfers: "لا توجد تحويلات قيد التنفيذ.",
   toNetwork: "إلى {network}",
   notArrived: "لم يصل",
   readyToClaim: "جاهز للمطالبة",

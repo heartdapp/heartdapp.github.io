@@ -239,7 +239,6 @@ export const vi: Messages = {
   bridgeStranded:
     "Địa chỉ đó là một hợp đồng không có trên {network}. Token gửi đến đó sẽ bị mất.",
   transfer: "Chuyển tài sản",
-  noTransfers: "Không có giao dịch chuyển nào đang diễn ra.",
   toNetwork: "Đến {network}",
   notArrived: "Không đến nơi",
   readyToClaim: "Sẵn sàng nhận",

@@ -240,7 +240,6 @@ export const uk: Messages = {
   bridgeStranded:
     "Ця адреса — контракт, якого немає в мережі {network}. Надіслані туди токени будуть втрачені.",
   transfer: "Переказ",
-  noTransfers: "Немає активних переказів.",
   toNetwork: "До {network}",
   notArrived: "Не надійшло",
   readyToClaim: "Можна забрати",

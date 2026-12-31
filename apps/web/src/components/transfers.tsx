@@ -307,7 +307,7 @@ function TransferScreens(props: Parameters<typeof TransferPanel>[0]) {
   );
 }
 
-/** Transfers between chains that are on their way, ready to claim, or failed today. */
+/** Transfers between chains that are on their way, ready to claim, or failed today. Hidden without any. */
 export function Transfers({
   accounts,
   connected,
@@ -319,7 +319,7 @@ export function Transfers({
 }) {
   const t = useTranslate();
   const fmt = useFormat();
-  const { transfers, loading, failed, retry } = useBridgeTransfers(accounts);
+  const { transfers, failed, retry } = useBridgeTransfers(accounts);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<BridgeTransfer>();
   const [all, setAll] = useState(false);
@@ -332,9 +332,9 @@ export function Transfers({
 
   return (
     <>
-      {accounts.length > 0 && (
+      {(sorted.length > 0 || failed) && (
         <PageSection title={t("bridge")}>
-          {sorted.length > 0 ? (
+          {sorted.length > 0 && (
             <ul className="assets transfers">
               {(all ? sorted : sorted.slice(0, SHOWN)).map((followed) => (
                 <TransferRow
@@ -348,12 +348,6 @@ export function Transfers({
                 />
               ))}
             </ul>
-          ) : (
-            !failed && (
-              <p className="portfolio-note transfers-note">
-                {t(loading ? "loading" : "noTransfers")}
-              </p>
-            )
           )}
           {!all && sorted.length > SHOWN && (
             <button

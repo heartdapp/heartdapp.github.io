@@ -245,7 +245,6 @@ export const ja: Messages = {
   bridgeStranded:
     "そのアドレスは{network}上に存在しないコントラクトです。送るとトークンが失われます。",
   transfer: "転送",
-  noTransfers: "進行中の転送はありません。",
   toNetwork: "{network}へ",
   notArrived: "未到着",
   readyToClaim: "受取可能",

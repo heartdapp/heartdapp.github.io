@@ -251,7 +251,6 @@ export const de: Messages = {
   bridgeStranded:
     "Diese Adresse ist ein Contract, den es auf {network} nicht gibt. Tokens, die dorthin gesendet werden, wären verloren.",
   transfer: "Transfer",
-  noTransfers: "Derzeit laufen keine Transfers.",
   toNetwork: "Zu {network}",
   notArrived: "Nicht angekommen",
   readyToClaim: "Bereit zum Abholen",

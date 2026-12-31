@@ -247,7 +247,6 @@ export const ms: Messages = {
   bridgeStranded:
     "Alamat itu ialah kontrak yang tiada di {network}. Token yang dihantar ke situ akan hilang.",
   transfer: "Pindahan",
-  noTransfers: "Tiada pindahan sedang berjalan.",
   toNetwork: "Ke {network}",
   notArrived: "Tidak tiba",
   readyToClaim: "Sedia dituntut",

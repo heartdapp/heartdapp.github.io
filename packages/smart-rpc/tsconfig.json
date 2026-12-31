@@ -1,5 +1,5 @@
 {
-  "extends": "@heartican/tsconfig/base.json",
+  "extends": "@heartdapp/tsconfig/base.json",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],

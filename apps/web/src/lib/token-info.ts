@@ -1,4 +1,4 @@
-import { tokenList } from "@heartican/contracts";
+import { tokenList } from "@heartdapp/contracts";
 
 const BLOCKCHAINS = "../../../../packages/contracts/blockchains";
 

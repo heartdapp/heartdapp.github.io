@@ -247,7 +247,6 @@ export const ca: Messages = {
   bridgeStranded:
     "Aquesta adreça és un contracte que no existeix a {network}. Els tokens enviats allà es perdrien.",
   transfer: "Transferència",
-  noTransfers: "No hi ha cap transferència en curs.",
   toNetwork: "Cap a {network}",
   notArrived: "No ha arribat",
   readyToClaim: "Llest per reclamar",

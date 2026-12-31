@@ -236,7 +236,6 @@ export const ko: Messages = {
   bridgeStranded:
     "이 주소는 {network}에 없는 컨트랙트입니다. 그곳으로 보낸 토큰은 잃게 됩니다.",
   transfer: "전송",
-  noTransfers: "진행 중인 전송이 없습니다.",
   toNetwork: "{network}(으)로",
   notArrived: "도착하지 않음",
   readyToClaim: "받을 수 있음",

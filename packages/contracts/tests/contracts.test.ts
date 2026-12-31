@@ -22,7 +22,7 @@ const schema = createRequire(import.meta.url)(
   "@uniswap/token-lists/src/tokenlist.schema.json",
 );
 const logoBase =
-  "https://raw.githubusercontent.com/heartican/heartican.github.io/main/packages/contracts/";
+  "https://raw.githubusercontent.com/heartdapp/heartdapp.github.io/main/packages/contracts/";
 const LOWERCASE_ADDRESS = /^0x[0-9a-f]{40}$/;
 const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
 

@@ -10,4 +10,4 @@ const SAFE_ORIGIN = "https://app.safe.global";
  * by itself. A frame that blocks scripts gets past it, but nothing on the page works there. The
  * content security policy in astro.config.ts allows exactly this text.
  */
-export const FRAME_SCRIPT = `if(self!==top){let o=[];try{o=location.ancestorOrigins?[...location.ancestorOrigins]:[new URL(document.referrer).origin]}catch{}if(!o.length||o.some(s=>s!=="${SAFE_ORIGIN}")){stop();document.documentElement.innerHTML='<a href="" target="_blank" rel="noopener">Heartican</a>'}}`;
+export const FRAME_SCRIPT = `if(self!==top){let o=[];try{o=location.ancestorOrigins?[...location.ancestorOrigins]:[new URL(document.referrer).origin]}catch{}if(!o.length||o.some(s=>s!=="${SAFE_ORIGIN}")){stop();document.documentElement.innerHTML='<a href="" target="_blank" rel="noopener">Heartdapp</a>'}}`;

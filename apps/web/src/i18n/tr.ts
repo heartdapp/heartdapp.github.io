@@ -242,7 +242,6 @@ export const tr: Messages = {
   bridgeStranded:
     "Bu adres, {network} ağında bulunmayan bir sözleşme. Oraya gönderilen tokenlar kaybolur.",
   transfer: "Transfer",
-  noTransfers: "Devam eden transfer yok.",
   toNetwork: "{network} ağına",
   notArrived: "Ulaşmadı",
   readyToClaim: "Talep etmeye hazır",

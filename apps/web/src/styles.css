@@ -41,12 +41,13 @@
   white-space: nowrap;
 }
 
-/* Yellow letters can't be read on a light page, so there the yellow goes behind them. */
+/* Its margin takes back the padding, so the words stay where they are without it. */
 .demo-mark {
-  border-radius: 0.1em;
-  background: light-dark(var(--gold), transparent);
-  box-shadow: 0 0 0 0.125em light-dark(var(--gold), transparent);
-  color: light-dark(var(--black), var(--gold));
+  margin-inline: -0.125em;
+  padding: 0.125em;
+  border-radius: 0.225em;
+  background: var(--gold);
+  color: var(--black);
   text-transform: uppercase;
 }
 

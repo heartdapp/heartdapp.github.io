@@ -239,7 +239,6 @@ export const da: Messages = {
   bridgeStranded:
     "Den adresse er en kontrakt, der ikke findes på {network}. Tokens sendt dertil går tabt.",
   transfer: "Overførsel",
-  noTransfers: "Ingen overførsler i gang.",
   toNetwork: "Til {network}",
   notArrived: "Ankom ikke",
   readyToClaim: "Klar til at hente",

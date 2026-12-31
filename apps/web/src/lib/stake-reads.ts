@@ -1,4 +1,4 @@
-import { contracts, tokenList } from "@heartican/contracts";
+import { contracts, tokenList } from "@heartdapp/contracts";
 import { type Config, readContract } from "@wagmi/core";
 import { type Address, parseAbi } from "viem";
 import {

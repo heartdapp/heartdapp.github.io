@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { type Call, show } from "@heartican/clear-signing";
+import { type Call, show } from "@heartdapp/clear-signing";
 import { connect } from "@wagmi/core";
 import { type Address, type Hash, type Hex, hexToBigInt } from "viem";
 import { type ChainId, type Lab, openLab } from "../../mock-chains/lab";

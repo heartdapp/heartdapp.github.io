@@ -7,12 +7,12 @@ const NOW = new Date("2026-12-31T18:56:18.008Z");
 describe("build status", () => {
   it("falls back to dev and the default repository locally", () => {
     expect(buildStatus({}, NOW)).toEqual({
-      name: "heartican",
+      name: "heartdapp",
       version,
       commit: "dev",
       commitUrl: undefined,
       builtAt: "2026-12-31T18:56:18.008Z",
-      sourceUrl: "https://github.com/heartican/heartican.github.io",
+      sourceUrl: "https://github.com/heartdapp/heartdapp.github.io",
     });
   });
 
@@ -21,7 +21,7 @@ describe("build status", () => {
     expect(
       buildStatus({ GITHUB_SHA: sha, GITHUB_REPOSITORY: "someone/fork" }, NOW),
     ).toEqual({
-      name: "heartican",
+      name: "heartdapp",
       version,
       commit: "33f9487",
       commitUrl: `https://github.com/someone/fork/commit/${sha}`,

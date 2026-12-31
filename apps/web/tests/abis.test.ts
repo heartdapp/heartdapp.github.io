@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { show } from "@heartican/clear-signing";
+import { show } from "@heartdapp/clear-signing";
 import {
   type Address,
   type ChainId,
   type Contract,
   contracts,
   getContract,
-} from "@heartican/contracts";
-import * as abis from "@heartican/contracts/abis";
+} from "@heartdapp/contracts";
+import * as abis from "@heartdapp/contracts/abis";
 import {
   type Abi,
   type AbiParameter,

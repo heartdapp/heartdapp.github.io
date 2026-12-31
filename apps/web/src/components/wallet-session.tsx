@@ -41,7 +41,7 @@ export function WalletSession() {
 
     const resume = async () => {
       const connector = findWalletConnect(config);
-      // Starting the provider contacts Reown, so do it only for a saved session.
+      // Starting the provider opens a relay connection, so do it only for a saved session.
       if (!connector || !hasSavedWalletConnect()) return;
 
       // The provider can hang while a phone's network wakes up.

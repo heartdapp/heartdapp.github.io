@@ -1,5 +1,5 @@
 /**
- * Token list and contract index. ABIs are in `@heartican/contracts/abis`, so apps bundle only the ones they import.
+ * Token list and contract index. ABIs are in `@heartdapp/contracts/abis`, so apps bundle only the ones they import.
  */
 import type * as abis from "./abis/index.js";
 import contractsJson from "./contracts.json" with { type: "json" };
@@ -11,7 +11,7 @@ export type ChainId = 1 | 369;
 export type LogoFormat = "png" | "svg";
 
 type AbiExport = keyof typeof abis;
-/** `"hex"` means the `hexAbi` export of `@heartican/contracts/abis`. */
+/** `"hex"` means the `hexAbi` export of `@heartdapp/contracts/abis`. */
 export type AbiName = AbiExport extends `${infer Name}Abi` ? Name : never;
 
 /** A token in the Uniswap token list format, with a lowercase address. */

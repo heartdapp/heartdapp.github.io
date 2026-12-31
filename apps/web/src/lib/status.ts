@@ -1,6 +1,6 @@
 import { version } from "../../package.json";
 
-const DEFAULT_REPOSITORY = "heartican/heartican.github.io";
+const DEFAULT_REPOSITORY = "heartdapp/heartdapp.github.io";
 
 /** What the footer shows about this build. */
 export function buildStatus(
@@ -11,7 +11,7 @@ export function buildStatus(
   const sourceUrl = `https://github.com/${repository}`;
   const sha = env.GITHUB_SHA;
   return {
-    name: "heartican",
+    name: "heartdapp",
     version,
     commit: sha?.slice(0, 7) || "dev",
     commitUrl: sha ? `${sourceUrl}/commit/${sha}` : undefined,

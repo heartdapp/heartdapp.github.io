@@ -8,7 +8,7 @@ import {
   pulseXPairAbi,
   teamAbi,
   weAreAllTheSAAbi,
-} from "@heartican/contracts/abis";
+} from "@heartdapp/contracts/abis";
 import {
   type Address,
   erc20Abi,

@@ -33,8 +33,7 @@ jobs:
           files: coverage/lcov.info
           disable_search: true
 
-  # Fails on known high-severity vulnerabilities. The ignored ones are not reachable by visitors:
-  # domutils only runs in the build, and zod is only in Reown's window, which never loads.
+  # Fails on any known moderate or high-severity vulnerabilities.
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest

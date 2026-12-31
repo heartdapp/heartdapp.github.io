@@ -247,7 +247,6 @@ export const el: Messages = {
   bridgeStranded:
     "Αυτή η διεύθυνση είναι συμβόλαιο που δεν υπάρχει στο {network}. Τα tokens που θα σταλούν εκεί θα χαθούν.",
   transfer: "Μεταφορά",
-  noTransfers: "Δεν υπάρχουν μεταφορές σε εξέλιξη.",
   toNetwork: "Προς {network}",
   notArrived: "Δεν έφτασε",
   readyToClaim: "Έτοιμο για διεκδίκηση",

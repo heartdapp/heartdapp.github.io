@@ -3,10 +3,9 @@ import { mainnet, pulsechain } from "wagmi/chains";
 import { coinbaseWallet } from "wagmi/connectors/coinbaseWallet";
 import { injected } from "wagmi/connectors/injected";
 import { safe } from "wagmi/connectors/safe";
-import { walletConnect } from "wagmi/connectors/walletConnect";
-import { onDemandWalletConnect } from "./walletconnect";
+import { walletConnect } from "./walletconnect";
 
-const APP_NAME = "Heartican";
+const APP_NAME = "Heartdapp";
 
 // Public by design: it ships in the page. Without it, only installed wallets, Coinbase and Safe work.
 const projectId = import.meta.env.PUBLIC_WALLETCONNECT_PROJECT_ID;
@@ -25,26 +24,20 @@ function walletConnectors() {
 
   const url = browser
     ? new URL(import.meta.env.BASE_URL, browser.location.origin).href
-    : "https://heartican.github.io/";
+    : "https://heartdapp.github.io/";
 
   return [
-    onDemandWalletConnect(
-      walletConnect({
-        projectId,
-        // The drawer draws the QR code, so Reown's own window never loads.
-        showQrModal: false,
-        metadata: {
-          name: APP_NAME,
-          description: APP_NAME,
-          url,
-          icons: [],
-          // Lets the wallet app send people back here after they approve.
-          redirect: { native: url, universal: url },
-        },
-        telemetryEnabled: false,
-        isNewChainsStale: false,
-      }),
-    ),
+    walletConnect({
+      projectId,
+      metadata: {
+        name: APP_NAME,
+        description: APP_NAME,
+        url,
+        icons: [],
+        // Lets the wallet app send people back here after they approve.
+        redirect: { native: url, universal: url },
+      },
+    }),
   ];
 }
 

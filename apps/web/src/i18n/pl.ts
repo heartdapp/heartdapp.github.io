@@ -244,7 +244,6 @@ export const pl: Messages = {
   bridgeStranded:
     "Ten adres to kontrakt, którego nie ma w sieci {network}. Tokeny wysłane na ten adres przepadną.",
   transfer: "Transfer",
-  noTransfers: "Brak trwających transferów.",
   toNetwork: "Na {network}",
   notArrived: "Nie dotarło",
   readyToClaim: "Gotowe do odbioru",

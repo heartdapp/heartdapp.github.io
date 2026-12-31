@@ -236,7 +236,6 @@ export const en = {
   bridgeStranded:
     "That address is a contract that isn't on {network}. Tokens sent there would be lost.",
   transfer: "Transfer",
-  noTransfers: "No transfers under way.",
   toNetwork: "To {network}",
   notArrived: "Didn't arrive",
   readyToClaim: "Ready to claim",
