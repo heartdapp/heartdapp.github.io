@@ -19,6 +19,7 @@ bun run build
 bun run test
 bun run audit:rpc  # checks the live RPC endpoints for false data
 bun run audit:deps # checks dependencies for known vulnerabilities
+bun run audit:osv  # checks them against osv.dev too (needs `brew install osv-scanner`)
 bun run typecheck
 bun run lint       # `bun run format` fixes what it can
 ```
