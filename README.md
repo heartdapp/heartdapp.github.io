@@ -1,6 +1,20 @@
-# heartican
+<div align="center">
 
-A static site, an RPC library and a contract index in a Turborepo. The site is at https://heartican.github.io/.
+# Heartican
+
+### Track, stake and bridge HEX on Ethereum and PulseChain. [Open the site](https://heartican.github.io/).
+
+<!-- Each check is one job of checks.yml, as it last ran on main. A renamed job needs its new name here. -->
+
+[![Deploy](https://img.shields.io/github/actions/workflow/status/heartican/heartican.github.io/deploy.yml?branch=main&label=deploy&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![Unit tests](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20Lint%2C%20types%2C%20tests%2C%20build&label=unit%20tests&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![RPC security audit](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20RPC%20security%20audit&label=RPC%20security%20audit&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![Dependency audit](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20Dependency%20audit&label=dependency%20audit&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![OSV scan](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20OSV%20scan&label=OSV%20scan&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+
+</div>
+
+## Packages
 
 | Path                 | What it is                                   |
 | -------------------- | -------------------------------------------- |
@@ -10,6 +24,9 @@ A static site, an RPC library and a contract index in a Turborepo. The site is a
 | `packages/tsconfig`  | Shared TypeScript config                     |
 
 ## Contracts
+
+<details>
+<summary>Every token and its address</summary>
 
 | Icon                                                                                                                                           | Symbol | Address                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------- |
@@ -61,6 +78,8 @@ A static site, an RPC library and a contract index in a Turborepo. The site is a
 
 HEX through HSI have the same address on both chains. From WETH to INC (`0x30b8…`) they are on Ethereum only, and from PLSX (`0x95b3…`) down on PulseChain only. Tokens that came over the PulseChain bridge, which holds the original on the other chain, are listed on the chain they came to. One that shares its name with a token already there gets a letter for where it came from: pHEX on Ethereum is PulseChain's HEX, and eHEX on PulseChain is Ethereum's. Contracts without an icon are in [`contracts.json`](packages/contracts/src/contracts.json).
 
+</details>
+
 ## Develop
 
 Needs Bun 1.4+ and Node 22.23.4+.
@@ -73,40 +92,59 @@ bun run test
 bun run audit:rpc  # checks the live RPC endpoints for false data
 bun run audit:deps # checks dependencies for known vulnerabilities
 bun run audit:osv  # checks them against osv.dev too (needs `brew install osv-scanner`)
-bun run verify:contracts  # checks the contracts against both chains and Etherscan
+bun run verify:contracts  # checks the contracts and ABIs against both chains, Etherscan and the PulseChain explorer
 bun run typecheck
 bun run lint       # `bun run format` fixes what it can
 ```
+
+### Brand colors
+
+http://localhost:5555/brand shows every color and gradient in `apps/web/src/palette.css`, with values to copy. A color added there shows up on the page.
 
 ### Wallets
 
 The header button opens a menu. Its connect screen lists installed wallets, Coinbase Wallet and WalletConnect, using wagmi. WalletConnect shows its QR code, or links to phone wallets, in the same drawer. It needs a project ID from [Reown](https://dashboard.walletconnect.com). Copy `apps/web/.env.example` to `apps/web/.env` and set it there. For the deployed site, set the `WALLETCONNECT_PROJECT_ID` repository variable. Without one, WalletConnect is hidden.
 
-Wallets can also be saved by address, ENS name or QR code. They are kept in the browser's local storage, along with the settings. The balance and the asset list cover the connected wallet and the saved ones.
+Wallets can also be saved by address, ENS name or QR code. They are kept in the browser's local storage, along with the settings. The balance and the asset list cover the connected wallet and the saved ones. Inside an asset, each list is grouped by wallet, under the name it was saved with, or else its ENS name or its address.
 
 The list has one row for each asset and one for its stakes. An asset's row adds up both chains, and the copies of it that came over the bridge. Each of those is a contract of its own with its own price, so the drawer lists them apart, and Send asks which one to send. The chart above counts an asset and its stakes together. Everything is valued at its market price, from the pools in `packages/contracts/src/contracts.json`. That includes Maximus tokens, which can trade for less than the HEX behind them.
 
-Stakes are read from HEX, Hedron, Icosa, Communis, Maximus and Diamond Hands in `apps/web/src/lib/stake-reads.ts`, with what they have earned, less any late penalty. The connected wallet can:
+Stakes are read from HEX, Hedron, Icosa, Communis, Maximus and Diamond Hands in `apps/web/src/lib/stake-reads.ts`, with what they have earned, less any late penalty. Every stake opens a screen with all there is to know about it and what can be done with it. In Live the actions are previews, because it only reads (see [Demo](#demo)). In Demo, the wallet can:
 
-| Stakes                        | Start, from the token's row                                 | On the row of its stakes                                                    |
-| ----------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| HEX                           | For 1 to 5,555 days, held by the wallet or by Hedron (HSI)  | End, mint Hedron, mint Communis, unwrap an HSI's NFT, pay off an HSI's loan |
-| HDRN, ICSA                    | With Icosa, which adds it to the wallet's one stake of each | End, also the NFT stakes from Icosa's launch                                |
-| DECI, LUCKY, TRIO, BASE, TEAM | For the pool's next stake                                   | End all or part, claim rewards, extend or restake                           |
-| COM                           | Only as it is minted from a HEX stake                       | End all or part, claim its bonus                                            |
+| Stakes                        | Start, from the token's row                                 | On the row of its stakes                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| HEX                           | For 1 to 5,555 days, held by the wallet or by Hedron (HSI)  | End, mint Hedron, mint Communis. An HSI can also become an NFT and back, be sold to Icosa as one, or back a loan from Hedron |
+| HDRN, ICSA                    | With Icosa, which adds it to the wallet's one stake of each | End, also the NFT stakes from Icosa's launch                                                                                 |
+| DECI, LUCKY, TRIO, BASE, TEAM | For the pool's next stake                                   | End all or part, claim rewards, extend or restake                                                                            |
+| COM                           | Only as it is minted from a HEX stake                       | End all or part, claim its bonus                                                                                             |
 
-Every one of them is a single call, put together by `callOf` in `apps/web/src/lib/stake-actions.ts`. It is simulated first, so one that would fail never reaches the wallet. A contract that takes tokens is allowed exactly that amount. Before a stake is ended, the drawer shows what it pays and costs by the contract's own rules, and what it could still mint.
+A stake opens a screen of its own, with only what can be done with it now. Once a HEX stake's term is over, what is left to do is numbered: mint Communis, mint Hedron, then end it, because ending it gives up all it could still mint. ETH and PLS can be wrapped, and WETH and WPLS unwrapped.
 
-Send reaches any address on either chain. Picking the other chain sends the token over the [PulseChain bridge](https://bridge.pulsechain.com), using its contracts directly (`apps/web/src/lib/bridge.ts`):
+Every one of them is a single call, put together by `callOf` in `apps/web/src/lib/stake-actions.ts`. It is simulated first, so one that would fail never reaches the wallet. A contract that takes tokens is allowed exactly that amount. Before a stake is ended, the drawer shows what it pays and costs by the contract's own rules, and what it could still mint. While a transaction waits for its block, the brand's colors run around the edge of the page (`apps/web/src/components/edge-glow.tsx`).
+
+Send works in Demo only, and reaches any address on either chain. Picking the other chain sends the token over the [PulseChain bridge](https://bridge.pulsechain.com), using its contracts directly (`apps/web/src/lib/bridge.ts`):
 
 - It carries every listed token both ways, except TEAM from PulseChain, which nobody has sent yet, so Ethereum has no copy of it. What arrives can be a different token. ETH becomes WETH and PLS becomes WPLS. A token that both chains have, such as HEX, becomes a copy that can't be staked there, and only Ethereum's HEX has much of a market on the other side. Sending a copy back returns the original.
 - To PulseChain there is no bridge fee, and the token arrives by itself in about 15 minutes. To Ethereum the fee is 0.3%, and after about 13 minutes someone has to claim the token there and pay for gas in ETH. Fees and limits are read from the bridge.
 - Transfers under way are listed below the balance until they arrive or are claimed. Each step is read from the bridge contracts. The list comes from the bridge's own indexes, so transfers made on other sites show up too. A transfer just sent is kept in local storage until it is indexed.
 
-The Demo / Live switch at the bottom of the menu swaps the real wallets for a made-up one (`apps/web/src/lib/demo.ts`). It holds every token with a price and every kind of stake, about $20,000 in all. Every action works on it, but only in memory: no wallet or network is asked for anything, and reloading the page starts it over. Only the block numbers at the bottom of the page stay real. Connecting or adding a wallet switches back to Live. A token added to the token list needs an amount there too, unless it is a copy without a price, and a test says so.
+### Demo
+
+The Demo / Live switch at the bottom of the menu swaps the real chains for a mock Ethereum and a mock PulseChain, and the real wallets for a made-up one. A badge in the header says so, and the page says "Mock" beside the balance and the block numbers. Both chains run in the browser, in a web worker (`apps/web/src/mock/worker.ts`), on [ZEVM](https://www.npmjs.com/package/@evmts/zevm), the engine of [TEVM](https://www.tevm.sh) 2. TEVM's own package isn't used, because its latest release doesn't bundle for browsers and has dependencies with known vulnerabilities.
+
+**Only Demo can send transactions. Live is read-only**: it shows balances, stakes, prices and transfers, and never asks a wallet to sign or send anything. Everything that sends goes through `apps/web/src/lib/wallet.ts`, which refuses on the real chains, and a test fails if anything goes around it. To let Live send again, set `LIVE_SENDS` there to `true`.
+
+- **The contracts are the real ones.** `apps/web/src/mock/state` has the code of every contract in `packages/contracts`, and the storage they need, copied from both chains at one block. The rest of the site can't tell the difference: it reads and simulates the same calls, and sends the same transactions, in Demo as in Live.
+- **The wallet has everything.** It is worth about $20,000, and holds every token, every kind of stake in every state, HSIs that are NFTs or behind a loan, and two transfers on the bridge. Its stakes were started through the contracts, and those that take years were then moved back in time in the contracts' storage (`apps/web/mock-chains/past.ts`).
+- **Time goes on.** Each chain makes blocks at its real pace, every 12 seconds on Ethereum and every 10 on PulseChain, so a transaction waits for the next one. The bridge's validators are replaced by five mock ones, which sign what crosses after 65 blocks, as the real ones do. That takes about 14 minutes to PulseChain and 12 to Ethereum.
+- **Nothing leaves the page.** No wallet or server is asked for anything, apart from the site for its own files. Reloading starts over. Connecting or adding a wallet switches back to Live.
+
+A storage slot that isn't in the copies reads as zero. To keep that from going unnoticed, `apps/web/mock-chains/everything.ts` does all there is to do on the site, compares the outcome with what the page said, and the tests run it on the copies and fail if anything is missing. After a new contract, token or action, add it there and run `bun run mock:build` in `apps/web`, which copies both chains again as they are now and takes a few minutes.
+
+### Security
 
 The page has a content security policy in `apps/web/astro.config.ts`. A new server, such as another RPC endpoint, must be added there or the browser blocks it. Only Safe may show the page in a frame, which `apps/web/src/lib/frame.ts` enforces.
 
 ## Deploy
 
-Every push to `main` deploys to GitHub Pages once the checks and the RPC security audit pass. Pull requests run the same checks. The site URL and base path come from the repository's Pages settings, so custom domains need no code change.
+Every push to `main` deploys to GitHub Pages once the checks pass, including the RPC security audit and the [comparison of contracts and ABIs](packages/contracts/README.md#verify) with both chains. Pull requests run the same checks. The site URL and base path come from the repository's Pages settings, so custom domains need no code change.
