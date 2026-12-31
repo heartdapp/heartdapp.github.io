@@ -1,0 +1,27 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "PulseChain Bridge claims",
+    "contract": { "deployments": [{ "chainId": 1, "address": "0xd0764FAe29E0a6a96fF685f71CfC685456D5636c" }] }
+  },
+  "metadata": { "owner": "PulseChain Bridge", "info": { "url": "https://bridge.pulsechain.com" }, "contractName": "ForeignAMB" },
+  "display": {
+    "formats": {
+      "safeExecuteSignaturesWithAutoGasLimit(bytes _data, bytes _signatures)": {
+        "$id": "claim",
+        "intent": "Claim from PulseChain",
+        "fields": [
+          { "path": "_data.[76:82]", "label": "Bridge message", "format": "raw", "visible": { "mustMatch": ["0x020100017101"] } },
+          {
+            "path": "_data.[82:]",
+            "label": "What the bridge does",
+            "format": "calldata",
+            "params": { "calleePath": "_data.[52:72]" },
+            "visible": "always"
+          },
+          { "path": "_signatures", "label": "Bridge signatures", "format": "raw", "visible": "never" }
+        ]
+      }
+    }
+  }
+}

@@ -107,7 +107,17 @@
     "type": "erc20",
     "abi": "polyMaximus",
     "codeHash": "0x13f9451206b2077176f62eb997d012e41df84490b91345c84748276ba07f6be6",
+    "listedOn": "https://poly.maximus.cash",
     "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x77172400cc10e2747bcbf78ae0c7fa8ed8e71783",
+    "name": "Poly Water",
+    "contractName": "PolyWater",
+    "type": "erc20",
+    "abi": "polyWater",
+    "codeHash": "0xb60e3d89780645bf3dc21ce5c6dd4bba5dddff342e83b5f2d64696de3fee5424"
   },
   {
     "chainId": 1,
@@ -657,6 +667,289 @@
     "fee": 10000
   },
   {
+    "chainId": 1,
+    "address": "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45",
+    "name": "Uniswap Swap Router",
+    "contractName": "SwapRouter02",
+    "type": "contract",
+    "abi": "uniswapSwapRouter",
+    "codeHash": "0x6ec798e80f3a19de650826338677604e54d6664f44a33b53a20b22b1939f402e"
+  },
+  {
+    "chainId": 1,
+    "address": "0x84e44095eebfec7793cd7d5b57b7e401d7f1ca2e",
+    "name": "Uniswap Quoter",
+    "contractName": "MixedRouteQuoterV1",
+    "type": "contract",
+    "abi": "uniswapQuoter",
+    "codeHash": "0x1631d366bbf992522e2d9bae2d39a4d8df2ed9fd78bfef861601cf716553501a"
+  },
+  {
+    "chainId": 1,
+    "address": "0x55d5c232d921b9eaa6b37b5845e439acd04b4dba",
+    "name": "Uniswap V2 HEX/WETH",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xf6dcdce0ac3001b2f67f750bc64ea5beb37b5824",
+    "name": "Uniswap V2 HEX/USDC",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xbf036d2744f7644a84cf63cf9f4e19f66428b2c8",
+    "name": "Uniswap V2 MAXI/HEX",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x493f9b31fc932c68cdf313e7f2536b874029bd38",
+    "name": "Uniswap V2 HDRN/pHDRN",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0x52eb1cc878c40c436de5f70ef7ddc28b12e66a50"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xe811d6aa591720b19712222e8011e53f0f7d5a42",
+    "name": "Uniswap V2 pICSA/ICSA",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x958bdc87c1491aefefc2525d3c282a77b0828765",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x60594a405d53811d3bc4766596efd80fd545a270",
+    "name": "Uniswap V3 DAI/WETH",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0xc546a2e65ed3df8cdb0f17e6ca6e4508f8a257c3d2f73d98e3c9092aa45a5086",
+    "tokens": [
+      "0x6b175474e89094c44da98b954eedeac495271d0f",
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+    ],
+    "fee": 500,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x5777d92f208679db4b9778590fa3cab3ac9e2168",
+    "name": "Uniswap V3 DAI/USDC",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x745c067e705970688ce6589a8f7d4512df75e9203fb8e2f1a09a07ab11dcec7b",
+    "tokens": [
+      "0x6b175474e89094c44da98b954eedeac495271d0f",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "fee": 100,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x69d91b94f0aaf8e8a2586909fa77a5c2c89818d5",
+    "name": "Uniswap V3 HEX/USDC",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x4c106a4571af662c9e491df14e54824a23e5d89751f349dc73ea7c55522d0dab",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "fee": 3000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x4a97b4da0d43e1d36952e239cfda8922e8643931",
+    "name": "Uniswap V3 HEX/HDRN",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x4aa74a917c0dcd344797abea663999b36b21371e683df4143b7282d44b791b3a",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x3819f64f282bf135d62168c1e513280daf905e06"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x82de4db279ce9b7d8494af416671ea9b6134ad03",
+    "name": "Uniswap V3 HEX/ICSA",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x64ab62ceb47330b88236052daa04b088404aece61d9d96b57e986ba8c7775da1",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xf6599a5c52a9261a0785d37ddca307676fd54cea",
+    "name": "Uniswap V3 HEX/COM",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x69744c60ad9f4508e6c526c8b4ed8ed68e2b517cde446becd72aebffa324d96c",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x4676b75eecf653c0a439b5744f52f70674e8fb07",
+    "name": "Uniswap V3 HDRN/ICSA",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x54235e25e88d32304d16a585e837127b3d892ff4fb5522b28a1749fff52f1cb0",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xe859041c9c6d70177f83de991b9d757e13cea26e",
+    "name": "Uniswap V3 HDRN/USDC",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0xc9134ed6f17b14af04600ab0507c457af1f933bc9817e58282c19aa360e3ac5a",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xf5595d56ccb6cb87a463c558cad04f49faa61149",
+    "name": "Uniswap V3 MAXI/USDC",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x55bb5055080ddf90f0b5ed006df98371400877813a373cdc135a37af0a667890",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xec200461b7501bb4e55c7f4a6f73425e57bce692",
+    "name": "Uniswap V3 LUCKY/DECI",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x299bb99697a744e6ed958e61eca0fbd592a917fe3090d9dba53a90d18a631b07",
+    "tokens": [
+      "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140",
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6"
+    ],
+    "fee": 3000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xc2084d535753b82c6f5f1e3b89cdc3886a96c50f",
+    "name": "Uniswap V3 DAI/TEAM",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x19070674e40928e496e5404a626198b2ae54f42b007a941ba3f42f53f13f9006",
+    "tokens": [
+      "0x6b175474e89094c44da98b954eedeac495271d0f",
+      "0xb7c9e99da8a857ce576a830a9c19312114d9de02"
+    ],
+    "fee": 3000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x42978c02e7a09c433e97ee72bf4ba291ed1496bc",
+    "name": "Uniswap V3 HDRN/POLY",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x67b064a3e447dac3d8e1fe5a51cee44c67369ee1130a2678fde106c143838708",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0x9d93692e826a4bd9e903e2a27d7fbd1e116efdad"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 1,
+    "address": "0xbdc4766210146049edb80072a6f814bc15d1bb74",
+    "name": "Uniswap V3 PLSX/USDC",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x42b041eeb3d6d3b933d4717003197be39ccef286e9b49090415c5e459a16ad28",
+    "tokens": [
+      "0x4ac429a7cdf2b533e2c0cff1b017f2c344e864e2",
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+    ],
+    "fee": 3000,
+    "swapOnly": true
+  },
+  {
     "chainId": 369,
     "address": "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
     "name": "HEX",
@@ -765,6 +1058,15 @@
     "abi": "polyMaximus",
     "codeHash": "0x13f9451206b2077176f62eb997d012e41df84490b91345c84748276ba07f6be6",
     "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x77172400cc10e2747bcbf78ae0c7fa8ed8e71783",
+    "name": "Poly Water",
+    "contractName": "PolyWater",
+    "type": "erc20",
+    "abi": "polyWater",
+    "codeHash": "0xb60e3d89780645bf3dc21ce5c6dd4bba5dddff342e83b5f2d64696de3fee5424"
   },
   {
     "chainId": 369,
@@ -974,6 +1276,18 @@
     "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
     "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
     "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x65352b1fc699f341a81d3c78b1e44f51398a5619",
+    "name": "Poly Water from Ethereum",
+    "symbol": "WATER",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08"
   },
   {
     "chainId": 369,
@@ -1394,5 +1708,657 @@
       "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
       "0x57fde0a71132198bbec939b98976993d8d89d225"
     ]
+  },
+  {
+    "chainId": 369,
+    "address": "0xda9aba4eacf54e0273f56dffee6b8f1e20b23bba",
+    "name": "PulseX Swap Router",
+    "contractName": "PulseXSwapRouter",
+    "type": "contract",
+    "abi": "pulseXSwapRouter",
+    "codeHash": "0x6f33bd076c2ad28ab552236a92938cb88106855165e171f7ad3e9c4a2117c95a"
+  },
+  {
+    "chainId": 369,
+    "address": "0xa9444246d80d6e3496c9242395213b4f22226a59",
+    "name": "9mm Swap Router",
+    "contractName": "SmartRouter",
+    "type": "contract",
+    "abi": "nineMmSwapRouter",
+    "codeHash": "0x65641578def1860a9a841d73488b68c86766f280f04e5facb38dccf7536b5759"
+  },
+  {
+    "chainId": 369,
+    "address": "0x500260dd7c27ece20b89ea0808d05a13cf867279",
+    "name": "9mm Quoter",
+    "contractName": "QuoterV2",
+    "type": "contract",
+    "abi": "nineMmQuoter",
+    "codeHash": "0xb38ef642bacce0503e791f2e1439fde15905c735e2e8f8e9efd8ff40422f83db"
+  },
+  {
+    "chainId": 369,
+    "address": "0x6f1747370b1cacb911ad6d4477b718633db328c8",
+    "name": "PulseX V1 HEX/DAI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xefd766ccb38eaf1dfd701853bfce31359239f305"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x6753560538eca67617a9ce605178f788be7e524e",
+    "name": "PulseX V1 USDC/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x91454d72cfba6190ac71d539d26ed40b6531bfe9",
+    "name": "PulseX V1 WPLS/ICSA",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x0b0f8f6c86c506b70e2a488a451e5ea7995d05c9",
+    "name": "PulseX V1 WPLS/TRIO",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+      "0xf55cd1e399e1cc3d95303048897a680be3313308"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xdc2d4742c7c5037893bb82f76726958444051c02",
+    "name": "PulseX V1 POLY/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x9d93692e826a4bd9e903e2a27d7fbd1e116efdad",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xb2893cea8080bf43b7b60b589edaab5211d98f23",
+    "name": "PulseX V1 PLSX/DAI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab",
+      "0xefd766ccb38eaf1dfd701853bfce31359239f305"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x7dbeca4c74d01cd8782d4ef5c05c0769723fb0ea",
+    "name": "PulseX V1 INC/PLSX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x2fa878ab3f87cc1c9737fc071108f904c0b0c95d",
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x3225e3b0d3c6b97ec9848f7b40bb3030e5497709",
+    "name": "PulseX V1 USDC/DAI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07",
+      "0xefd766ccb38eaf1dfd701853bfce31359239f305"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x2bb9baa3092ce864390bf3e687abf72be19e03dc",
+    "name": "PulseX V1 WETH/DAI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c",
+      "0xefd766ccb38eaf1dfd701853bfce31359239f305"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x19bb45a7270177e303dee6eaa6f5ad700812ba98",
+    "name": "PulseX V2 HEX/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xc475332e92561cd58f278e4e2ed76c17d5b50f05",
+    "name": "PulseX V2 USDC/HEX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07",
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x8268de0b539d1c03fa693ca7ee47eaf70c8cd57d",
+    "name": "PulseX V2 HEX/PLSX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xbfb22cc394c53c14dc8a5840a246dfdd2f7b2507",
+    "name": "PulseX V2 MAXI/HEX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xfcbc0b1f7edae1717690d6d0fb0e40e2c138c81e",
+    "name": "PulseX V2 HEX/DECI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x047282756b84b8ffc22c1da96a1411f33f1a8eb3",
+    "name": "PulseX V2 HEX/eICSA",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xb4d363d5df85f0fbc746c236fd410d82bf856f78"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x149b2c629e652f2e89e11cd57e5d4d77ee166f9f",
+    "name": "PulseX V2 PLSX/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x29d66d5900eb0d629e1e6946195520065a6c5aee",
+    "name": "PulseX V2 WETH/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xf0ea3efe42c11c8819948ec2d3179f4084863d3f",
+    "name": "PulseX V2 eHEX/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x57fde0a71132198bbec939b98976993d8d89d225",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xbae2b1ac914255abe40ebe308458d592a0a9f44b",
+    "name": "PulseX V2 HDRN/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x5137a308dbf822aae9fb34467633baaa516ed099",
+    "name": "PulseX V2 COM/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x969af590981bb9d19ff38638fa3bd88aed13603a",
+    "name": "PulseX V2 DECI/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xc6e8aa04790e3de066e284f610bb8c28d9b988cf",
+    "name": "PulseX V2 eCOM/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0195d5990a7d6d7ee7a3a4610e357bb660494ba0",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xda72b9e219d87ea31b4a1929640d9e960362470d",
+    "name": "PulseX V2 eTRIO/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0f3c6134f4022d85127476bc4d3787860e5c5569",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x2f8caf4c0abbf8833b67f693d9f12f15ca4054e8",
+    "name": "PulseX V2 WPLS/eBASE",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+      "0xda073388422065fe8d3b5921ec2ae475bae57bed"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x0ee5fd08f9019f0e2721fb02b63bae786bdb7f15",
+    "name": "PulseX V2 eLUCKY/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x8924f56df76ca9e7babb53489d7bef4fb7caff19",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x1910c873767302187380d82fedda7001e7388c84",
+    "name": "PulseX V2 MAXI/PLSX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x069e118587878d4aaaea41f701e0a01e55f0e9f5",
+    "name": "PulseX V2 DECI/PLSX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6",
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x9390502216a2a5f9b56e380ede717fa0c4b007e9",
+    "name": "PulseX V2 HDRN/eHDRN",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0xabf663531fa10ab8116cbf7d5c6229b018a26ff9"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x8956e775d75b41b607e00e3621ecf03ed1ffcfd5",
+    "name": "PulseX V2 HDRN/ICSA",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x3819f64f282bf135d62168c1e513280daf905e06",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x5d77b540bdb1d10b320eef6b7a5e9bcdb5bdf3d4",
+    "name": "PulseX V2 MAXI/TEAM",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0xb7c9e99da8a857ce576a830a9c19312114d9de02"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x63296946f82cce26553b393b90f0bc4c572dcba9",
+    "name": "PulseX V2 MAXI/eMAXI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0x352511c9bc5d47dbc122883ed9353e987d10a3ba"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x18e3d5c5fa44bc36691232cba7eb0bc4040aa2a2",
+    "name": "PulseX V2 LUCKY/DECI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140",
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xa278a8344db4cb24ecf6f2689ba5cea476e07970",
+    "name": "PulseX V2 eDECI/DECI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x189a3ca3cc1337e85c7bc0a43b8d3457fd5aae89",
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xa6592b1fa13486182aa343b6ec898efd27a469ad",
+    "name": "PulseX V2 LUCKY/eLUCKY",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140",
+      "0x8924f56df76ca9e7babb53489d7bef4fb7caff19"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x30635bc8c7c00f64bccd0adb3a48e752f583fa6b",
+    "name": "PulseX V2 POLY/ePOLY",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x9d93692e826a4bd9e903e2a27d7fbd1e116efdad",
+      "0xaeb31a146c8968f1cdf324262bcfad4166800983"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xd5183afbb722c559f7feacd5e5d9db8e8594330e",
+    "name": "PulseX V2 eHEX/eBASE",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x57fde0a71132198bbec939b98976993d8d89d225",
+      "0xda073388422065fe8d3b5921ec2ae475bae57bed"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x4916409f1854c26043d47821eb86840e57952ed1",
+    "name": "PulseX V2 eTRIO/eHEX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x0f3c6134f4022d85127476bc4d3787860e5c5569",
+      "0x57fde0a71132198bbec939b98976993d8d89d225"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x3d8d1c403d2f4e95646ead61022ee55ac86851f1",
+    "name": "PulseX V2 eDECI/eHEX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x189a3ca3cc1337e85c7bc0a43b8d3457fd5aae89",
+      "0x57fde0a71132198bbec939b98976993d8d89d225"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x36c21fcd7990befb7befe7a8ef84c94680f214d1",
+    "name": "PulseX V2 eHEX/eLUCKY",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x57fde0a71132198bbec939b98976993d8d89d225",
+      "0x8924f56df76ca9e7babb53489d7bef4fb7caff19"
+    ],
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x8c357be2cf2c1de1c4dca8aea0af1529f789976b",
+    "name": "9mm V3 HEX/WPLS",
+    "contractName": "PancakeV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0x7dad6a1e1d07de41b7a672e522d0fe77485070184ef25cf768d8871daf6f9dc1",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "fee": 2500,
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x6ace474a9fde57e663e47a4c7965964440b35f71",
+    "name": "9mm V3 HEX/DAI",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0x5b0e7fea2a3747246302756ea4b7b3f2e87a84c3b18ec15d6e631a93e2597a40",
+    "unverified": true,
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xefd766ccb38eaf1dfd701853bfce31359239f305"
+    ],
+    "fee": 2500,
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xce743d8b493c81ae0164f619c43068021c5564fb",
+    "name": "9mm V3 HEX/eHEX",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0xbd23fe4a27e131dc9154b424d7c1ef2f1678b7a4027d76839bb5629d8712addf",
+    "unverified": true,
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x57fde0a71132198bbec939b98976993d8d89d225"
+    ],
+    "fee": 2500,
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xec1ff11b2e75278271458e074205d3a396362da5",
+    "name": "9mm V3 USDC/HEX",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0xff69a48c9e142cbae73249bef2dd8c535cd2f21018bc7fb38090572e9044360d",
+    "unverified": true,
+    "tokens": [
+      "0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07",
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39"
+    ],
+    "fee": 10000,
+    "swapOnly": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x98bb7fe00f82c495229eb302d1ae708ff931728e",
+    "name": "9mm V3 PLSX/WPLS",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0xf3717818e442e848faccf83f57706b800241adff49b3e4a09df0160975aa7e8a",
+    "unverified": true,
+    "tokens": [
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ],
+    "fee": 2500,
+    "swapOnly": true
   }
 ]

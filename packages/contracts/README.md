@@ -1,11 +1,11 @@
 # @heartican/contracts
 
-Contracts for HEX, Hedron, Icosa, Communis, Maximus, PulseX and the PulseChain bridge on Ethereum (1) and PulseChain (369), plus the tokens and pools used to price them.
+Contracts for HEX, Hedron, Icosa, Communis, Maximus, PulseX and the PulseChain bridge on Ethereum (1) and PulseChain (369), plus the tokens and pools used to price them, and the exchanges that swaps go through: Uniswap on Ethereum, PulseX and 9mm on PulseChain.
 
 | Path                                                        | What it is                                                                                            |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `src/tokens.json`                                           | ERC-20s in the [Uniswap token list](https://github.com/Uniswap/token-lists) format                    |
-| `src/contracts.json`                                        | Every contract: the ERC-20s, NFTs, pools, bridge, Diamond Hands and Multicall3                        |
+| `src/contracts.json`                                        | Every contract: the ERC-20s, NFTs, pools, exchanges, bridge, Diamond Hands and Multicall3             |
 | `src/abis/`                                                 | ABIs, typed for viem                                                                                  |
 | `blockchains/<chain>/assets/<address>/logo.png`, `logo.svg` | Logos, laid out like [Uniswap/assets](https://github.com/Uniswap/assets) but with lowercase addresses |
 | `blockchains/<chain>/info/logo.png`, `logo.svg`             | ETH and PLS logos                                                                                     |
@@ -30,8 +30,9 @@ getLogoPath(369, hex.address, "svg"); // blockchains/pulsechain/assets/0x2b59…
 - **Always look up by chain and address.** PulseChain forked Ethereum, so most contracts share an address, but not all: the PLSX address holds an unrelated contract on Ethereum.
 - **Two PulseChain DAIs exist.** The list has DAI bridged from Ethereum (`0xefd7…`), not the forked copy at `0x6b17…`, which has lost its peg.
 - **Bridged tokens are tagged `bridged`.** The bridge holds the original on the other chain. A bridged token often calls itself what a token already there is called, such as HEX, so the list names it eHEX (from Ethereum) or pHEX (from PulseChain). Its on-chain symbol is `symbol` in `contracts.json`.
+- **Not every pool sets a price.** The site only swaps through the ones marked `swapOnly`. Prices come from the others, one deep pool for each token, so a thin pool can't move them.
 - **`logoURI` points at `main` on GitHub**, so a new logo resolves only after it is pushed.
-- **Every logo has a PNG.** COM, WETH, USDC, both DAIs and ETH have no SVG.
+- **Every logo has a PNG.** COM, WETH, USDC, both DAIs and ETH have no SVG. WATER has no logo, because its makers never published one, so it has no `logoURI` either.
 
 ## Verify
 
@@ -41,6 +42,7 @@ getLogoPath(369, hex.address, "svg"); // blockchains/pulsechain/assets/0x2b59…
 - **The right contract:** names, symbols, decimals, pool tokens and fees must match the chain.
 - **The right ABI, says the explorer:** it must have verified the source, under the same contract name. Our ABI must be the same as the one there: every function, event, error and constructor, with the names and types of what goes in and comes out.
 - **The right ABI, says the bytecode:** every function in our ABI must be in the code that runs. This doesn't depend on an explorer.
+- **The project's own:** anyone can deploy a verified token called HEX, so something independent has to point to each token and NFT. See [below](#the-projects-own).
 
 Ethereum uses Etherscan. Etherscan does not cover PulseChain, so that chain uses the PulseChain explorer. Neither needs an API key.
 
@@ -51,8 +53,18 @@ Some contracts are verified on no explorer of their chain, and are marked `unver
 | `unverified`                                    | What else confirms it                                                                     |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Diamond Hands reward distributors, both chains  | Nothing                                                                                   |
-| 9mm's V3 pools on PulseChain                    | 9mm's verified pool on Ethereum, whose bytecode is the same except for settings and names |
+| 9mm's V3 pools on PulseChain, but one           | 9mm's verified pool on Ethereum, whose bytecode is the same except for settings and names |
 | HEX Stake Instance Implementation on PulseChain | The same bytecode is verified on Ethereum                                                 |
+
+### The project's own
+
+The check starts from the tokens on CoinGecko's lists for [Ethereum](https://tokens.coingecko.com/ethereum/all.json) and [PulseChain](https://tokens.coingecko.com/pulsechain/all.json), by address and symbol. A token that no list has can have a page of the project's own instead, in `listedOn`, which has to contain its address. Only POLY needs that: Maximus gives its address on [poly.maximus.cash](https://poly.maximus.cash). From there, a contract is confirmed when:
+
+- **A confirmed contract names it**, in its code or through a function. Hedron names the HSIs, Maximus Decimus names TEAM, TEAM names MAXI, and POLY names WATER. It doesn't count the other way around: a fake can name HEX too. Pools don't count either, because anyone can make one.
+- **It is the same contract on the other chain**, at the same address with the same bytecode, from before PulseChain forked Ethereum.
+- **The bridge made it**, and its record says which token it is a copy of. Both the bridge and the original have to be confirmed. The original must also be the one that the copy is named after.
+
+A token that nothing confirms fails the check.
 
 ### When it runs
 
@@ -63,7 +75,7 @@ The site has short ABIs of its own. `apps/web/tests/abis.test.ts` compares them 
 
 ## Sources
 
-Names, symbols, decimals and pool tokens were read from both chains on 2026-12-30. ABIs come from verified source on Sourcify and the PulseChain explorer, except the reward distributor's: that contract is not verified on either, so its ABI is copied from heart-recovery. `HEX Stake Instance Implementation` is the code that every HSI runs. 9mm's pools on PulseChain use the ABI of its verified pool on Ethereum. Their bytecode is the same except for each pool's settings and the names of its callbacks. For proxies, the ABI is the implementation's.
+Names, symbols, decimals and pool tokens were read from both chains on 2026-12-30, and those of the exchanges and the `swapOnly` pools on 2026-12-31. ABIs come from verified source on Sourcify and the PulseChain explorer, except the reward distributor's: that contract is not verified on either, so its ABI is copied from heart-recovery. `HEX Stake Instance Implementation` is the code that every HSI runs. Only 9mm's HEX/WPLS pool is verified on PulseChain. Its others there use the ABI of its verified pool on Ethereum. Their bytecode is the same except for each pool's settings and the names of its callbacks. For proxies, the ABI is the implementation's.
 
 HEX, PulseChain, Hedron, Icosa and Maximus logos come from the PulseChain Digital Assets brand kit. WETH, USDC and DAI come from Uniswap/assets.
 

@@ -1,0 +1,100 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc20-tokens.json",
+  "context": {
+    "$id": "Icosa",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0xfc4913214444aF5c715cc9F7b52655e788A569ed" },
+        { "chainId": 369, "address": "0xfc4913214444aF5c715cc9F7b52655e788A569ed" }
+      ]
+    }
+  },
+  "metadata": {
+    "owner": "Icosa",
+    "contractName": "Icosa",
+    "info": { "url": "https://icosa.pro" },
+    "constants": {
+      "HDRN": "0x3819f64f282bf135d62168C1e513280dAF905e06",
+      "HSI": "0x8BD3d1472A656e312E94fB1BbdD599B8C51D18e3",
+      "WAATSA": "0x2520E62474bA3085693f856B3E93fa6C92a4EF48"
+    }
+  },
+  "display": {
+    "definitions": {
+      "hdrn": { "label": "Amount", "format": "tokenAmount", "params": { "token": "$.metadata.constants.HDRN" } },
+      "icsa": { "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "@.to" } }
+    },
+    "formats": {
+      "hdrnStakeStart(uint256 amount)": {
+        "$id": "hdrnStakeStart",
+        "intent": "Stake HDRN",
+        "interpolatedIntent": "Stake {amount} with Icosa",
+        "fields": [{ "path": "amount", "$ref": "$.display.definitions.hdrn" }]
+      },
+      "hdrnStakeAddCapital(uint256 amount)": {
+        "$id": "hdrnStakeAddCapital",
+        "intent": "Add to HDRN stake",
+        "interpolatedIntent": "Add {amount} to your stake, and start its term again",
+        "fields": [
+          { "path": "amount", "$ref": "$.display.definitions.hdrn" },
+          { "value": "Starts again, for the whole stake", "label": "Term", "format": "raw", "visible": "always" }
+        ]
+      },
+      "hdrnStakeEnd()": {
+        "$id": "hdrnStakeEnd",
+        "intent": "End HDRN stake",
+        "fields": [{ "value": "If ended early", "label": "Penalty", "format": "raw", "visible": "always" }]
+      },
+      "icsaStakeStart(uint256 amount)": {
+        "$id": "icsaStakeStart",
+        "intent": "Stake ICSA",
+        "interpolatedIntent": "Stake {amount} with Icosa",
+        "fields": [{ "path": "amount", "$ref": "$.display.definitions.icsa" }]
+      },
+      "icsaStakeAddCapital(uint256 amount)": {
+        "$id": "icsaStakeAddCapital",
+        "intent": "Add to ICSA stake",
+        "interpolatedIntent": "Add {amount} to your stake, and start its term again",
+        "fields": [
+          { "path": "amount", "$ref": "$.display.definitions.icsa" },
+          { "value": "Starts again, for the whole stake", "label": "Term", "format": "raw", "visible": "always" }
+        ]
+      },
+      "icsaStakeEnd()": {
+        "$id": "icsaStakeEnd",
+        "intent": "End ICSA stake",
+        "fields": [{ "value": "If ended early", "label": "Penalty", "format": "raw", "visible": "always" }]
+      },
+      "nftStakeEnd(uint256 nftId)": {
+        "$id": "nftStakeEnd",
+        "intent": "End NFT stake",
+        "interpolatedIntent": "Burn {nftId} and collect what it earned",
+        "fields": [
+          {
+            "path": "nftId",
+            "label": "NFT to burn",
+            "format": "nftName",
+            "params": { "collection": "$.metadata.constants.WAATSA" },
+            "visible": "always"
+          }
+        ]
+      },
+      "hexStakeSell(uint256 tokenId)": {
+        "$id": "hexStakeSell",
+        "intent": "Sell HEX stake to Icosa",
+        "interpolatedIntent": "Sell {tokenId}, a HEX stake, to Icosa for ICSA",
+        "fields": [
+          {
+            "path": "tokenId",
+            "label": "Stake NFT",
+            "format": "nftName",
+            "params": { "collection": "$.metadata.constants.HSI" },
+            "visible": "always"
+          },
+          { "value": "ICSA, as much as Icosa works out", "label": "You get", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

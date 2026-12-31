@@ -1,0 +1,271 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-Team.json",
+  "dataProvider": {
+    "tokens": {
+      "0xb7c9e99da8a857ce576a830a9c19312114d9de02": {
+        "symbol": "TEAM",
+        "decimals": 8,
+        "name": "Maximus Team"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on Ethereum",
+      "rawTx": "0x02f862018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b844a9059cbb0000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000003ba9b0b2800c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "41000 TEAM"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f862018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b844095ea7b30000000000000000000000001715a3e4a142d8b698131108995174f37aeba10d000000000000000000000000000000000000000000000000000003ba9b0b2800c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0x1715a3E4A142d8b698131108995174F37aEBA10D"
+          },
+          {
+            "label": "Amount",
+            "value": "41000 TEAM"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f882018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "10 TEAM"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "stakeTeam on Ethereum",
+      "rawTx": "0x02f841018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280a4858b4e02000000000000000000000000000000000000000000000000000000eea6c2ca00c0",
+      "expected": {
+        "intent": "Stake TEAM",
+        "interpolatedIntent": "Lock 10250 TEAM with Maximus until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "10250 TEAM"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "stakeTeam on PulseChain",
+      "rawTx": "0x02f8438201718080808094b7c9e99da8a857ce576a830a9c19312114d9de0280a4858b4e02000000000000000000000000000000000000000000000000000008c0feb4ba00c0",
+      "expected": {
+        "intent": "Stake TEAM",
+        "interpolatedIntent": "Lock 96250 TEAM with Maximus until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "96250 TEAM"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "earlyEndStakeTeam on Ethereum",
+      "rawTx": "0x02f862018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b844a2c25dc30000000000000000000000000000000000000000000000000000000000000009000000000000000000000000000000000000000000000000000001d1a94a2000c0",
+      "expected": {
+        "intent": "End stake early",
+        "interpolatedIntent": "Take 20000 TEAM out of stake 9 early, and lose part of it",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "20000 TEAM"
+          },
+          {
+            "label": "Stake ID",
+            "value": "9"
+          },
+          {
+            "label": "Penalty",
+            "value": "Part of the amount, for ending early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "earlyEndStakeTeam on PulseChain",
+      "rawTx": "0x02f8648201718080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b844a2c25dc300000000000000000000000000000000000000000000000000000000000000090000000000000000000000000000000000000000000000000000048c27395000c0",
+      "expected": {
+        "intent": "End stake early",
+        "interpolatedIntent": "Take 50000 TEAM out of stake 9 early, and lose part of it",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "50000 TEAM"
+          },
+          {
+            "label": "Stake ID",
+            "value": "9"
+          },
+          {
+            "label": "Penalty",
+            "value": "Part of the amount, for ending early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "endCompletedStake on Ethereum",
+      "rawTx": "0x02f862018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b8446065f9d600000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000082f79cd9000c0",
+      "expected": {
+        "intent": "End stake",
+        "interpolatedIntent": "Take 90000 TEAM out of stake 5",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "90000 TEAM"
+          },
+          {
+            "label": "Stake ID",
+            "value": "5"
+          }
+        ]
+      }
+    },
+    {
+      "description": "endCompletedStake on PulseChain",
+      "rawTx": "0x02f8648201718080808094b7c9e99da8a857ce576a830a9c19312114d9de0280b8446065f9d6000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000cbba106e000c0",
+      "expected": {
+        "intent": "End stake",
+        "interpolatedIntent": "Take 140000 TEAM out of stake 7",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "140000 TEAM"
+          },
+          {
+            "label": "Stake ID",
+            "value": "7"
+          }
+        ]
+      }
+    },
+    {
+      "description": "extendStake on Ethereum",
+      "rawTx": "0x02f841018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280a47e49627d0000000000000000000000000000000000000000000000000000000000000009c0",
+      "expected": {
+        "intent": "Extend stake",
+        "interpolatedIntent": "Keep stake 9 locked until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "9"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "extendStake on PulseChain",
+      "rawTx": "0x02f8438201718080808094b7c9e99da8a857ce576a830a9c19312114d9de0280a47e49627d0000000000000000000000000000000000000000000000000000000000000009c0",
+      "expected": {
+        "intent": "Extend stake",
+        "interpolatedIntent": "Keep stake 9 locked until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "9"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "restakeExpiredStake on Ethereum",
+      "rawTx": "0x02f841018080808094b7c9e99da8a857ce576a830a9c19312114d9de0280a480ff34730000000000000000000000000000000000000000000000000000000000000005c0",
+      "expected": {
+        "intent": "Restake",
+        "interpolatedIntent": "Lock all of stake 5 again, until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "5"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "restakeExpiredStake on PulseChain",
+      "rawTx": "0x02f8438201718080808094b7c9e99da8a857ce576a830a9c19312114d9de0280a480ff34730000000000000000000000000000000000000000000000000000000000000007c0",
+      "expected": {
+        "intent": "Restake",
+        "interpolatedIntent": "Lock all of stake 7 again, until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "7"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    }
+  ]
+}

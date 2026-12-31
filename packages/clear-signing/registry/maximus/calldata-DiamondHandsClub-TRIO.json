@@ -1,0 +1,14 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "./common-DiamondHandsClub.json",
+  "context": {
+    "$id": "TRIO Diamond Hands Club",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x7F343C25a6FD8Ce5fac441Cff22be3758EbE1e04" },
+        { "chainId": 369, "address": "0x7F343C25a6FD8Ce5fac441Cff22be3758EbE1e04" }
+      ]
+    }
+  },
+  "metadata": { "constants": { "token": "0xF55cD1e399e1cc3D95303048897a680be3313308" } }
+}

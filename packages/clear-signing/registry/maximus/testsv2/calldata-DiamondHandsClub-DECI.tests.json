@@ -1,0 +1,114 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-DiamondHandsClub-DECI.json",
+  "dataProvider": {
+    "tokens": {
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6": {
+        "symbol": "DECI",
+        "decimals": 8,
+        "name": "Maximus Decimus"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "joinClub on Ethereum",
+      "rawTx": "0x02f841018080808094196e5f240d26969cfef464e80c6e423620cc7e4080a4e1542742000000000000000000000000000000000000000000000000000007e9a068d800c0",
+      "expected": {
+        "intent": "Stake with Diamond Hands",
+        "interpolatedIntent": "Lock 87000 DECI with its Diamond Hands Club until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "87000 DECI"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "earlyEndStakeToken on Ethereum",
+      "rawTx": "0x02f862018080808094196e5f240d26969cfef464e80c6e423620cc7e4080b844690ae3d6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000ae9f7bcc000c0",
+      "expected": {
+        "intent": "End stake early",
+        "interpolatedIntent": "Take 120000 DECI out of stake 1 early, and lose part of it",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "120000 DECI"
+          },
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Penalty",
+            "value": "Part of the amount, for ending early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "endCompletedStake on Ethereum",
+      "rawTx": "0x02f862018080808094196e5f240d26969cfef464e80c6e423620cc7e4080b8446065f9d6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000417bce6c800c0",
+      "expected": {
+        "intent": "End stake",
+        "interpolatedIntent": "Take 45000 DECI out of stake 1",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "45000 DECI"
+          },
+          {
+            "label": "Stake ID",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "description": "extendStake on Ethereum",
+      "rawTx": "0x02f841018080808094196e5f240d26969cfef464e80c6e423620cc7e4080a47e49627d0000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Extend stake",
+        "interpolatedIntent": "Keep stake 1 locked until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "restakeExpiredStake on Ethereum",
+      "rawTx": "0x02f841018080808094196e5f240d26969cfef464e80c6e423620cc7e4080a480ff34730000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Restake",
+        "interpolatedIntent": "Lock all of stake 1 again, until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc721-nfts.json",
+  "context": {
+    "$id": "HEX Stake Instance Manager",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x8BD3d1472A656e312E94fB1BbdD599B8C51D18e3" },
+        { "chainId": 369, "address": "0x8BD3d1472A656e312E94fB1BbdD599B8C51D18e3" }
+      ]
+    }
+  },
+  "metadata": {
+    "owner": "Hedron",
+    "contractName": "HEXStakeInstanceManager",
+    "info": { "url": "https://hedron.pro" },
+    "constants": { "HEX": "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39" }
+  },
+  "display": {
+    "definitions": {
+      "hsi": { "label": "HEX stake (HSI)", "format": "addressName", "params": { "types": ["contract"] } },
+      "place": { "label": "Index in your list", "format": "raw" }
+    },
+    "formats": {
+      "hexStakeStart(uint256 amount, uint256 length)": {
+        "$id": "hexStakeStart",
+        "intent": "Stake HEX with Hedron",
+        "interpolatedIntent": "Lock {amount} in a stake that Hedron holds, for {length}",
+        "fields": [
+          {
+            "path": "amount",
+            "label": "Amount",
+            "format": "tokenAmount",
+            "params": { "token": "$.metadata.constants.HEX" },
+            "visible": "always"
+          },
+          { "path": "length", "label": "Locked for", "format": "unit", "params": { "base": " days" }, "visible": "always" }
+        ]
+      },
+      "hexStakeEnd(uint256 hsiIndex, address hsiAddress)": {
+        "$id": "hexStakeEnd",
+        "intent": "End HEX stake",
+        "interpolatedIntent": "End HEX stake {hsiAddress}, with a penalty if it is early or over 14 days late",
+        "fields": [
+          { "path": "hsiAddress", "$ref": "$.display.definitions.hsi" },
+          { "path": "hsiIndex", "$ref": "$.display.definitions.place" },
+          { "value": "If ended early, or over 14 days late", "label": "Penalty", "format": "raw", "visible": "always" }
+        ]
+      },
+      "hexStakeTokenize(uint256 hsiIndex, address hsiAddress)": {
+        "$id": "hexStakeTokenize",
+        "intent": "Turn stake into an NFT",
+        "interpolatedIntent": "Turn HEX stake {hsiAddress} into an NFT",
+        "fields": [
+          { "path": "hsiAddress", "$ref": "$.display.definitions.hsi" },
+          { "path": "hsiIndex", "$ref": "$.display.definitions.place" }
+        ]
+      },
+      "hexStakeDetokenize(uint256 tokenId)": {
+        "$id": "hexStakeDetokenize",
+        "intent": "Unwrap stake NFT",
+        "interpolatedIntent": "Burn {tokenId} and get its HEX stake back",
+        "fields": [{ "path": "tokenId", "label": "NFT", "format": "nftName", "params": { "collectionPath": "@.to" }, "visible": "always" }]
+      }
+    }
+  }
+}

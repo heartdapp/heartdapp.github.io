@@ -1,0 +1,342 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-Icosa.json",
+  "dataProvider": {
+    "tokens": {
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed": {
+        "symbol": "ICSA",
+        "decimals": 9,
+        "name": "Icosa"
+      },
+      "0x3819f64f282bf135d62168c1e513280daf905e06": {
+        "symbol": "HDRN",
+        "decimals": 9,
+        "name": "Hedron"
+      }
+    },
+    "nftCollectionNames": {
+      "0x2520e62474ba3085693f856b3e93fa6c92a4ef48": "We Are All the SA",
+      "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3": "HEX Stake Instance"
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on Ethereum",
+      "rawTx": "0x02f862018080808094fc4913214444af5c715cc9f7b52655e788a569ed80b844a9059cbb000000000000000000000000123456789012345678901234567890123456789000000000000000000000000000000000000000000000000000003e359db3e000c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "68400 ICSA"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f862018080808094fc4913214444af5c715cc9f7b52655e788a569ed80b844095ea7b30000000000000000000000001715a3e4a142d8b698131108995174f37aeba10d00000000000000000000000000000000000000000000000000003e359db3e000c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0x1715a3E4A142d8b698131108995174F37aEBA10D"
+          },
+          {
+            "label": "Amount",
+            "value": "68400 ICSA"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f882018080808094fc4913214444af5c715cc9f7b52655e788a569ed80b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "1 ICSA"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hdrnStakeStart on Ethereum",
+      "rawTx": "0x02f841018080808094fc4913214444af5c715cc9f7b52655e788a569ed80a4056576a800000000000000000000000000000000000000000000000093739534d2868000c0",
+      "expected": {
+        "intent": "Stake HDRN",
+        "interpolatedIntent": "Stake 10625000000 HDRN with Icosa",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "10625000000 HDRN"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hdrnStakeStart on PulseChain",
+      "rawTx": "0x02f8438201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80a4056576a8000000000000000000000000000000000000000000000000d3a2e233b8b50000c0",
+      "expected": {
+        "intent": "Stake HDRN",
+        "interpolatedIntent": "Stake 15250000000 HDRN with Icosa",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "15250000000 HDRN"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hdrnStakeAddCapital on Ethereum",
+      "rawTx": "0x02f841018080808094fc4913214444af5c715cc9f7b52655e788a569ed80a47088b29200000000000000000000000000000000000000000000000093739534d2868000c0",
+      "expected": {
+        "intent": "Add to HDRN stake",
+        "interpolatedIntent": "Add 10625000000 HDRN to your stake, and start its term again",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "10625000000 HDRN"
+          },
+          {
+            "label": "Term",
+            "value": "Starts again, for the whole stake"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hdrnStakeAddCapital on PulseChain",
+      "rawTx": "0x02f8438201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80a47088b292000000000000000000000000000000000000000000000000d3a2e233b8b50000c0",
+      "expected": {
+        "intent": "Add to HDRN stake",
+        "interpolatedIntent": "Add 15250000000 HDRN to your stake, and start its term again",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "15250000000 HDRN"
+          },
+          {
+            "label": "Term",
+            "value": "Starts again, for the whole stake"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hdrnStakeEnd on Ethereum",
+      "rawTx": "0x02e1018080808094fc4913214444af5c715cc9f7b52655e788a569ed80841f498005c0",
+      "expected": {
+        "intent": "End HDRN stake",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Penalty",
+            "value": "If ended early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hdrnStakeEnd on PulseChain",
+      "rawTx": "0x02e38201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80841f498005c0",
+      "expected": {
+        "intent": "End HDRN stake",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Penalty",
+            "value": "If ended early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "icsaStakeStart on Ethereum",
+      "rawTx": "0x02f841018080808094fc4913214444af5c715cc9f7b52655e788a569ed80a49db820e800000000000000000000000000000000000000000000000000000f8d676cf800c0",
+      "expected": {
+        "intent": "Stake ICSA",
+        "interpolatedIntent": "Stake 17100 ICSA with Icosa",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "17100 ICSA"
+          }
+        ]
+      }
+    },
+    {
+      "description": "icsaStakeStart on PulseChain",
+      "rawTx": "0x02f8438201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80a49db820e800000000000000000000000000000000000000000000000000001327fed4a100c0",
+      "expected": {
+        "intent": "Stake ICSA",
+        "interpolatedIntent": "Stake 21062.5 ICSA with Icosa",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "21062.5 ICSA"
+          }
+        ]
+      }
+    },
+    {
+      "description": "icsaStakeAddCapital on Ethereum",
+      "rawTx": "0x02f841018080808094fc4913214444af5c715cc9f7b52655e788a569ed80a47d49a60d00000000000000000000000000000000000000000000000000000f8d676cf800c0",
+      "expected": {
+        "intent": "Add to ICSA stake",
+        "interpolatedIntent": "Add 17100 ICSA to your stake, and start its term again",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "17100 ICSA"
+          },
+          {
+            "label": "Term",
+            "value": "Starts again, for the whole stake"
+          }
+        ]
+      }
+    },
+    {
+      "description": "icsaStakeAddCapital on PulseChain",
+      "rawTx": "0x02f8438201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80a47d49a60d00000000000000000000000000000000000000000000000000001327fed4a100c0",
+      "expected": {
+        "intent": "Add to ICSA stake",
+        "interpolatedIntent": "Add 21062.5 ICSA to your stake, and start its term again",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "21062.5 ICSA"
+          },
+          {
+            "label": "Term",
+            "value": "Starts again, for the whole stake"
+          }
+        ]
+      }
+    },
+    {
+      "description": "icsaStakeEnd on Ethereum",
+      "rawTx": "0x02e1018080808094fc4913214444af5c715cc9f7b52655e788a569ed8084900d58dec0",
+      "expected": {
+        "intent": "End ICSA stake",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Penalty",
+            "value": "If ended early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "icsaStakeEnd on PulseChain",
+      "rawTx": "0x02e38201718080808094fc4913214444af5c715cc9f7b52655e788a569ed8084900d58dec0",
+      "expected": {
+        "intent": "End ICSA stake",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Penalty",
+            "value": "If ended early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "nftStakeEnd on Ethereum",
+      "rawTx": "0x02f841018080808094fc4913214444af5c715cc9f7b52655e788a569ed80a47cd87c680000000000000000000000000000000000000000000000000000000000000026c0",
+      "expected": {
+        "intent": "End NFT stake",
+        "interpolatedIntent": "Burn We Are All the SA #38 and collect what it earned",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "NFT to burn",
+            "value": "We Are All the SA #38"
+          }
+        ]
+      }
+    },
+    {
+      "description": "nftStakeEnd on PulseChain",
+      "rawTx": "0x02f8438201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80a47cd87c680000000000000000000000000000000000000000000000000000000000000026c0",
+      "expected": {
+        "intent": "End NFT stake",
+        "interpolatedIntent": "Burn We Are All the SA #38 and collect what it earned",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "NFT to burn",
+            "value": "We Are All the SA #38"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeSell on Ethereum",
+      "rawTx": "0x02f841018080808094fc4913214444af5c715cc9f7b52655e788a569ed80a48a06a50c0000000000000000000000000000000000000000000000000000000000003b29c0",
+      "expected": {
+        "intent": "Sell HEX stake to Icosa",
+        "interpolatedIntent": "Sell HEX Stake Instance #15145, a HEX stake, to Icosa for ICSA",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Stake NFT",
+            "value": "HEX Stake Instance #15145"
+          },
+          {
+            "label": "You get",
+            "value": "ICSA, as much as Icosa works out"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeSell on PulseChain",
+      "rawTx": "0x02f8438201718080808094fc4913214444af5c715cc9f7b52655e788a569ed80a48a06a50c0000000000000000000000000000000000000000000000000000000000005372c0",
+      "expected": {
+        "intent": "Sell HEX stake to Icosa",
+        "interpolatedIntent": "Sell HEX Stake Instance #21362, a HEX stake, to Icosa for ICSA",
+        "owner": "Icosa",
+        "fields": [
+          {
+            "label": "Stake NFT",
+            "value": "HEX Stake Instance #21362"
+          },
+          {
+            "label": "You get",
+            "value": "ICSA, as much as Icosa works out"
+          }
+        ]
+      }
+    }
+  ]
+}

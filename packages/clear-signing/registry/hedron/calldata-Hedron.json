@@ -1,0 +1,70 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc20-tokens.json",
+  "context": {
+    "$id": "Hedron",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x3819f64f282bf135d62168C1e513280dAF905e06" },
+        { "chainId": 369, "address": "0x3819f64f282bf135d62168C1e513280dAF905e06" }
+      ]
+    }
+  },
+  "metadata": { "owner": "Hedron", "contractName": "Hedron", "info": { "url": "https://hedron.pro" } },
+  "display": {
+    "definitions": {
+      "hsi": { "label": "HEX stake (HSI)", "format": "addressName", "params": { "types": ["contract"] } },
+      "place": { "label": "Index in your list", "format": "raw" }
+    },
+    "formats": {
+      "mintNative(uint256 stakeIndex, uint40 stakeId)": {
+        "$id": "mintNative",
+        "intent": "Mint HDRN",
+        "interpolatedIntent": "Mint the HDRN that HEX stake {stakeId} has earned",
+        "fields": [
+          { "path": "stakeId", "label": "For HEX stake ID", "format": "raw", "visible": "always" },
+          { "path": "stakeIndex", "$ref": "$.display.definitions.place" }
+        ]
+      },
+      "mintInstanced(uint256 hsiIndex, address hsiAddress)": {
+        "$id": "mintInstanced",
+        "intent": "Mint HDRN",
+        "interpolatedIntent": "Mint the HDRN that HEX stake {hsiAddress} has earned",
+        "fields": [
+          { "path": "hsiAddress", "$ref": "$.display.definitions.hsi" },
+          { "path": "hsiIndex", "$ref": "$.display.definitions.place" }
+        ]
+      },
+      "loanInstanced(uint256 hsiIndex, address hsiAddress)": {
+        "$id": "loanInstanced",
+        "intent": "Borrow HDRN",
+        "interpolatedIntent": "Borrow HDRN against HEX stake {hsiAddress}, which stays locked until the loan is paid off",
+        "fields": [
+          { "path": "hsiAddress", "$ref": "$.display.definitions.hsi" },
+          { "path": "hsiIndex", "$ref": "$.display.definitions.place" },
+          { "value": "The stake, until the loan is paid off", "label": "Locks", "format": "raw", "visible": "always" }
+        ]
+      },
+      "loanPayment(uint256 hsiIndex, address hsiAddress)": {
+        "$id": "loanPayment",
+        "intent": "Pay loan instalment",
+        "interpolatedIntent": "Pay the next instalment of the HDRN loan on HEX stake {hsiAddress}",
+        "fields": [
+          { "path": "hsiAddress", "$ref": "$.display.definitions.hsi" },
+          { "path": "hsiIndex", "$ref": "$.display.definitions.place" },
+          { "value": "HDRN, as much as Hedron works out", "label": "You pay", "format": "raw", "visible": "always" }
+        ]
+      },
+      "loanPayoff(uint256 hsiIndex, address hsiAddress)": {
+        "$id": "loanPayoff",
+        "intent": "Pay off loan",
+        "interpolatedIntent": "Pay off the HDRN loan on HEX stake {hsiAddress}",
+        "fields": [
+          { "path": "hsiAddress", "$ref": "$.display.definitions.hsi" },
+          { "path": "hsiIndex", "$ref": "$.display.definitions.place" },
+          { "value": "HDRN, as much as Hedron works out", "label": "You pay", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

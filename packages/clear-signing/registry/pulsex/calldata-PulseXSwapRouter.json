@@ -1,0 +1,102 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "PulseX Swap Router",
+    "contract": { "deployments": [{ "chainId": 369, "address": "0xDA9aBA4eACF54E0273f56dfFee6B8F1e20B23Bba" }] }
+  },
+  "metadata": {
+    "owner": "PulseX",
+    "contractName": "PulseXSwapRouter",
+    "info": { "url": "https://pulsex.com" },
+    "constants": { "WPLS": "0xA1077a294dDE1B09bB078844df40758a5D0f9a27" }
+  },
+  "display": {
+    "formats": {
+      "multicall(uint256 deadline, bytes[] data)": {
+        "$id": "multicall",
+        "intent": "Swap",
+        "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
+          { "path": "data.[]", "label": "Step", "format": "calldata", "params": { "calleePath": "@.to" }, "visible": "always" },
+          { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" }, "visible": "always" }
+        ]
+      },
+      "swapExactTokensForTokensV1(uint256 amountIn, uint256 amountOutMin, address[] path, address to)": {
+        "$id": "swapExactTokensForTokensV1",
+        "intent": "Swap",
+        "fields": [
+          {
+            "path": "amountIn",
+            "label": "Amount to Send",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "path.[0]" },
+            "visible": { "ifNotIn": [0] }
+          },
+          {
+            "path": "amountOutMin",
+            "label": "Minimum to Receive",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "path.[-1]" },
+            "visible": "always"
+          },
+          {
+            "path": "to",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      },
+      "swapExactTokensForTokensV2(uint256 amountIn, uint256 amountOutMin, address[] path, address to)": {
+        "$id": "swapExactTokensForTokensV2",
+        "intent": "Swap",
+        "fields": [
+          {
+            "path": "amountIn",
+            "label": "Amount to Send",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "path.[0]" },
+            "visible": { "ifNotIn": [0] }
+          },
+          {
+            "path": "amountOutMin",
+            "label": "Minimum to Receive",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "path.[-1]" },
+            "visible": "always"
+          },
+          {
+            "path": "to",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      },
+      "unwrapWETH9(uint256 amountMinimum, address recipient)": {
+        "$id": "unwrapWETH9",
+        "intent": "Unwrap to PLS",
+        "interpolatedIntent": "Unwrap at least {amountMinimum}, and send it to {recipient}",
+        "fields": [
+          {
+            "path": "amountMinimum",
+            "label": "Minimum to Receive",
+            "format": "tokenAmount",
+            "params": { "token": "$.metadata.constants.WPLS", "nativeCurrencyAddress": "$.metadata.constants.WPLS" },
+            "visible": "always"
+          },
+          {
+            "path": "recipient",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      },
+      "refundETH()": { "$id": "refundETH", "intent": "Return unused PLS", "fields": [] }
+    }
+  }
+}

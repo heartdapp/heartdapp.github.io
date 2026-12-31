@@ -1,0 +1,52 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-RewardDistributor.json",
+  "tests": [
+    {
+      "description": "claimRewards on Ethereum",
+      "rawTx": "0x02f8c2018080808094a5dc9ae34ab52d877a5727d106e36318aa59e50b80b8a4f1d927d400000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000044d41584900000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Claim staking rewards",
+        "interpolatedIntent": "Claim the MAXI that stake 1 earned in period 1",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Paid in",
+            "value": "MAXI"
+          },
+          {
+            "label": "For stake ID",
+            "value": "1"
+          },
+          {
+            "label": "For staking period",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "description": "claimRewards on PulseChain",
+      "rawTx": "0x02f8c48201718080808094a5dc9ae34ab52d877a5727d106e36318aa59e50b80b8a4f1d927d400000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000044d41584900000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Claim staking rewards",
+        "interpolatedIntent": "Claim the MAXI that stake 1 earned in period 1",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Paid in",
+            "value": "MAXI"
+          },
+          {
+            "label": "For stake ID",
+            "value": "1"
+          },
+          {
+            "label": "For staking period",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  ]
+}

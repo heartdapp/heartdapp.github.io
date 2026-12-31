@@ -1,5 +1,6 @@
 /**
- * Checks every contract in the index against two RPC endpoints and a block explorer.
+ * Checks every contract in the index against two RPC endpoints and a block explorer, and whether each token is the
+ * project's own.
  * Exits with 1 if anything differs or could not be checked. With `--allow-outage`, only if anything differs.
  */
 import type { Abi } from "viem";
@@ -20,6 +21,15 @@ import {
   type Lookup,
 } from "./explorers.js";
 import { readContracts, rpcUrls } from "./onchain.js";
+import {
+  compareOrigin,
+  findOrigins,
+  isToken,
+  readLinks,
+  readList,
+  readPage,
+  type Sources,
+} from "./origin.js";
 
 /** Requests in flight per explorer, kept low because Etherscan's limit is shared with other people. */
 const EXPLORER_CONCURRENCY = 3;
@@ -35,6 +45,8 @@ interface Report {
   unchecked: string[];
   /** Which explorers answered. */
   explorers: string[];
+  /** What confirms that it is the project's own. */
+  origin?: string;
 }
 
 const reason = (error: unknown) =>
@@ -120,6 +132,64 @@ async function checkExplorer(
   await Promise.all(Array.from({ length: EXPLORER_CONCURRENCY }, worker));
 }
 
+/** Both chains at once, because the originals of the copies on one are on the other. */
+async function readOrigins() {
+  const sources: Sources = { listed: {}, pages: new Map(), links: {} };
+  const missing: string[] = [];
+  const chainIds: ChainId[] = [1, 369];
+  const urls = new Set(contracts.flatMap(({ listedOn }) => listedOn ?? []));
+  await Promise.all([
+    ...[...urls].map((url) =>
+      readPage(url).then(
+        (page) => {
+          sources.pages.set(url, page);
+        },
+        (error) => missing.push(`${new URL(url).host}: ${reason(error)}`),
+      ),
+    ),
+    ...chainIds.flatMap((chainId) => {
+      const { slug } = chains[chainId];
+      const list = contracts.filter((contract) => contract.chainId === chainId);
+      return [
+        readList(chainId).then(
+          (listed) => {
+            sources.listed[chainId] = listed;
+          },
+          (error) => missing.push(`CoinGecko's ${slug} list: ${reason(error)}`),
+        ),
+        readLinks(chainId, list, abiOf).then(
+          (links) => {
+            sources.links[chainId] = links;
+          },
+          (error) =>
+            missing.push(`what ${slug} contracts name: ${reason(error)}`),
+        ),
+      ];
+    }),
+  ]);
+  return { origins: findOrigins(contracts, sources), sources, missing };
+}
+const origins = readOrigins();
+
+async function checkOrigin(
+  chainId: ChainId,
+  list: Contract[],
+  reports: Report[],
+): Promise<void> {
+  const { origins: found, sources, missing } = await origins;
+  list.forEach((contract, index) => {
+    const report = reports[index];
+    if (!report || !isToken(contract)) return;
+    report.origin = found.get(`${chainId}_${contract.address}`);
+    // Without everything to go by, not finding it proves nothing.
+    if (missing.length && !report.origin) report.unchecked.push(...missing);
+    else
+      report.problems.push(
+        ...compareOrigin(contract, report.origin, sources.links[chainId]),
+      );
+  });
+}
+
 async function checkChain(chainId: ChainId) {
   const list = contracts.filter((contract) => contract.chainId === chainId);
   const reports = list.map(
@@ -132,6 +202,7 @@ async function checkChain(chainId: ChainId) {
   await Promise.all([
     checkOnchain(chainId, list, reports),
     checkExplorer(chainId, list, reports),
+    checkOrigin(chainId, list, reports),
   ]);
 
   const lines = [`\n${chains[chainId].slug}: ${list.length} contracts`];
@@ -153,7 +224,9 @@ async function checkChain(chainId: ChainId) {
       : contract.unverified
         ? `not verified on ${by}`
         : by;
-    lines.push(`  ${status} ${contract.address}  ${contract.name}  (${note})`);
+    lines.push(
+      `  ${status} ${contract.address}  ${contract.name}  (${[note, report.origin].filter(Boolean).join("; ")})`,
+    );
     for (const problem of report.problems) lines.push(`         ${problem}`);
     for (const problem of report.unchecked) {
       lines.push(`         could not check ${problem}`);

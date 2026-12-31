@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-WETHOmnibridgeRouter.json",
+  "tests": [
+    {
+      "description": "wrapAndRelayTokens on Ethereum",
+      "rawTx": "0x02f8490180808080948ac4ae65b3656e26dc4e0e69108b392283350f558809658adcd16ac000a4f52cbf0e0000000000000000000000001234567890123456789012345678901234567890c0",
+      "expected": {
+        "intent": "Bridge ETH to PulseChain",
+        "interpolatedIntent": "Send 0.6771 ETH to 0x1234567890123456789012345678901234567890 on PulseChain, where it arrives as WETH",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.6771 ETH"
+          },
+          {
+            "label": "To, on PulseChain",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "Arrives as",
+            "value": "WETH"
+          }
+        ]
+      }
+    }
+  ]
+}

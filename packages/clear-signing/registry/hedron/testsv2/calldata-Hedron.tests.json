@@ -1,0 +1,287 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-Hedron.json",
+  "dataProvider": {
+    "tokens": {
+      "0x3819f64f282bf135d62168c1e513280daf905e06": {
+        "symbol": "HDRN",
+        "decimals": 9,
+        "name": "Hedron"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b844a9059cbb00000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000000000024dce54d34a1a0000c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "42500000000 HDRN"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b844095ea7b3000000000000000000000000fc4913214444af5c715cc9f7b52655e788a569ed00000000000000000000000000000000000000000000000093739534d2868000c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0xfc4913214444aF5c715cc9F7b52655e788A569ed"
+          },
+          {
+            "label": "Amount",
+            "value": "10625000000 HDRN"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f8820180808080943819f64f282bf135d62168c1e513280daf905e0680b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "1 HDRN"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintNative on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b844f812b9a4000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ccb34c0",
+      "expected": {
+        "intent": "Mint HDRN",
+        "interpolatedIntent": "Mint the HDRN that HEX stake 838452 has earned",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "For HEX stake ID",
+            "value": "838452"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintNative on PulseChain",
+      "rawTx": "0x02f86482017180808080943819f64f282bf135d62168c1e513280daf905e0680b844f812b9a4000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ea4b2c0",
+      "expected": {
+        "intent": "Mint HDRN",
+        "interpolatedIntent": "Mint the HDRN that HEX stake 959666 has earned",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "For HEX stake ID",
+            "value": "959666"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintInstanced on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b844975fe3ca00000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ea1108100f90c826a84436ca4de4315996d719ac0",
+      "expected": {
+        "intent": "Mint HDRN",
+        "interpolatedIntent": "Mint the HDRN that HEX stake 0x4eA1108100F90C826A84436ca4DE4315996D719A has earned",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x4eA1108100F90C826A84436ca4DE4315996D719A"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintInstanced on PulseChain",
+      "rawTx": "0x02f86482017180808080943819f64f282bf135d62168c1e513280daf905e0680b844975fe3ca00000000000000000000000000000000000000000000000000000000000000000000000000000000000000006972b527401a457ee841f0e21b2c4d9b9ec0067cc0",
+      "expected": {
+        "intent": "Mint HDRN",
+        "interpolatedIntent": "Mint the HDRN that HEX stake 0x6972B527401A457ee841f0e21B2c4d9B9eC0067C has earned",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x6972B527401A457ee841f0e21B2c4d9B9eC0067C"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "description": "loanInstanced on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b8442f52ca3600000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ea1108100f90c826a84436ca4de4315996d719ac0",
+      "expected": {
+        "intent": "Borrow HDRN",
+        "interpolatedIntent": "Borrow HDRN against HEX stake 0x4eA1108100F90C826A84436ca4DE4315996D719A, which stays locked until the loan is paid off",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x4eA1108100F90C826A84436ca4DE4315996D719A"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Locks",
+            "value": "The stake, until the loan is paid off"
+          }
+        ]
+      }
+    },
+    {
+      "description": "loanInstanced on PulseChain",
+      "rawTx": "0x02f86482017180808080943819f64f282bf135d62168c1e513280daf905e0680b8442f52ca3600000000000000000000000000000000000000000000000000000000000000000000000000000000000000006972b527401a457ee841f0e21b2c4d9b9ec0067cc0",
+      "expected": {
+        "intent": "Borrow HDRN",
+        "interpolatedIntent": "Borrow HDRN against HEX stake 0x6972B527401A457ee841f0e21B2c4d9B9eC0067C, which stays locked until the loan is paid off",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x6972B527401A457ee841f0e21B2c4d9B9eC0067C"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Locks",
+            "value": "The stake, until the loan is paid off"
+          }
+        ]
+      }
+    },
+    {
+      "description": "loanPayment on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b8440fa7609e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ea1108100f90c826a84436ca4de4315996d719ac0",
+      "expected": {
+        "intent": "Pay loan instalment",
+        "interpolatedIntent": "Pay the next instalment of the HDRN loan on HEX stake 0x4eA1108100F90C826A84436ca4DE4315996D719A",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x4eA1108100F90C826A84436ca4DE4315996D719A"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "You pay",
+            "value": "HDRN, as much as Hedron works out"
+          }
+        ]
+      }
+    },
+    {
+      "description": "loanPayment on PulseChain",
+      "rawTx": "0x02f86482017180808080943819f64f282bf135d62168c1e513280daf905e0680b8440fa7609e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000006972b527401a457ee841f0e21b2c4d9b9ec0067cc0",
+      "expected": {
+        "intent": "Pay loan instalment",
+        "interpolatedIntent": "Pay the next instalment of the HDRN loan on HEX stake 0x6972B527401A457ee841f0e21B2c4d9B9eC0067C",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x6972B527401A457ee841f0e21B2c4d9B9eC0067C"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "You pay",
+            "value": "HDRN, as much as Hedron works out"
+          }
+        ]
+      }
+    },
+    {
+      "description": "loanPayoff on Ethereum",
+      "rawTx": "0x02f8620180808080943819f64f282bf135d62168c1e513280daf905e0680b8445f169f5b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ea1108100f90c826a84436ca4de4315996d719ac0",
+      "expected": {
+        "intent": "Pay off loan",
+        "interpolatedIntent": "Pay off the HDRN loan on HEX stake 0x4eA1108100F90C826A84436ca4DE4315996D719A",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x4eA1108100F90C826A84436ca4DE4315996D719A"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "You pay",
+            "value": "HDRN, as much as Hedron works out"
+          }
+        ]
+      }
+    },
+    {
+      "description": "loanPayoff on PulseChain",
+      "rawTx": "0x02f86482017180808080943819f64f282bf135d62168c1e513280daf905e0680b8445f169f5b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000006972b527401a457ee841f0e21b2c4d9b9ec0067cc0",
+      "expected": {
+        "intent": "Pay off loan",
+        "interpolatedIntent": "Pay off the HDRN loan on HEX stake 0x6972B527401A457ee841f0e21B2c4d9B9eC0067C",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x6972B527401A457ee841f0e21B2c4d9B9eC0067C"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "You pay",
+            "value": "HDRN, as much as Hedron works out"
+          }
+        ]
+      }
+    }
+  ]
+}

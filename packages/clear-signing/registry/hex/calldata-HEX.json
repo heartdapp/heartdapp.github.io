@@ -1,0 +1,37 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc20-tokens.json",
+  "context": {
+    "$id": "HEX",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39" },
+        { "chainId": 369, "address": "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39" }
+      ]
+    }
+  },
+  "metadata": { "owner": "HEX", "contractName": "HEX", "info": { "url": "https://hex.com" } },
+  "display": {
+    "formats": {
+      "stakeStart(uint256 newStakedHearts, uint256 newStakedDays)": {
+        "$id": "stakeStart",
+        "intent": "Stake HEX",
+        "interpolatedIntent": "Lock {newStakedHearts} in a stake for {newStakedDays}",
+        "fields": [
+          { "path": "newStakedHearts", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "@.to" }, "visible": "always" },
+          { "path": "newStakedDays", "label": "Locked for", "format": "unit", "params": { "base": " days" }, "visible": "always" }
+        ]
+      },
+      "stakeEnd(uint256 stakeIndex, uint40 stakeIdParam)": {
+        "$id": "stakeEnd",
+        "intent": "End HEX stake",
+        "interpolatedIntent": "End HEX stake {stakeIdParam}, with a penalty if it is early or over 14 days late",
+        "fields": [
+          { "path": "stakeIdParam", "label": "Stake ID", "format": "raw", "visible": "always" },
+          { "path": "stakeIndex", "label": "Index in your list", "format": "raw", "visible": "always" },
+          { "value": "If ended early, or over 14 days late", "label": "Penalty", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

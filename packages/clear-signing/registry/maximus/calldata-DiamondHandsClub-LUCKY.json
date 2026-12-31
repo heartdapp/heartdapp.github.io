@@ -1,0 +1,14 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "./common-DiamondHandsClub.json",
+  "context": {
+    "$id": "LUCKY Diamond Hands Club",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x4497f24bc4096053C3a5687A051732731b3f631B" },
+        { "chainId": 369, "address": "0x4497f24bc4096053C3a5687A051732731b3f631B" }
+      ]
+    }
+  },
+  "metadata": { "constants": { "token": "0x6B0956258fF7bd7645aa35369B55B61b8e6d6140" } }
+}

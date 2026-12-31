@@ -1,0 +1,114 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-DiamondHandsClub-LUCKY.json",
+  "dataProvider": {
+    "tokens": {
+      "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140": {
+        "symbol": "LUCKY",
+        "decimals": 8,
+        "name": "Maximus Lucky"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "joinClub on Ethereum",
+      "rawTx": "0x02f8410180808080944497f24bc4096053c3a5687a051732731b3f631b80a4e1542742000000000000000000000000000000000000000000000000000005094cb86f00c0",
+      "expected": {
+        "intent": "Stake with Diamond Hands",
+        "interpolatedIntent": "Lock 55375 LUCKY with its Diamond Hands Club until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "55375 LUCKY"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "earlyEndStakeToken on Ethereum",
+      "rawTx": "0x02f8620180808080944497f24bc4096053c3a5687a051732731b3f631b80b844690ae3d6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000574fbde6000c0",
+      "expected": {
+        "intent": "End stake early",
+        "interpolatedIntent": "Take 60000 LUCKY out of stake 1 early, and lose part of it",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "60000 LUCKY"
+          },
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Penalty",
+            "value": "Part of the amount, for ending early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "endCompletedStake on Ethereum",
+      "rawTx": "0x02f8620180808080944497f24bc4096053c3a5687a051732731b3f631b80b8446065f9d6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000417bce6c800c0",
+      "expected": {
+        "intent": "End stake",
+        "interpolatedIntent": "Take 45000 LUCKY out of stake 1",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "45000 LUCKY"
+          },
+          {
+            "label": "Stake ID",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "description": "extendStake on Ethereum",
+      "rawTx": "0x02f8410180808080944497f24bc4096053c3a5687a051732731b3f631b80a47e49627d0000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Extend stake",
+        "interpolatedIntent": "Keep stake 1 locked until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "restakeExpiredStake on Ethereum",
+      "rawTx": "0x02f8410180808080944497f24bc4096053c3a5687a051732731b3f631b80a480ff34730000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Restake",
+        "interpolatedIntent": "Lock all of stake 1 again, until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,280 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-HEXStakeInstanceManager.json",
+  "dataProvider": {
+    "tokens": {
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39": {
+        "symbol": "HEX",
+        "decimals": 8,
+        "name": "HEX"
+      }
+    },
+    "nftCollectionNames": {
+      "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3": "HEX Stake Instance"
+    }
+  },
+  "tests": [
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f8820180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de3000000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000000000000000000000003b29c0",
+      "expected": {
+        "intent": "Send NFT",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "NFT",
+            "value": "HEX Stake Instance #15145"
+          }
+        ]
+      }
+    },
+    {
+      "description": "safeTransferFrom on Ethereum",
+      "rawTx": "0x02f8820180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b86442842e0e000000000000000000000000de30de30de30de30de30de30de30de30de30de3000000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000000000000000000000003b29c0",
+      "expected": {
+        "intent": "Send NFT",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "NFT",
+            "value": "HEX Stake Instance #15145"
+          }
+        ]
+      }
+    },
+    {
+      "description": "safeTransferFrom on Ethereum",
+      "rawTx": "0x02f8e20180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b8c4b88d4fde000000000000000000000000de30de30de30de30de30de30de30de30de30de3000000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000000000000000000000003b29000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000021234000000000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Send NFT",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "NFT",
+            "value": "HEX Stake Instance #15145"
+          },
+          {
+            "label": "Data",
+            "value": "0x1234"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f8620180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b844095ea7b3000000000000000000000000fc4913214444af5c715cc9f7b52655e788a569ed0000000000000000000000000000000000000000000000000000000000003b29c0",
+      "expected": {
+        "intent": "Approve operator for NFT",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Operator",
+            "value": "0xfc4913214444aF5c715cc9F7b52655e788A569ed"
+          },
+          {
+            "label": "NFT",
+            "value": "HEX Stake Instance #15145"
+          }
+        ]
+      }
+    },
+    {
+      "description": "setApprovalForAll on Ethereum",
+      "rawTx": "0x02f8620180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b844a22cb465000000000000000000000000fc4913214444af5c715cc9f7b52655e788a569ed0000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Manage operator rights for",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Collection",
+            "value": "0x8BD3d1472A656e312E94fB1BbdD599B8C51D18e3"
+          },
+          {
+            "label": "Operator",
+            "value": "0xfc4913214444aF5c715cc9F7b52655e788A569ed"
+          },
+          {
+            "label": "Access rights",
+            "value": "Grant all"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeStart on Ethereum",
+      "rawTx": "0x02f8620180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b844ed0e43d1000000000000000000000000000000000000000000000000000021b46a416320000000000000000000000000000000000000000000000000000000000000016dc0",
+      "expected": {
+        "intent": "Stake HEX with Hedron",
+        "interpolatedIntent": "Lock 370587.605 HEX in a stake that Hedron holds, for 365 days",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "370587.605 HEX"
+          },
+          {
+            "label": "Locked for",
+            "value": "365 days"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeStart on PulseChain",
+      "rawTx": "0x02f86482017180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b844ed0e43d100000000000000000000000000000000000000000000000000001c1fb5bee330000000000000000000000000000000000000000000000000000000000000016dc0",
+      "expected": {
+        "intent": "Stake HEX with Hedron",
+        "interpolatedIntent": "Lock 309225.1875 HEX in a stake that Hedron holds, for 365 days",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "309225.1875 HEX"
+          },
+          {
+            "label": "Locked for",
+            "value": "365 days"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeEnd on Ethereum",
+      "rawTx": "0x02f8620180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b844ceca96e600000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ea1108100f90c826a84436ca4de4315996d719ac0",
+      "expected": {
+        "intent": "End HEX stake",
+        "interpolatedIntent": "End HEX stake 0x4eA1108100F90C826A84436ca4DE4315996D719A, with a penalty if it is early or over 14 days late",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x4eA1108100F90C826A84436ca4DE4315996D719A"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Penalty",
+            "value": "If ended early, or over 14 days late"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeEnd on PulseChain",
+      "rawTx": "0x02f86482017180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b844ceca96e600000000000000000000000000000000000000000000000000000000000000000000000000000000000000006972b527401a457ee841f0e21b2c4d9b9ec0067cc0",
+      "expected": {
+        "intent": "End HEX stake",
+        "interpolatedIntent": "End HEX stake 0x6972B527401A457ee841f0e21B2c4d9B9eC0067C, with a penalty if it is early or over 14 days late",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x6972B527401A457ee841f0e21B2c4d9B9eC0067C"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Penalty",
+            "value": "If ended early, or over 14 days late"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeTokenize on Ethereum",
+      "rawTx": "0x02f8620180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b8449875cc0500000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ea1108100f90c826a84436ca4de4315996d719ac0",
+      "expected": {
+        "intent": "Turn stake into an NFT",
+        "interpolatedIntent": "Turn HEX stake 0x4eA1108100F90C826A84436ca4DE4315996D719A into an NFT",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x4eA1108100F90C826A84436ca4DE4315996D719A"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeTokenize on PulseChain",
+      "rawTx": "0x02f86482017180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380b8449875cc0500000000000000000000000000000000000000000000000000000000000000000000000000000000000000006972b527401a457ee841f0e21b2c4d9b9ec0067cc0",
+      "expected": {
+        "intent": "Turn stake into an NFT",
+        "interpolatedIntent": "Turn HEX stake 0x6972B527401A457ee841f0e21B2c4d9B9eC0067C into an NFT",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "HEX stake (HSI)",
+            "value": "0x6972B527401A457ee841f0e21B2c4d9B9eC0067C"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeDetokenize on Ethereum",
+      "rawTx": "0x02f8410180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380a4c5a05f320000000000000000000000000000000000000000000000000000000000003b29c0",
+      "expected": {
+        "intent": "Unwrap stake NFT",
+        "interpolatedIntent": "Burn HEX Stake Instance #15145 and get its HEX stake back",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "NFT",
+            "value": "HEX Stake Instance #15145"
+          }
+        ]
+      }
+    },
+    {
+      "description": "hexStakeDetokenize on PulseChain",
+      "rawTx": "0x02f84382017180808080948bd3d1472a656e312e94fb1bbdd599b8c51d18e380a4c5a05f320000000000000000000000000000000000000000000000000000000000005372c0",
+      "expected": {
+        "intent": "Unwrap stake NFT",
+        "interpolatedIntent": "Burn HEX Stake Instance #21362 and get its HEX stake back",
+        "owner": "Hedron",
+        "fields": [
+          {
+            "label": "NFT",
+            "value": "HEX Stake Instance #21362"
+          }
+        ]
+      }
+    }
+  ]
+}

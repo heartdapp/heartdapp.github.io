@@ -1,0 +1,35 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "Maximus rewards",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x4C03598b0347C571C71b440F8eBD522553A2cB1B" },
+        { "chainId": 1, "address": "0xa5DC9Ae34AB52d877a5727D106e36318AA59E50B" },
+        { "chainId": 1, "address": "0x9f17805c3713a2cF3e710Aa7dCe5A2CFB74E9972" },
+        { "chainId": 1, "address": "0x9844B2bD1e05F04A173edf6ee4Cc83d52350b664" },
+        { "chainId": 1, "address": "0x17bF9b6FdA622818F6035FCFD3Cf5ba6df72ee81" },
+        { "chainId": 369, "address": "0x4C03598b0347C571C71b440F8eBD522553A2cB1B" },
+        { "chainId": 369, "address": "0xa5DC9Ae34AB52d877a5727D106e36318AA59E50B" },
+        { "chainId": 369, "address": "0x9f17805c3713a2cF3e710Aa7dCe5A2CFB74E9972" },
+        { "chainId": 369, "address": "0x9844B2bD1e05F04A173edf6ee4Cc83d52350b664" },
+        { "chainId": 369, "address": "0x17bF9b6FdA622818F6035FCFD3Cf5ba6df72ee81" }
+      ]
+    }
+  },
+  "metadata": { "owner": "Maximus", "info": { "url": "https://maximusdao.com" }, "contractName": "RewardDistributor" },
+  "display": {
+    "formats": {
+      "claimRewards(uint256 period, string ticker, uint256 stakeID)": {
+        "$id": "claimRewards",
+        "intent": "Claim staking rewards",
+        "interpolatedIntent": "Claim the {ticker} that stake {stakeID} earned in period {period}",
+        "fields": [
+          { "path": "ticker", "label": "Paid in", "format": "raw", "visible": "always" },
+          { "path": "stakeID", "label": "For stake ID", "format": "raw", "visible": "always" },
+          { "path": "period", "label": "For staking period", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

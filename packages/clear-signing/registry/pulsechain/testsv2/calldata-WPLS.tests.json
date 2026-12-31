@@ -1,0 +1,103 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-WPLS.json",
+  "dataProvider": {
+    "tokens": {
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27": {
+        "symbol": "WPLS",
+        "decimals": 18,
+        "name": "Wrapped Pulse"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on PulseChain",
+      "rawTx": "0x02f8648201718080808094a1077a294dde1b09bb078844df40758a5d0f9a2780b844a9059cbb000000000000000000000000123456789012345678901234567890123456789000000000000000000000000000000000000000000012d17ff8a0b61e0ec00000c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "PulseChain",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "22750000 WPLS"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on PulseChain",
+      "rawTx": "0x02f8648201718080808094a1077a294dde1b09bb078844df40758a5d0f9a2780b844095ea7b30000000000000000000000000e18d0d556b652794ef12bf68b2dc857ef5f399600000000000000000000000000000000000000000012d17ff8a0b61e0ec00000c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "PulseChain",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0x0e18d0d556b652794EF12Bf68B2dC857EF5f3996"
+          },
+          {
+            "label": "Amount",
+            "value": "22750000 WPLS"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on PulseChain",
+      "rawTx": "0x02f8848201718080808094a1077a294dde1b09bb078844df40758a5d0f9a2780b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "PulseChain",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.000000001 WPLS"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "deposit on PulseChain",
+      "rawTx": "0x02ee8201718080808094a1077a294dde1b09bb078844df40758a5d0f9a278b09cb37afa4ff786800000084d0e30db0c0",
+      "expected": {
+        "intent": "Wrap PLS",
+        "interpolatedIntent": "Wrap 11840000 PLS as WPLS",
+        "owner": "PulseChain",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "11840000 PLS"
+          }
+        ]
+      }
+    },
+    {
+      "description": "withdraw on PulseChain",
+      "rawTx": "0x02f8438201718080808094a1077a294dde1b09bb078844df40758a5d0f9a2780a42e1a7d4d00000000000000000000000000000000000000000009cb37afa4ff7868000000c0",
+      "expected": {
+        "intent": "Unwrap WPLS",
+        "interpolatedIntent": "Unwrap 11840000 WPLS to PLS",
+        "owner": "PulseChain",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "11840000 WPLS"
+          }
+        ]
+      }
+    }
+  ]
+}

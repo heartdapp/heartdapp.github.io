@@ -1,0 +1,32 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "PulseChain Bridge on PulseChain",
+    "contract": {
+      "deployments": [
+        { "chainId": 369, "address": "0x4fD0aaa7506f3d9cB8274bdB946Ec42A1b8751Ef" },
+        { "chainId": 369, "address": "0x0e18d0d556b652794EF12Bf68B2dC857EF5f3996" }
+      ]
+    }
+  },
+  "metadata": { "owner": "PulseChain Bridge", "info": { "url": "https://bridge.pulsechain.com" }, "contractName": "HomeOmnibridge" },
+  "display": {
+    "formats": {
+      "relayTokens(address token, address _receiver, uint256 _value)": {
+        "$id": "relayTokens",
+        "intent": "Bridge to Ethereum",
+        "interpolatedIntent": "Send {_value} to {_receiver} on Ethereum",
+        "fields": [
+          { "path": "_value", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "token" }, "visible": "always" },
+          {
+            "path": "_receiver",
+            "label": "To, on Ethereum",
+            "format": "addressName",
+            "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      }
+    }
+  }
+}

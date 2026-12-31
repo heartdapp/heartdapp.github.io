@@ -1,0 +1,14 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "./common-DiamondHandsClub.json",
+  "context": {
+    "$id": "BASE Diamond Hands Club",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x992678ad242230Dd795107Fee8B572E27083002A" },
+        { "chainId": 369, "address": "0x992678ad242230Dd795107Fee8B572E27083002A" }
+      ]
+    }
+  },
+  "metadata": { "constants": { "token": "0xe9f84d418B008888A992Ff8c6D22389C2C3504e0" } }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "./common-DiamondHandsClub.json",
+  "context": {
+    "$id": "DECI Diamond Hands Club",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x196E5f240d26969CFEf464e80C6e423620cc7E40" },
+        { "chainId": 369, "address": "0x196E5f240d26969CFEf464e80C6e423620cc7E40" }
+      ]
+    }
+  },
+  "metadata": { "constants": { "token": "0x6b32022693210cD2Cfc466b9Ac0085DE8fC34eA6" } }
+}

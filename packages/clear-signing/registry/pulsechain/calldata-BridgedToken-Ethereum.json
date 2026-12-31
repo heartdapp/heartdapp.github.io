@@ -1,0 +1,50 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc20-tokens.json",
+  "context": {
+    "$id": "Tokens from PulseChain on Ethereum",
+    "contract": {
+      "deployments": [
+        { "chainId": 1, "address": "0x46F6e9BbcCe8638b20EBBC83D33a2B5bfA9B7894" },
+        { "chainId": 1, "address": "0x52eb1CC878c40C436De5F70eF7ddc28B12e66A50" },
+        { "chainId": 1, "address": "0x958BDC87C1491AefEFc2525d3C282A77B0828765" },
+        { "chainId": 1, "address": "0x209B3e21b661b6D4d7DA6366f6aef477E7C51519" },
+        { "chainId": 1, "address": "0x6b66AF50649801ebe8F00D5f9016B9F76B420DBb" },
+        { "chainId": 1, "address": "0x1809E6DcdD11203a923d7CC4773a5c08AB7e1F1C" },
+        { "chainId": 1, "address": "0xE64A92b95C764411a070A0213C4df0B11A95E9b5" },
+        { "chainId": 1, "address": "0x7F63Be6483749Db62cDF5a37b16e6D587Be00E21" },
+        { "chainId": 1, "address": "0x91Ae2cbb9c132B5e1e8EB4bf62aA1cD142A6DC37" },
+        { "chainId": 1, "address": "0xA53d1243e13bE8956b4adbA6BfDd026DADd97655" },
+        { "chainId": 1, "address": "0x4AC429A7cdf2b533E2c0cFF1b017F2c344E864e2" },
+        { "chainId": 1, "address": "0x30B818B381E5B7FD7172F097A11b3B23656d4403" }
+      ]
+    }
+  },
+  "metadata": { "owner": "PulseChain Bridge", "info": { "url": "https://bridge.pulsechain.com" }, "contractName": "PermittableToken" },
+  "display": {
+    "formats": {
+      "transferAndCall(address _to, uint256 _value, bytes _data)": {
+        "$id": "bridge",
+        "intent": "Bridge back to PulseChain",
+        "fields": [
+          { "path": "_value", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "@.to" }, "visible": "always" },
+          {
+            "path": "_to",
+            "label": "Bridge",
+            "format": "addressName",
+            "params": { "types": ["contract"] },
+            "visible": { "mustMatch": ["0x1715a3E4A142d8b698131108995174F37aEBA10D"] }
+          },
+          {
+            "path": "_data.[0:20]",
+            "label": "To, on PulseChain",
+            "format": "addressName",
+            "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          },
+          { "path": "_data.[20:]", "label": "Message to receiver", "format": "raw", "visible": { "ifNotIn": ["0x"] } }
+        ]
+      }
+    }
+  }
+}
