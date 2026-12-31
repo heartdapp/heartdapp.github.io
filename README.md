@@ -22,6 +22,10 @@ bun run typecheck
 bun run lint       # `bun run format` fixes what it can
 ```
 
+### Wallets
+
+The header's connect button uses wagmi and a vendored ConnectKit. WalletConnect and the Robinhood, Phantom, Rainbow and mobile MetaMask rows need a [Reown](https://cloud.reown.com) project ID. Copy `apps/web/.env.example` to `apps/web/.env` and set it there. For the deployed site, set the `WALLETCONNECT_PROJECT_ID` repository variable. Without one, those rows are hidden.
+
 ## Deploy
 
 Every push to `main` deploys to GitHub Pages once the checks and the RPC security audit pass. Pull requests run the same checks. The site URL and base path come from the repository's Pages settings, so custom domains need no code change.

@@ -1,0 +1,54 @@
+---
+import { Wallet } from "./wallet";
+---
+
+<header>
+  <a class="wordmark" href={import.meta.env.BASE_URL}>Heartican</a>
+  <Wallet client:load />
+</header>
+
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem
+      max(1rem, env(safe-area-inset-left));
+    background: Canvas;
+    border-bottom: 1px solid light-dark(#0000001f, #ffffff1f);
+  }
+  .wordmark {
+    color: inherit;
+    font-size: 1.125rem;
+    font-weight: 650;
+    text-decoration: none;
+  }
+  header :global(.connect-button) {
+    max-width: 60vw;
+    padding: 0.625rem 1rem;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0.625rem;
+    background: CanvasText;
+    color: Canvas;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .wordmark:focus-visible,
+  header :global(.connect-button:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    header :global(.connect-button:hover) {
+      opacity: 0.85;
+    }
+  }
+</style>
