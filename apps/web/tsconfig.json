@@ -1,5 +1,5 @@
 {
-  "extends": ["astro/tsconfigs/strict", "@heartican/tsconfig/base.json"],
+  "extends": ["astro/tsconfigs/strict", "@heartdapp/tsconfig/base.json"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",

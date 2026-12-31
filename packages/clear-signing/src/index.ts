@@ -16,7 +16,7 @@ import {
   contracts,
   getContract,
   getToken,
-} from "@heartican/contracts";
+} from "@heartdapp/contracts";
 
 /*
  * Shows a transaction the way a wallet would with the files in registry/, using the Ethereum registry's own

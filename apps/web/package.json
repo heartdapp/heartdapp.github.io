@@ -1,5 +1,5 @@
 {
-  "name": "@heartican/web",
+  "name": "@heartdapp/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -15,7 +15,7 @@
     "@astrojs/react": "7.1.11",
     "@coinbase/wallet-sdk": "4.4.0",
     "@evmts/zevm": "0.2.0",
-    "@heartican/contracts": "workspace:*",
+    "@heartdapp/contracts": "workspace:*",
     "@number-flow/react": "0.6.2",
     "@safe-global/safe-apps-provider": "0.18.6",
     "@safe-global/safe-apps-sdk": "9.1.0",
@@ -35,8 +35,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@heartican/clear-signing": "workspace:*",
-    "@heartican/tsconfig": "workspace:*",
+    "@heartdapp/clear-signing": "workspace:*",
+    "@heartdapp/tsconfig": "workspace:*",
     "@types/node": "^24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

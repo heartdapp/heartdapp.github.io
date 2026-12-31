@@ -37,7 +37,7 @@ const SYSTEM: Address[] = [
   "0x000f3df6d732807ef1319fb7b8bb8522d0beac02",
   "0x0000f90827f1c53a10cb7a02335b175320002935",
 ];
-const CACHE = join(tmpdir(), "heartican-mock-chains");
+const CACHE = join(tmpdir(), "heartdapp-mock-chains");
 const hexAbi = parseAbi([
   "function globalInfo() view returns (uint256[13])",
   "function dailyDataRange(uint256 beginDay, uint256 endDay) view returns (uint256[] list)",

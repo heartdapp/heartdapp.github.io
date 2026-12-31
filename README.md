@@ -1,17 +1,17 @@
 <div align="center">
 
-# Heartican
+# Heartdapp
 
-### Track, stake and bridge HEX on Ethereum and PulseChain. [Open the site](https://heartican.github.io/).
+### Track, stake and bridge HEX on Ethereum and PulseChain. [Open the site](https://heartdapp.github.io/).
 
 <!-- Each check is one job of checks.yml, as it last ran on main. A renamed job needs its new name here. It also sends the coverage to Codecov. -->
 
-[![Deploy](https://img.shields.io/github/actions/workflow/status/heartican/heartican.github.io/deploy.yml?branch=main&label=deploy&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![Unit tests](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20Lint%2C%20types%2C%20tests%2C%20build&label=unit%20tests&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![Test coverage](https://img.shields.io/codecov/c/github/heartican/heartican.github.io/main?label=test%20coverage&style=flat-square)](https://app.codecov.io/gh/heartican/heartican.github.io)
-[![RPC security audit](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20RPC%20security%20audit&label=RPC%20security%20audit&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![Dependency audit](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20Dependency%20audit&label=dependency%20audit&style=flat-square)](https://github.com/heartican/heartican.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
-[![OSV-Scanner](https://img.shields.io/github/check-runs/heartican/heartican.github.io/main?nameFilter=checks%20%2F%20OSV%20scan&label=OSV-Scanner&style=flat-square)](https://google.github.io/osv-scanner/)
+[![Deploy](https://img.shields.io/github/actions/workflow/status/heartdapp/heartdapp.github.io/deploy.yml?branch=main&label=deploy&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![Unit tests](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20Lint%2C%20types%2C%20tests%2C%20build&label=unit%20tests&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![Test coverage](https://img.shields.io/codecov/c/github/heartdapp/heartdapp.github.io/main?label=test%20coverage&style=flat-square)](https://app.codecov.io/gh/heartdapp/heartdapp.github.io)
+[![RPC security audit](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20RPC%20security%20audit&label=RPC%20security%20audit&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![Dependency audit](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20Dependency%20audit&label=dependency%20audit&style=flat-square)](https://github.com/heartdapp/heartdapp.github.io/actions/workflows/deploy.yml?query=branch%3Amain)
+[![OSV-Scanner](https://img.shields.io/github/check-runs/heartdapp/heartdapp.github.io/main?nameFilter=checks%20%2F%20OSV%20scan&label=OSV-Scanner&style=flat-square)](https://google.github.io/osv-scanner/)
 
 </div>
 
@@ -154,7 +154,7 @@ bun run lint       # `bun run format` fixes what it can
 
 ### Brand colors
 
-https://heartican.github.io/brand/ shows every color and gradient in `apps/web/src/palette.css`, with values to copy. A color added there shows up on the page.
+https://heartdapp.github.io/brand/ shows every color and gradient in `apps/web/src/palette.css`, with values to copy. A color added there shows up on the page.
 
 ### Wallets
 

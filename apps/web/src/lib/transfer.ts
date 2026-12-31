@@ -1,4 +1,4 @@
-import { contracts, tokenList } from "@heartican/contracts";
+import { contracts, tokenList } from "@heartdapp/contracts";
 import { simulateContract, waitForTransactionReceipt } from "@wagmi/core";
 import {
   type Address,

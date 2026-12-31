@@ -1,11 +1,11 @@
-# @heartican/smart-rpc
+# @heartdapp/smart-rpc
 
 JSON-RPC routing for Ethereum and PulseChain: endpoint scoring, failover, chain-identity checks, caching, reorg handling and rate-limit budgets.
 
 ```ts
-import { createSmartRpc } from "@heartican/smart-rpc";
-import { ethereum } from "@heartican/smart-rpc/ethereum";
-import { pulsechain } from "@heartican/smart-rpc/pulsechain";
+import { createSmartRpc } from "@heartdapp/smart-rpc";
+import { ethereum } from "@heartdapp/smart-rpc/ethereum";
+import { pulsechain } from "@heartdapp/smart-rpc/pulsechain";
 
 const rpc = createSmartRpc({ transports: [ethereum(), pulsechain()] });
 
@@ -21,7 +21,7 @@ rpc.close();
 Both chains work without keys. Pass `endpoints` to replace the public defaults, or keys to put your own ahead of them:
 
 ```ts
-import { createProviders } from "@heartican/smart-rpc";
+import { createProviders } from "@heartdapp/smart-rpc";
 
 const providers = createProviders({
   alchemy: process.env.ALCHEMY_API_KEY, // Ethereum

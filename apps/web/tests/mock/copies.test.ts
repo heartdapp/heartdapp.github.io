@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { contracts } from "@heartican/contracts";
+import { contracts } from "@heartdapp/contracts";
 import { keccak256 } from "viem";
 import { expect, it } from "vitest";
 import { fullCodes, type SavedChain } from "../../src/mock/chain";

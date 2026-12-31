@@ -6,7 +6,7 @@ import { safe } from "wagmi/connectors/safe";
 import { walletConnect } from "wagmi/connectors/walletConnect";
 import { onDemandWalletConnect } from "./walletconnect";
 
-const APP_NAME = "Heartican";
+const APP_NAME = "Heartdapp";
 
 // Public by design: it ships in the page. Without it, only installed wallets, Coinbase and Safe work.
 const projectId = import.meta.env.PUBLIC_WALLETCONNECT_PROJECT_ID;
@@ -25,7 +25,7 @@ function walletConnectors() {
 
   const url = browser
     ? new URL(import.meta.env.BASE_URL, browser.location.origin).href
-    : "https://heartican.github.io/";
+    : "https://heartdapp.github.io/";
 
   return [
     onDemandWalletConnect(

@@ -11,7 +11,7 @@ export function setting<T extends string>(
   initial: T,
   isValid: (value: string) => value is T,
 ) {
-  const key = `heartican.${name}`;
+  const key = `heartdapp.${name}`;
   const listeners = new Set<() => void>();
   // Set when storage is blocked, so the choice still lasts until the page closes.
   let unsaved: T | undefined;

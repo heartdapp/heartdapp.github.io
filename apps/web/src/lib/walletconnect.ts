@@ -3,7 +3,7 @@ import type { Config, CreateConnectorFn } from "wagmi";
 // Set from the first pairing until disconnect. WalletConnect keeps the session itself in IndexedDB,
 // which cannot be read without starting it. Keep "walletconnect" out of this name: WalletConnect
 // moves every localStorage key containing it into IndexedDB.
-const SAVED_KEY = "heartican.wc-session";
+const SAVED_KEY = "heartdapp.wc-session";
 
 export function hasSavedWalletConnect(): boolean {
   try {

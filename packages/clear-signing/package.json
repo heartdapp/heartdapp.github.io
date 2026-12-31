@@ -1,5 +1,5 @@
 {
-  "name": "@heartican/clear-signing",
+  "name": "@heartdapp/clear-signing",
   "version": "0.1.0",
   "private": true,
   "description": "What a wallet shows for each transaction the site sends, as ERC-7730 files.",
@@ -16,10 +16,10 @@
   },
   "dependencies": {
     "@ethereum-sourcify/clear-signing": "0.5.0",
-    "@heartican/contracts": "workspace:*"
+    "@heartdapp/contracts": "workspace:*"
   },
   "devDependencies": {
-    "@heartican/tsconfig": "workspace:*",
+    "@heartdapp/tsconfig": "workspace:*",
     "@types/node": "^24.19.5",
     "ajv": "^8.21.0",
     "typescript": "^6.0.3",

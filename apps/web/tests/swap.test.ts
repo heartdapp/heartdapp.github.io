@@ -1,4 +1,4 @@
-import { contracts } from "@heartican/contracts";
+import { contracts } from "@heartdapp/contracts";
 import {
   type Address,
   decodeFunctionData,

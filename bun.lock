@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "heartican",
+      "name": "heartdapp",
       "devDependencies": {
         "@biomejs/biome": "^2.6.12",
         "@vitest/coverage-istanbul": "^4.1.12",
@@ -12,13 +12,13 @@
       },
     },
     "apps/web": {
-      "name": "@heartican/web",
+      "name": "@heartdapp/web",
       "version": "0.1.0",
       "dependencies": {
         "@astrojs/react": "7.1.11",
         "@coinbase/wallet-sdk": "4.4.0",
         "@evmts/zevm": "0.2.0",
-        "@heartican/contracts": "workspace:*",
+        "@heartdapp/contracts": "workspace:*",
         "@number-flow/react": "0.6.2",
         "@safe-global/safe-apps-provider": "0.18.6",
         "@safe-global/safe-apps-sdk": "9.1.0",
@@ -38,8 +38,8 @@
       },
       "devDependencies": {
         "@astrojs/check": "^0.9.12",
-        "@heartican/clear-signing": "workspace:*",
-        "@heartican/tsconfig": "workspace:*",
+        "@heartdapp/clear-signing": "workspace:*",
+        "@heartdapp/tsconfig": "workspace:*",
         "@types/node": "^24.19.5",
         "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
@@ -48,14 +48,14 @@
       },
     },
     "packages/clear-signing": {
-      "name": "@heartican/clear-signing",
+      "name": "@heartdapp/clear-signing",
       "version": "0.1.0",
       "dependencies": {
         "@ethereum-sourcify/clear-signing": "0.5.0",
-        "@heartican/contracts": "workspace:*",
+        "@heartdapp/contracts": "workspace:*",
       },
       "devDependencies": {
-        "@heartican/tsconfig": "workspace:*",
+        "@heartdapp/tsconfig": "workspace:*",
         "@types/node": "^24.19.5",
         "ajv": "^8.21.0",
         "typescript": "^6.0.3",
@@ -64,10 +64,10 @@
       },
     },
     "packages/contracts": {
-      "name": "@heartican/contracts",
+      "name": "@heartdapp/contracts",
       "version": "0.1.0",
       "devDependencies": {
-        "@heartican/tsconfig": "workspace:*",
+        "@heartdapp/tsconfig": "workspace:*",
         "@types/node": "^24.19.5",
         "@uniswap/token-lists": "1.0.0-beta.35",
         "ajv": "^8.21.0",
@@ -78,20 +78,20 @@
       },
     },
     "packages/smart-rpc": {
-      "name": "@heartican/smart-rpc",
+      "name": "@heartdapp/smart-rpc",
       "version": "0.1.0",
       "dependencies": {
         "viem": "^2.58.15",
       },
       "devDependencies": {
-        "@heartican/tsconfig": "workspace:*",
+        "@heartdapp/tsconfig": "workspace:*",
         "@types/node": "^24.19.5",
         "typescript": "^6.0.3",
         "vitest": "^4.1.12",
       },
     },
     "packages/tsconfig": {
-      "name": "@heartican/tsconfig",
+      "name": "@heartdapp/tsconfig",
       "version": "0.0.0",
     },
   },
@@ -285,15 +285,15 @@
 
     "@evmts/zevm-win32-x64-msvc": ["@evmts/zevm-win32-x64-msvc@0.2.0", "", { "os": "win32", "cpu": "x64" }, "sha512-C6u8a0+WsO8NmB3/2T/rvSXn3ed0pEtSFV5lRqDYNCyTPe1I5sHHNP+5C/WlDjEmrJNwN7NJDEBUpxwbPAurJw=="],
 
-    "@heartican/clear-signing": ["@heartican/clear-signing@workspace:packages/clear-signing"],
+    "@heartdapp/clear-signing": ["@heartdapp/clear-signing@workspace:packages/clear-signing"],
 
-    "@heartican/contracts": ["@heartican/contracts@workspace:packages/contracts"],
+    "@heartdapp/contracts": ["@heartdapp/contracts@workspace:packages/contracts"],
 
-    "@heartican/smart-rpc": ["@heartican/smart-rpc@workspace:packages/smart-rpc"],
+    "@heartdapp/smart-rpc": ["@heartdapp/smart-rpc@workspace:packages/smart-rpc"],
 
-    "@heartican/tsconfig": ["@heartican/tsconfig@workspace:packages/tsconfig"],
+    "@heartdapp/tsconfig": ["@heartdapp/tsconfig@workspace:packages/tsconfig"],
 
-    "@heartican/web": ["@heartican/web@workspace:apps/web"],
+    "@heartdapp/web": ["@heartdapp/web@workspace:apps/web"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

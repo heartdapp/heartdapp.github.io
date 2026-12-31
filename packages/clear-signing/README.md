@@ -1,4 +1,4 @@
-# @heartican/clear-signing
+# @heartdapp/clear-signing
 
 What a wallet can show when it asks to sign one of the site's transactions: "Lock 1,000 HEX in a stake for 5,555 days" instead of a row of numbers and letters. There is a description for every call the site can send, on Ethereum and PulseChain, in the format of [ERC-7730](https://eips.ethereum.org/EIPS/eip-7730).
 
@@ -12,7 +12,7 @@ What a wallet can show when it asks to sign one of the site's transactions: "Loc
 | `src/index.ts`        | Shows a transaction the way a wallet would, with the registry's own library. For tests only    |
 
 ```ts
-import { show } from "@heartican/clear-signing";
+import { show } from "@heartdapp/clear-signing";
 
 const { lines, problems } = await show({ chainId: 369, to: HEX, data });
 // lines: what a wallet shows. problems: whatever it couldn't show, empty if all is clear.

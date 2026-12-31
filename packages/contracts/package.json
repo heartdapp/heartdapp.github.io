@@ -1,5 +1,5 @@
 {
-  "name": "@heartican/contracts",
+  "name": "@heartdapp/contracts",
   "version": "0.1.0",
   "private": true,
   "description": "Token list, contract index, ABIs and logos for HEX and related contracts on Ethereum and PulseChain.",
@@ -34,7 +34,7 @@
     "verify:contracts": "bun verify/cli.ts"
   },
   "devDependencies": {
-    "@heartican/tsconfig": "workspace:*",
+    "@heartdapp/tsconfig": "workspace:*",
     "@types/node": "^24.19.5",
     "@uniswap/token-lists": "1.0.0-beta.35",
     "ajv": "^8.21.0",

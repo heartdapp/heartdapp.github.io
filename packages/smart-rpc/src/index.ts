@@ -1,6 +1,6 @@
 /**
- * Package root: core routing only. Import chains from `@heartican/smart-rpc/ethereum` and
- * `@heartican/smart-rpc/pulsechain`. This file must not import a chain, so bundlers include only the ones an app uses.
+ * Package root: core routing only. Import chains from `@heartdapp/smart-rpc/ethereum` and
+ * `@heartdapp/smart-rpc/pulsechain`. This file must not import a chain, so bundlers include only the ones an app uses.
  */
 export type { BudgetConfig, BudgetOptions } from "./core/budget.js";
 export {

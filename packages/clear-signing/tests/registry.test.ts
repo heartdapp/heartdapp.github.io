@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { ExternalDataProvider } from "@ethereum-sourcify/clear-signing";
-import { type ChainId, chains, getContract } from "@heartican/contracts";
-import * as abis from "@heartican/contracts/abis";
+import { type ChainId, chains, getContract } from "@heartdapp/contracts";
+import * as abis from "@heartdapp/contracts/abis";
 import { Ajv } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import {

@@ -1,4 +1,4 @@
-import { type Contract, contracts, tokenList } from "@heartican/contracts";
+import { type Contract, contracts, tokenList } from "@heartdapp/contracts";
 import { type Address, formatUnits } from "viem";
 
 /** What a pool says about its price: Uniswap V3's square root price, or the reserves of a V2 pair. */
