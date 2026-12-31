@@ -79,6 +79,30 @@ export const en = {
   loadFailed: "Could not load {networks}.",
   loadFailedPartial: "Could not load {networks}, so the balance is incomplete.",
   other: "Other",
+  chains: "Chains",
+  send: "Send",
+  receive: "Receive",
+  sendConnect: "To send, connect the wallet that holds this.",
+  sendNone: "The connected wallet holds none of this.",
+  receiveNote: "Only send {symbol} on {networks} to this address.",
+  to: "To",
+  amount: "Amount",
+  max: "Max",
+  available: "{amount} available",
+  recipientSelf: "That's the wallet you're sending from.",
+  recipientContract:
+    "Tokens sent there would be lost. Enter a wallet's address.",
+  amountInvalid: "Enter an amount, such as 1.5.",
+  amountTooMuch: "That's more than this wallet holds.",
+  needGas: "You need some {symbol} in this wallet for the network fee.",
+  confirming: "Waiting for the network to confirm it…",
+  sent: "Sent",
+  sentTo: "{amount} to {address}",
+  sendFailed: "That didn't send. Check your wallet before trying again.",
+  sendUnconfirmed:
+    "It was sent to the network, but isn't confirmed. Check the transaction before trying again.",
+  viewTransaction: "View transaction",
+  done: "Done",
 };
 
 export type MessageKey = keyof typeof en;

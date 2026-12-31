@@ -1,66 +1,87 @@
+import { type CSSProperties, useRef, useState } from "react";
+import type { Address } from "viem";
 import { useTranslate } from "../i18n";
-import { formatAmount, formatUsd } from "../lib/format";
-import { denomination } from "../lib/settings";
-import { portfolioChains } from "../lib/snapshot";
-import { tokenInfo } from "../lib/token-info";
-import type { Valuation } from "../lib/valuation";
+import type { ChainSnapshot, Valuation } from "../lib/valuation";
+import { type Asset, AssetSummary } from "./asset";
+import { AssetScreens } from "./asset-screens";
+import { FloatingDrawer } from "./floating-drawer";
 import "./asset-list.css";
 
-function Asset({
-  symbol,
-  chainId,
-  amount,
-  usd,
+const keyOf = ({ symbol, chainId }: Asset) => `${symbol} ${chainId ?? ""}`;
+
+/** What the drawer shows once an asset is gone, such as after sending all of it. */
+const emptied = (asset: Asset): Asset => ({
+  ...asset,
+  amount: 0,
+  usd: asset.usd && 0,
+  chains: [],
+});
+
+/** Every asset held, largest first, then those without a price. Each opens a drawer with its actions. */
+export function AssetList({
+  valuation: { holdings, unpriced },
+  accounts,
+  connected,
+  own,
 }: {
-  symbol: string;
-  /** Set when the row is for one chain only. */
-  chainId?: number;
-  amount: number;
-  /** Missing when there is no price. */
-  usd?: number;
+  valuation: Valuation;
+  /** Every wallet on the page. The connected one is first. */
+  accounts: Address[];
+  connected: Address | undefined;
+  /** The connected wallet's part of the portfolio. */
+  own: ChainSnapshot[];
 }) {
-  const inUnits = denomination.use() === "units";
-  const { name, logo, isStablecoin } = tokenInfo(symbol);
-  const network = portfolioChains.find(({ id }) => id === chainId)?.name;
-  const units = formatAmount(amount);
-  const value = usd === undefined ? undefined : formatUsd(usd);
-  const [main, detail] =
-    value === undefined
-      ? [units]
-      : inUnits
-        ? [units, value]
-        : // A stablecoin's amount would only repeat its value.
-          [value, isStablecoin ? undefined : units];
-
-  return (
-    <li className="asset">
-      <span className="asset-logo">
-        {logo ? <img src={logo} alt="" /> : symbol.charAt(0)}
-      </span>
-      <span className="asset-name">
-        <span>{name}</span>
-        <small>{network ? `${symbol} · ${network}` : symbol}</small>
-      </span>
-      <span className="asset-value">
-        {main}
-        {detail && <small>{detail}</small>}
-      </span>
-    </li>
-  );
-}
-
-/** Every asset held, largest first, then those without a price. */
-export function AssetList({ holdings, unpriced }: Valuation) {
   const t = useTranslate();
-  if (holdings.length + unpriced.length === 0) return null;
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<Asset>();
+  const row = useRef<HTMLButtonElement>(null);
+  const assets: Asset[] = [
+    ...holdings,
+    ...unpriced.map((one) => ({ ...one, chains: [one] })),
+  ];
+  const shown =
+    chosen &&
+    (assets.find((asset) => keyOf(asset) === keyOf(chosen)) ?? emptied(chosen));
+
   return (
-    <ul className="assets" aria-label={t("assets")}>
-      {holdings.map((holding) => (
-        <Asset key={holding.symbol} {...holding} />
-      ))}
-      {unpriced.map((holding) => (
-        <Asset key={`${holding.symbol} ${holding.chainId}`} {...holding} />
-      ))}
-    </ul>
+    <>
+      {assets.length > 0 && (
+        <ul className="assets" aria-label={t("assets")}>
+          {assets.map((asset, index) => (
+            <li
+              key={keyOf(asset)}
+              style={{ "--index": Math.min(index, 6) } as CSSProperties}
+            >
+              <button
+                type="button"
+                className="asset"
+                aria-haspopup="dialog"
+                onClick={({ currentTarget }) => {
+                  row.current = currentTarget;
+                  setChosen(asset);
+                  setOpen(true);
+                }}
+              >
+                <AssetSummary asset={asset} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FloatingDrawer
+        open={open}
+        onOpenChange={setOpen}
+        returnFocus={() => row.current?.focus({ preventScroll: true })}
+      >
+        {shown && (
+          <AssetScreens
+            asset={shown}
+            accounts={accounts}
+            connected={connected}
+            own={own}
+          />
+        )}
+      </FloatingDrawer>
+    </>
   );
 }

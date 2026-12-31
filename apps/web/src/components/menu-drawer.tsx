@@ -1,16 +1,13 @@
-import { type CSSProperties, useCallback, useEffect, useState } from "react";
-import { Drawer } from "vaul";
+import { useCallback, useEffect, useState } from "react";
 import { useConfig, useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import type { SavedWallet } from "../lib/saved-wallets";
-import { useKeyboardHeight } from "../lib/use-keyboard-height";
 import { findWalletConnect, startWalletConnect } from "../lib/walletconnect";
 import { AccountPanel } from "./account-panel";
 import { ConnectButton } from "./connect-button";
 import { ConnectPanel } from "./connect-panel";
-import { DrawerScreen } from "./drawer-screen";
-import { CloseIcon } from "./icons";
+import { DrawerScreens, FloatingDrawer, useScreens } from "./floating-drawer";
 import { LanguagePanel } from "./language-panel";
 import {
   MenuPanel,
@@ -48,67 +45,29 @@ const TITLES: Record<View, MessageKey> = {
 /** The header button and the menu it opens. Rows in the menu push further screens. */
 export function MenuDrawer() {
   const [open, setOpen] = useState(false);
-  // Counts openings, so each one starts over even while the last is still closing.
-  const [opening, setOpening] = useState(0);
   const close = useCallback(() => setOpen(false), []);
-  const keyboard = useKeyboardHeight();
-
-  // The drawer just shrank to fit above the keyboard, so the field may have scrolled out of it.
-  useEffect(() => {
-    if (keyboard > 0) {
-      document.activeElement?.scrollIntoView({ block: "nearest" });
-    }
-  }, [keyboard]);
 
   return (
-    <Drawer.Root
-      autoFocus
-      // Vaul would fix the drawer's height at its first size, but each screen has its own.
-      repositionInputs={false}
+    <FloatingDrawer
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setOpening(opening + 1);
-      }}
+      onOpenChange={setOpen}
+      trigger={<ConnectButton />}
     >
-      <Drawer.Trigger asChild>
-        <ConnectButton />
-      </Drawer.Trigger>
-      <Drawer.Portal>
-        <Drawer.Overlay className="drawer-overlay" />
-        <Drawer.Content
-          className="drawer"
-          aria-describedby={undefined}
-          style={{ "--keyboard": `${keyboard}px` } as CSSProperties}
-        >
-          <DrawerBody key={opening} onClose={close} />
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.Root>
+      <MenuScreens onClose={close} />
+    </FloatingDrawer>
   );
 }
 
-function DrawerBody({ onClose }: { onClose: () => void }) {
+function MenuScreens({ onClose }: { onClose: () => void }) {
   const t = useTranslate();
   const config = useConfig();
   const { address } = useConnection();
-  const [height, setHeight] = useState<number>();
-  // Screens from the menu to the one showing.
-  const [path, setPath] = useState<View[]>(["menu"]);
-  // Also holds screens that are still sliding away.
-  const [mounted, setMounted] = useState<View[]>(["menu"]);
+  const screens = useScreens<View>("menu");
+  const { view, push, back } = screens;
   // The account screen keeps its address while the drawer closes after disconnecting.
   const [account, setAccount] = useState(address);
   const [draftAddress, setDraftAddress] = useState("");
   const [savedWallet, setSavedWallet] = useState<SavedWallet>();
-
-  const view = path[path.length - 1];
-  const push = (next: View) => {
-    setPath([...path, next]);
-    setMounted([...mounted.filter((screen) => screen !== next), next]);
-  };
-
-  const back = () => setPath(path.slice(0, -1));
 
   // Connecting or disconnecting ends its own screens, but not the others.
   const finished = address
@@ -154,8 +113,8 @@ function DrawerBody({ onClose }: { onClose: () => void }) {
       case "addWallet":
         return (
           <AddWalletPanel
-            address={draftAddress}
-            onAddress={setDraftAddress}
+            text={draftAddress}
+            onText={setDraftAddress}
             onScan={() => push("scan")}
             onDone={back}
           />
@@ -193,38 +152,8 @@ function DrawerBody({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <>
-      <Drawer.Handle />
-      <div className="drawer-screens" style={{ height }}>
-        {mounted.map((screen) => (
-          <DrawerScreen
-            key={screen}
-            title={t(TITLES[screen])}
-            position={
-              screen === view
-                ? "active"
-                : path.includes(screen)
-                  ? "before"
-                  : "after"
-            }
-            onBack={screen === "menu" ? undefined : back}
-            onGone={() =>
-              setMounted((screens) =>
-                screens.filter((other) => other !== screen),
-              )
-            }
-            onHeight={setHeight}
-          >
-            {panel(screen)}
-          </DrawerScreen>
-        ))}
-      </div>
-      <Drawer.Close
-        className="drawer-button drawer-close"
-        aria-label={t("close")}
-      >
-        <CloseIcon />
-      </Drawer.Close>
-    </>
+    <DrawerScreens screens={screens} titleOf={(screen) => t(TITLES[screen])}>
+      {panel}
+    </DrawerScreens>
   );
 }

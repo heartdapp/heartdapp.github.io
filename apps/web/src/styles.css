@@ -133,7 +133,8 @@
   line-height: 1.5;
 }
 .drawer button,
-a.wallet-row {
+a.wallet-row,
+a.wallet-action {
   border: 0;
   border-radius: 999px;
   background: var(--fill);
@@ -157,11 +158,17 @@ a.wallet-row {
   min-height: 3rem;
   font-weight: 500;
 }
+a.wallet-action {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
 .drawer :is(button:enabled, a[href]):active {
   transform: scale(var(--press, 0.97));
 }
 .drawer button:focus-visible,
-a.wallet-row:focus-visible {
+a.wallet-row:focus-visible,
+a.wallet-action:focus-visible {
   outline: 2px solid CanvasText;
   outline-offset: 2px;
 }
@@ -169,7 +176,8 @@ a.wallet-row:focus-visible {
   cursor: progress;
 }
 @media (hover: hover) and (pointer: fine) {
-  .drawer button:hover:enabled {
+  .drawer button:hover:enabled,
+  a.wallet-action:hover {
     background: var(--fill-hover);
   }
 }
@@ -204,6 +212,8 @@ a.wallet-row:focus-visible {
 }
 .menu {
   display: grid;
+  /* No wider than the drawer, whatever a wallet is called. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 .menu-row {

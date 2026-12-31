@@ -86,4 +86,30 @@ export const fr: Messages = {
   loadFailedPartial:
     "Impossible de charger {networks} : le solde est incomplet.",
   other: "Autres",
+  chains: "Réseaux",
+  send: "Envoyer",
+  receive: "Recevoir",
+  sendConnect: "Pour envoyer, connectez le portefeuille qui détient cet actif.",
+  sendNone: "Le portefeuille connecté ne détient pas cet actif.",
+  receiveNote: "N'envoyez que du {symbol} sur {networks} à cette adresse.",
+  to: "À",
+  amount: "Montant",
+  max: "Max",
+  available: "{amount} disponibles",
+  recipientSelf: "C'est le portefeuille depuis lequel vous envoyez.",
+  recipientContract:
+    "Les jetons envoyés là seraient perdus. Saisissez l'adresse d'un portefeuille.",
+  amountInvalid: "Saisissez un montant, comme 1.5.",
+  amountTooMuch: "C'est plus que ce que contient ce portefeuille.",
+  needGas:
+    "Il vous faut un peu de {symbol} dans ce portefeuille pour les frais de réseau.",
+  confirming: "En attente de la confirmation du réseau…",
+  sent: "Envoyé",
+  sentTo: "{amount} à {address}",
+  sendFailed:
+    "L'envoi a échoué. Vérifiez votre portefeuille avant de réessayer.",
+  sendUnconfirmed:
+    "La transaction a été envoyée au réseau, mais n'est pas confirmée. Vérifiez-la avant de réessayer.",
+  viewTransaction: "Voir la transaction",
+  done: "Terminé",
 };
