@@ -9,8 +9,8 @@ export default defineConfig({
       provider: "istanbul",
       // Also counts files that no test loads.
       include: ["{apps,packages}/*/src/**/*.{ts,tsx}"],
-      // Codecov reads the second one.
-      reporter: ["text-summary", "lcovonly"],
+      // Codecov reads the second one, and .github/reports.mjs the third.
+      reporter: ["text-summary", "lcovonly", "json-summary"],
     },
   },
 });
