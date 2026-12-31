@@ -1,87 +1,41 @@
 ---
-import appleTouchIcon from "../assets/apple-touch-icon.png";
-import heart from "../assets/heart.svg";
-import { BlockNumber } from "../components/block-number";
-import Header from "../components/header.astro";
+import { BlockLabel, BlockNumber } from "../components/block-number";
 import { Portfolio } from "../components/portfolio";
-import { FRAME_SCRIPT } from "../lib/frame";
+import Page from "../layouts/page.astro";
 import { portfolioChains } from "../lib/snapshot";
 import { status } from "../lib/status";
-import { THEME_SCRIPT } from "../lib/theme";
-
-// Browsers that can't show an SVG use this one. A project site's base has no slash at its end.
-const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.ico`;
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <script is:inline set:html={FRAME_SCRIPT} />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Heartican" />
-    <meta name="color-scheme" content="light dark" />
-    <link rel="icon" sizes="32x32" href={favicon} />
-    <link rel="icon" type="image/svg+xml" href={heart.src} />
-    <link rel="apple-touch-icon" href={appleTouchIcon.src} />
-    <title>Heartican</title>
-    <script is:inline set:html={THEME_SCRIPT} />
-  </head>
-  <body>
-    <Header />
-    <main>
-      <Portfolio client:load />
-    </main>
-    <footer>
-      <dl>
-        <dt>Version</dt>
-        <dd>{status.version}</dd>
-        <dt>Commit</dt>
-        <dd>{status.commit}</dd>
-        <dt>Built</dt>
-        <dd><time datetime={status.builtAt}>{status.builtAt}</time></dd>
-        {
-          portfolioChains.map(({ id, name }) => (
-            <>
-              <dt>{name}</dt>
-              <dd>
-                <BlockNumber chainId={id} client:visible />
-              </dd>
-            </>
-          ))
-        }
-      </dl>
-    </footer>
-  </body>
-</html>
+<Page
+  title="Heartican"
+  description="Your HEX portfolio on Ethereum and PulseChain"
+>
+  <Portfolio client:load />
+  <footer slot="footer">
+    <dl>
+      <dt>Version</dt>
+      <dd>{status.version}</dd>
+      <dt>Commit</dt>
+      <dd>{status.commit}</dd>
+      <dt>Built</dt>
+      <dd><time datetime={status.builtAt}>{status.builtAt}</time></dd>
+      {
+        portfolioChains.map(({ id }) => (
+          <>
+            <dt>
+              <BlockLabel chainId={id} client:visible />
+            </dt>
+            <dd>
+              <BlockNumber chainId={id} client:visible />
+            </dd>
+          </>
+        ))
+      }
+    </dl>
+  </footer>
+</Page>
 
 <style>
-  body {
-    margin: 0;
-    min-height: 100svh;
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    grid-template-columns: minmax(0, 1fr);
-    font: 1rem/1.5 system-ui, sans-serif;
-  }
-  :global(html) {
-    color-scheme: light dark;
-  }
-  /* Every color here uses light-dark() or a system color, so this is the whole theme. */
-  :global(html[data-theme="light"]) {
-    color-scheme: light;
-  }
-  :global(html[data-theme="dark"]) {
-    color-scheme: dark;
-  }
-  main {
-    box-sizing: border-box;
-    width: 100%;
-    /* The content, plus the space beside it. */
-    max-width: calc(var(--column) + 2 * 0.75rem);
-    margin: 0 auto;
-    padding: 0.75rem 0.75rem clamp(1rem, 3vw, 2rem);
-  }
   footer {
     padding: 1rem;
     font-size: 0.8125rem;
