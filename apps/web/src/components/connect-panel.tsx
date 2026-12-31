@@ -1,10 +1,9 @@
-import { BaseError, UserRejectedRequestError } from "viem";
 import { type Connector, useConnect, useConnectors } from "wagmi";
 import coinbaseIcon from "../assets/wallets/coinbase.svg?url";
 import phantomIcon from "../assets/wallets/phantom.svg?url";
 import walletConnectIcon from "../assets/wallets/walletconnect.svg?url";
 import { useTranslate } from "../i18n";
-import type { MessageKey } from "../i18n/en";
+import { isDeclined } from "../lib/declined";
 import { isPhone } from "../lib/device";
 import { ForwardIcon } from "./icons";
 import { WalletIcon } from "./wallet-icon";
@@ -43,16 +42,6 @@ function phantomLink() {
   if (!isPhone() || "phantom" in window) return undefined;
   const { href, origin } = window.location;
   return `https://phantom.app/ul/browse/${encodeURIComponent(href)}?ref=${encodeURIComponent(origin)}`;
-}
-
-function errorMessage(error: Error): MessageKey {
-  if (
-    error instanceof BaseError &&
-    error.walk((cause) => cause instanceof UserRejectedRequestError)
-  ) {
-    return "declined";
-  }
-  return "connectFailed";
 }
 
 export function ConnectPanel({
@@ -116,7 +105,7 @@ export function ConnectPanel({
       </ul>
       {error && (
         <p className="wallet-error" role="alert">
-          {t(errorMessage(error))}
+          {t(isDeclined(error) ? "declined" : "connectFailed")}
         </p>
       )}
     </>

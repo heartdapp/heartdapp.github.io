@@ -13,11 +13,21 @@ export interface ChainSnapshot {
   pools: ReadonlyMap<string, PoolState>;
 }
 
+/** An amount of one token on one chain, in whole tokens. */
+export interface ChainAmount {
+  chainId: number;
+  amount: number;
+  /** Missing when there is no price. */
+  usd?: number;
+}
+
 export interface Holding {
   symbol: string;
   usd: number;
   /** Whole tokens, added up across chains. */
   amount: number;
+  /** The same total by chain. A token's price can differ between them. */
+  chains: ChainAmount[];
 }
 
 export interface Valuation {
@@ -111,11 +121,26 @@ export function valuePortfolio(snapshots: ChainSnapshot[]): Valuation {
         unpriced.set(key, { symbol, chainId, amount: held + amount });
         return;
       }
-      const held = bySymbol.get(symbol);
+      const usd = amount * price;
+      const held = bySymbol.get(symbol) ?? {
+        symbol,
+        usd: 0,
+        amount: 0,
+        chains: [],
+      };
+      const here = held.chains.find((chain) => chain.chainId === chainId);
       bySymbol.set(symbol, {
         symbol,
-        usd: (held?.usd ?? 0) + amount * price,
-        amount: (held?.amount ?? 0) + amount,
+        usd: held.usd + usd,
+        amount: held.amount + amount,
+        chains: [
+          ...held.chains.filter((chain) => chain !== here),
+          {
+            chainId,
+            amount: (here?.amount ?? 0) + amount,
+            usd: (here?.usd ?? 0) + usd,
+          },
+        ],
       });
     };
     add(native.symbol, native.balance, 18, prices.get(native.wrapped));
@@ -136,7 +161,7 @@ export function valuePortfolio(snapshots: ChainSnapshot[]): Valuation {
   };
 }
 
-export interface Slice extends Omit<Holding, "amount"> {
+export interface Slice extends Omit<Holding, "amount" | "chains"> {
   share: number;
   /** Missing for "Other", whose tokens cannot be added up. */
   amount?: number;

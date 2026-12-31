@@ -43,6 +43,7 @@ export function useSnapshots(accounts: Address[]) {
   return queries.map((query, index) => ({
     query,
     chain: reads[index]?.chain,
+    account: reads[index]?.account,
   }));
 }
 

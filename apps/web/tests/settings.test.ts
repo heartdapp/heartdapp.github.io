@@ -5,7 +5,8 @@ import { isSlippage, pressKey } from "../src/lib/slippage";
 
 describe("messages", () => {
   it("keep the same placeholders in every language", () => {
-    const placeholders = (text: string) => text.match(/\{\w+\}/g) ?? [];
+    const placeholders = (text: string) =>
+      [...(text.match(/\{\w+\}/g) ?? [])].sort() ?? [];
     for (const translated of Object.values(messages)) {
       for (const key of Object.keys(en) as MessageKey[]) {
         expect(translated[key]).not.toBe("");

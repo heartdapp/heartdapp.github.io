@@ -1,9 +1,10 @@
 import NumberFlow from "@number-flow/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { getAddress } from "viem";
 import { useConnection, WagmiContext } from "wagmi";
 import { useTranslate } from "../i18n";
-import { DOLLARS_FORMAT, formatUsd } from "../lib/format";
+import { DOLLARS_FORMAT, formatShare, formatUsd } from "../lib/format";
 import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
 import { queryClient } from "../lib/query-client";
 import { useSavedWallets } from "../lib/saved-wallets";
@@ -20,10 +21,6 @@ const units = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 3,
 });
-const formatShare = (share: number) => {
-  if (share === 0) return "0%";
-  return share < 0.001 ? "<0.1%" : `${(share * 100).toFixed(1)}%`;
-};
 
 const colorOf = (slice: Slice) =>
   slice.includes ? "var(--other)" : tokenColor(slice.symbol);
@@ -139,6 +136,7 @@ function PortfolioCard() {
     status === "reconnecting" ||
     reads.some(({ query }) => query.isPending);
   const valuation = valuePortfolio(snapshots);
+  const connected = address && getAddress(address);
   const slices = toSlices(valuation);
   // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
   const ready = snapshots.length > 0;
@@ -202,7 +200,14 @@ function PortfolioCard() {
           </p>
         )}
       </section>
-      <AssetList {...valuation} />
+      <AssetList
+        valuation={valuation}
+        accounts={accounts}
+        connected={connected}
+        own={reads.flatMap(({ query, account }) =>
+          connected && account === connected ? (query.data ?? []) : [],
+        )}
+      />
     </>
   );
 }

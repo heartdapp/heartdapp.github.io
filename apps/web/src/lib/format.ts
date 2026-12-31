@@ -12,3 +12,8 @@ export function formatAmount(amount: number) {
   if (amount > 0 && amount < 0.0001) return "<0.0001";
   return (amount < 1_000 ? small : large).format(amount);
 }
+
+export const formatShare = (share: number) => {
+  if (share === 0) return "0%";
+  return share < 0.001 ? "<0.1%" : `${(share * 100).toFixed(1)}%`;
+};

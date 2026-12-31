@@ -85,4 +85,29 @@ export const es: Messages = {
   loadFailedPartial:
     "No se pudo cargar {networks}, por lo que el saldo está incompleto.",
   other: "Otros",
+  chains: "Redes",
+  send: "Enviar",
+  receive: "Recibir",
+  sendConnect: "Para enviar, conecta la billetera que tiene este activo.",
+  sendNone: "La billetera conectada no tiene este activo.",
+  receiveNote: "Envía solo {symbol} en {networks} a esta dirección.",
+  to: "Para",
+  amount: "Cantidad",
+  max: "Máx.",
+  available: "{amount} disponibles",
+  recipientSelf: "Es la billetera desde la que envías.",
+  recipientContract:
+    "Los tokens enviados ahí se perderían. Escribe la dirección de una billetera.",
+  amountInvalid: "Escribe una cantidad, como 1.5.",
+  amountTooMuch: "Es más de lo que tiene esta billetera.",
+  needGas:
+    "Necesitas algo de {symbol} en esta billetera para la comisión de red.",
+  confirming: "Esperando la confirmación de la red…",
+  sent: "Enviado",
+  sentTo: "{amount} a {address}",
+  sendFailed: "No se envió. Revisa tu billetera antes de intentarlo de nuevo.",
+  sendUnconfirmed:
+    "Se envió a la red, pero no está confirmado. Revisa la transacción antes de intentarlo de nuevo.",
+  viewTransaction: "Ver transacción",
+  done: "Listo",
 };

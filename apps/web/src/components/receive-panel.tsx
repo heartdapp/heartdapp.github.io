@@ -1,0 +1,66 @@
+import { useState } from "react";
+import type { Address } from "viem";
+import { useTranslate } from "../i18n";
+import { useSavedWallets } from "../lib/saved-wallets";
+import { language } from "../lib/settings";
+import { shortAddress } from "./address";
+import { AddressAvatar } from "./address-avatar";
+import { CheckIcon } from "./icons";
+import { ReceiveAddress } from "./receive-address";
+
+/** The address to send an asset to, for one of the wallets on the page. */
+export function ReceivePanel({
+  symbol,
+  networks,
+  accounts,
+}: {
+  symbol: string;
+  networks: string[];
+  /** The connected wallet is first. */
+  accounts: Address[];
+}) {
+  const t = useTranslate();
+  const saved = useSavedWallets();
+  const list = new Intl.ListFormat(language.use(), { type: "disjunction" });
+  const [chosen, setChosen] = useState(accounts[0]);
+  if (!chosen) return null;
+
+  return (
+    <>
+      {accounts.length > 1 && (
+        <div className="menu">
+          {accounts.map((address) => {
+            const name = saved.find((one) => one.address === address)?.name;
+            return (
+              <button
+                key={address}
+                type="button"
+                className="menu-row saved-wallet"
+                title={address}
+                aria-pressed={address === chosen}
+                onClick={() => setChosen(address)}
+              >
+                <span className="menu-row-icon">
+                  <AddressAvatar address={address} />
+                </span>
+                <span className="row-label">
+                  {name || shortAddress(address)}
+                </span>
+                {name && (
+                  <span className="menu-row-value">
+                    {shortAddress(address)}
+                  </span>
+                )}
+                {address === chosen && <CheckIcon />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <ReceiveAddress key={chosen} address={chosen} />
+      <p className="pairing-hint">
+        {t("receiveNote", { symbol, networks: list.format(networks) })}
+      </p>
+    </>
+  );
+}

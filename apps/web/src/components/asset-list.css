@@ -7,15 +7,173 @@
   padding: 0;
   list-style: none;
 }
+/* Rows fade in as each network loads, the largest first. Ones already there stay as they are. */
+.assets li {
+  transition: opacity 0.3s ease-out calc(var(--index) * 30ms);
+}
+@starting-style {
+  .assets li {
+    opacity: 0;
+  }
+}
 .asset {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  width: 100%;
   padding: 0.625rem 1.25rem 0.625rem 0.625rem;
+  box-sizing: border-box;
+  border: 0;
   border-radius: 999px;
   background: var(--surface);
+  color: inherit;
+  font: inherit;
   font-weight: 600;
   line-height: 1.35;
+  text-align: start;
+}
+button.asset {
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    transform 0.16s var(--ease-out);
+}
+button.asset:active {
+  transform: scale(0.985);
+}
+button.asset:focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.asset:hover {
+    background: light-dark(#ececec, #26272a);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assets li {
+    transition-delay: 0s;
+  }
+  button.asset:active {
+    transform: none;
+  }
+}
+/* In the drawer. */
+.asset-card {
+  padding: 0.25rem 0.25rem 0.25rem 0;
+  background: none;
+}
+.asset-chains {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  background: var(--fill);
+}
+.asset-chains h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.asset-bar {
+  display: flex;
+  gap: 2px;
+  height: 1.125rem;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.asset-bar span {
+  flex: 0 1 0;
+  /* Keeps the smallest part visible. */
+  min-width: 4px;
+}
+.asset-chains h3 span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-weight: 400;
+}
+.asset-chains ul {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+  list-style: none;
+}
+.asset-chains li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.asset-dot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+.asset-share,
+.asset-chain-value {
+  font-family: var(--mono);
+}
+.asset-share {
+  color: var(--muted);
+}
+.asset-chain-value {
+  margin-inline-start: auto;
+}
+.asset-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+.drawer .asset-actions button:disabled {
+  cursor: not-allowed;
+}
+.send-fields {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field .send-amount {
+  font-family: var(--mono);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.send-available {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+.sent {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 0.5rem;
+  text-align: center;
+  text-wrap: balance;
+}
+.sent-icon {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: var(--fill);
+}
+.sent-icon .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.sent-detail {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .asset-logo {
   display: grid;

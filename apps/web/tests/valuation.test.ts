@@ -105,12 +105,26 @@ it("adds up unpriced tokens across wallets, but not across chains", () => {
   ]);
 });
 
+it("splits a holding by chain, across wallets", () => {
+  const { holdings } = valuePortfolio([
+    snapshot(1, 0n, { DAI: 5n * 10n ** 18n }),
+    snapshot(369, 0n, { DAI: 10n * 10n ** 18n }),
+    snapshot(1, 0n, { DAI: 2n * 10n ** 18n }),
+  ]);
+  expect(holdings).toHaveLength(1);
+  const chains = new Map(holdings[0]?.chains.map((c) => [c.chainId, c]));
+  expect(chains.size).toBe(2);
+  expect(chains.get(1)).toMatchObject({ amount: 7, usd: 7 });
+  expect(chains.get(369)).toMatchObject({ amount: 10, usd: 10 });
+});
+
 describe("toSlices", () => {
   const value = (...usd: number[]) => {
     const holdings = usd.map((amount, i) => ({
       symbol: `T${i}`,
       usd: amount,
       amount,
+      chains: [],
     }));
     const total = usd.reduce((sum, amount) => sum + amount, 0);
     return { holdings, total, unpriced: [] };
