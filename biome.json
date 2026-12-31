@@ -8,6 +8,7 @@
   "files": {
     "includes": [
       "**",
+      "!packages/contracts/blockchains",
       "!packages/smart-rpc/src/core",
       "!packages/smart-rpc/src/ethereum",
       "!packages/smart-rpc/tests/core",

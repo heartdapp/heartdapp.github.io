@@ -1,23 +1,19 @@
-import { type ComponentProps, useSyncExternalStore } from "react";
+import type { ComponentProps } from "react";
 import { useConnection } from "wagmi";
-
-const noSubscription = () => () => {};
+import { useTranslate } from "../i18n";
+import { useHydrated } from "../lib/use-hydrated";
 
 export function ConnectButton(props: ComponentProps<"button">) {
+  const t = useTranslate();
   const { address } = useConnection();
-  // The static page has no wallet, so the first client render must match that.
-  const hydrated = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
+  const hydrated = useHydrated();
 
   return (
     <button {...props} type="button" className="connect-button">
       {hydrated && address ? (
-        <span className="profile-label">Profile</span>
+        <span className="profile-label">{t("profile")}</span>
       ) : (
-        "Connect wallet"
+        t("connectWallet")
       )}
     </button>
   );

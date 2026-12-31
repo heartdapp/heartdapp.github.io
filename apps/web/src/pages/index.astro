@@ -1,6 +1,8 @@
 ---
 import Header from "../components/header.astro";
+import { Portfolio } from "../components/portfolio";
 import { status } from "../lib/status";
+import { THEME_SCRIPT } from "../lib/theme";
 ---
 
 <!doctype html>
@@ -12,11 +14,14 @@ import { status } from "../lib/status";
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>Heartican</title>
+    <script is:inline set:html={THEME_SCRIPT} />
   </head>
   <body>
     <Header />
     <main>
-      <h1>{status.name}</h1>
+      <Portfolio client:load />
+    </main>
+    <footer>
       <dl>
         <dt>Version</dt>
         <dd>{status.version}</dd>
@@ -25,7 +30,7 @@ import { status } from "../lib/status";
         <dt>Built</dt>
         <dd><time datetime={status.builtAt}>{status.builtAt}</time></dd>
       </dl>
-    </main>
+    </footer>
   </body>
 </html>
 
@@ -34,23 +39,42 @@ import { status } from "../lib/status";
     margin: 0;
     min-height: 100svh;
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
     font: 1rem/1.5 system-ui, sans-serif;
   }
   :global(html) {
     color-scheme: light dark;
   }
+  /* Every color here uses light-dark() or a system color, so this is the whole theme. */
+  :global(html[data-theme="light"]) {
+    color-scheme: light;
+  }
+  :global(html[data-theme="dark"]) {
+    color-scheme: dark;
+  }
   main {
-    place-self: center;
+    box-sizing: border-box;
+    width: 100%;
+    /* As wide as the drawer, plus the space beside it. */
+    max-width: calc(28rem + 2 * 0.75rem);
+    margin: 0 auto;
+    padding: clamp(1rem, 3vw, 2rem) 0.75rem;
+  }
+  footer {
     padding: 1rem;
+    font-size: 0.8125rem;
+    opacity: 0.7;
   }
   dl {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto auto;
+    justify-content: center;
     gap: 0.25rem 1.5rem;
+    margin: 0;
   }
   dd {
     margin: 0;
-    font-family: ui-monospace, monospace;
+    font-family: var(--mono);
   }
 </style>

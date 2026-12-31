@@ -20,14 +20,20 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
-    "test": {},
+    "test": {
+      "dependsOn": ["^build"]
+    },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },
     "audit:rpc": {
       "cache": false,
       "passThroughEnv": ["GITHUB_ACTIONS"]
+    },
+    "verify:contracts": {
+      "cache": false
     }
   }
 }

@@ -1,0 +1,220 @@
+import NumberFlow from "@number-flow/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { useConnection, WagmiContext } from "wagmi";
+import { useTranslate } from "../i18n";
+import { DOLLARS_FORMAT, formatUsd } from "../lib/format";
+import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
+import { queryClient } from "../lib/query-client";
+import { useSavedWallets } from "../lib/saved-wallets";
+import { denomination, language } from "../lib/settings";
+import { portfolioChains } from "../lib/snapshot";
+import { tokenColor } from "../lib/token-colors";
+import { useHydrated } from "../lib/use-hydrated";
+import { type Slice, toSlices, valuePortfolio } from "../lib/valuation";
+import { config } from "../lib/wagmi";
+import { AssetList } from "./asset-list";
+import "./portfolio.css";
+
+const units = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 3,
+});
+const formatShare = (share: number) => {
+  if (share === 0) return "0%";
+  return share < 0.001 ? "<0.1%" : `${(share * 100).toFixed(1)}%`;
+};
+
+const colorOf = (slice: Slice) =>
+  slice.includes ? "var(--other)" : tokenColor(slice.symbol);
+
+function Distribution({ slices }: { slices: Slice[] }) {
+  const t = useTranslate();
+  const inUnits = denomination.use() === "units";
+  // "Other" mixes tokens, so its total is always in dollars.
+  const format = ({ usd, amount }: { usd: number; amount?: number }) =>
+    inUnits && amount !== undefined ? units.format(amount) : formatUsd(usd);
+  const nameOf = ({ symbol, includes }: Slice) =>
+    includes ? t("other") : symbol;
+  const [active, setActive] = useState<number>();
+  const shown = active === undefined ? undefined : slices[active];
+  const before = slices
+    .slice(0, active ?? 0)
+    .reduce((sum, { share }) => sum + share, 0);
+  const middle = shown ? (before + shown.share / 2) * 100 : 0;
+
+  return (
+    <>
+      <div className="portfolio-chart">
+        <div className="portfolio-bar">
+          {slices.map((slice, index) => (
+            <button
+              key={slice.symbol}
+              type="button"
+              className="portfolio-segment"
+              style={{
+                flexGrow: slice.share,
+                background: colorOf(slice),
+              }}
+              aria-label={`${nameOf(slice)}: ${format(slice)}, ${formatShare(slice.share)}`}
+              onPointerEnter={() => setActive(index)}
+              onPointerLeave={() => setActive(undefined)}
+              onFocus={() => setActive(index)}
+              onBlur={() => setActive(undefined)}
+            />
+          ))}
+        </div>
+        {shown && (
+          <div
+            className="portfolio-tooltip"
+            // Shifting by the same percentage keeps the tooltip inside the card at both ends.
+            style={{ left: `${middle}%`, translate: `-${middle}% 0` }}
+          >
+            <strong>{format(shown)}</strong>
+            <span>
+              {nameOf(shown)} ·{" "}
+              <span className="portfolio-share">
+                {formatShare(shown.share)}
+              </span>
+            </span>
+            {shown.includes?.map((holding) => (
+              <span key={holding.symbol} className="portfolio-tooltip-row">
+                <span>{holding.symbol}</span>
+                <span>{format(holding)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <ul className="portfolio-legend">
+        {slices.map((slice) => (
+          <li key={slice.symbol}>
+            <span
+              className="portfolio-dot"
+              style={{ background: colorOf(slice) }}
+            />
+            {nameOf(slice)}
+            <span className="portfolio-share">
+              {inUnits && slice.amount !== undefined
+                ? units.format(slice.amount)
+                : formatShare(slice.share)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The total. Its digits roll whenever it changes. */
+function Balance({ usd }: { usd: number }) {
+  const tiny = usd > 0 && usd < 0.01;
+  return (
+    <NumberFlow
+      value={tiny ? 0.01 : usd}
+      prefix={tiny ? "<" : undefined}
+      locales="en-US"
+      format={DOLLARS_FORMAT}
+    />
+  );
+}
+
+function PortfolioCard() {
+  const t = useTranslate();
+  const chosen = language.use();
+  const { address, status } = useConnection();
+  const hydrated = useHydrated();
+  const saved = useSavedWallets();
+  const accounts = hydrated ? portfolioAccounts(address, saved) : [];
+  const reads = useSnapshots(accounts);
+
+  const snapshots = reads.flatMap(({ query }) => query.data ?? []);
+  const failed = portfolioChains.filter(({ id }) =>
+    reads.some(
+      ({ chain, query }) => chain?.id === id && query.isError && !query.data,
+    ),
+  );
+  const loading =
+    !hydrated ||
+    status === "reconnecting" ||
+    reads.some(({ query }) => query.isPending);
+  const valuation = valuePortfolio(snapshots);
+  const slices = toSlices(valuation);
+  // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
+  const ready = snapshots.length > 0;
+
+  return (
+    <>
+      <section
+        className="portfolio"
+        aria-labelledby="portfolio-title"
+        aria-busy={loading}
+      >
+        <div className="portfolio-header">
+          <h1 id="portfolio-title">{t("balance")}</h1>
+          <strong className="portfolio-balance">
+            {ready ? <Balance usd={valuation.total} /> : "—"}
+          </strong>
+        </div>
+        {slices.length > 0 ? (
+          <Distribution slices={slices} />
+        ) : (
+          <>
+            <div className="portfolio-bar portfolio-bar-empty" />
+            <p className="portfolio-note">
+              {loading
+                ? t("loading")
+                : accounts.length === 0
+                  ? t("connectToSee")
+                  : ready &&
+                    (valuation.unpriced.length > 0
+                      ? t("noPrices")
+                      : t("noTokens"))}
+            </p>
+          </>
+        )}
+        {ready && valuation.unpriced.length > 0 && (
+          <p className="portfolio-note">
+            {t("notCounted", {
+              symbols: [
+                ...new Set(valuation.unpriced.map(({ symbol }) => symbol)),
+              ].join(", "),
+            })}
+          </p>
+        )}
+        {!loading && failed.length > 0 && (
+          <p className="portfolio-note" role="alert">
+            {t(snapshots.length > 0 ? "loadFailedPartial" : "loadFailed", {
+              networks: new Intl.ListFormat(chosen, {
+                type: "disjunction",
+              }).format(failed.map(({ name }) => name)),
+            })}{" "}
+            <button
+              type="button"
+              className="portfolio-retry"
+              onClick={() => {
+                for (const { query } of reads)
+                  if (query.isError) query.refetch();
+              }}
+            >
+              {t("tryAgain")}
+            </button>
+          </p>
+        )}
+      </section>
+      <AssetList {...valuation} />
+    </>
+  );
+}
+
+/** Everything in the connected and saved wallets. It shares the header's wallet connection through the wagmi config. */
+export function Portfolio() {
+  return (
+    // Not WagmiProvider: a second one would reset the connection the header restores.
+    <WagmiContext value={config}>
+      <QueryClientProvider client={queryClient}>
+        <PortfolioCard />
+      </QueryClientProvider>
+    </WagmiContext>
+  );
+}

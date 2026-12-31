@@ -1,0 +1,81 @@
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { Drawer } from "vaul";
+import { useTranslate } from "../i18n";
+import { BackIcon } from "./icons";
+
+/** One screen in the drawer. The others wait off to the side they came from. */
+export function DrawerScreen({
+  title,
+  position,
+  onBack,
+  onGone,
+  onHeight,
+  children,
+}: {
+  title: string;
+  position: "before" | "active" | "after";
+  onBack?: () => void;
+  /** Called once a screen that was left has finished sliding away. */
+  onGone: () => void;
+  onHeight: (height: number) => void;
+  children: ReactNode;
+}) {
+  const t = useTranslate();
+  const active = position === "active";
+  const screen = useRef<HTMLElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const lastPressed = useRef<HTMLElement>(null);
+
+  // The drawer takes the active screen's height, including when its content changes.
+  useLayoutEffect(() => {
+    const element = screen.current;
+    if (!active || !element) return;
+    const measure = () => onHeight(element.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [active, onHeight]);
+
+  // Focus moves along with the screen, and returns to the row that led away from it.
+  useLayoutEffect(() => {
+    if (!active) return;
+    // The row is gone if what it led to was removed.
+    const row = lastPressed.current?.isConnected && lastPressed.current;
+    (row || back.current)?.focus({ preventScroll: true });
+  }, [active]);
+
+  return (
+    <section
+      ref={screen}
+      className="drawer-screen"
+      data-position={position}
+      inert={!active}
+      onClickCapture={({ target }) => {
+        if (target instanceof Element) {
+          lastPressed.current = target.closest("button");
+        }
+      }}
+      onTransitionEnd={({ target, currentTarget }) => {
+        if (position === "after" && target === currentTarget) onGone();
+      }}
+    >
+      <div className="drawer-header">
+        {onBack && (
+          <button
+            ref={back}
+            type="button"
+            className="drawer-button drawer-back"
+            aria-label={t("back")}
+            onClick={onBack}
+          >
+            <BackIcon />
+          </button>
+        )}
+        {/* Only the active title may name the drawer. */}
+        {active ? <Drawer.Title>{title}</Drawer.Title> : <h2>{title}</h2>}
+      </div>
+      {children}
+    </section>
+  );
+}

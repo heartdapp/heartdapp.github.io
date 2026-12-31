@@ -3,17 +3,11 @@ import { type Connector, useConnect, useConnectors } from "wagmi";
 import coinbaseIcon from "../assets/wallets/coinbase.svg?url";
 import phantomIcon from "../assets/wallets/phantom.svg?url";
 import walletConnectIcon from "../assets/wallets/walletconnect.svg?url";
+import { useTranslate } from "../i18n";
+import type { MessageKey } from "../i18n/en";
 import { isPhone } from "../lib/device";
+import { ForwardIcon } from "./icons";
 import { WalletIcon } from "./wallet-icon";
-
-const LABELS: Record<string, string> = {
-  coinbaseWalletSDK: "Coinbase Wallet",
-  injected: "Browser wallet",
-};
-
-const DETAILS: Record<string, string> = {
-  walletConnect: "Robinhood, Rainbow, MetaMask and more",
-};
 
 const ICONS: Record<string, string> = {
   "app.phantom": phantomIcon,
@@ -51,22 +45,22 @@ function phantomLink() {
   return `https://phantom.app/ul/browse/${encodeURIComponent(href)}?ref=${encodeURIComponent(origin)}`;
 }
 
-function errorMessage(error: Error) {
+function errorMessage(error: Error): MessageKey {
   if (
     error instanceof BaseError &&
     error.walk((cause) => cause instanceof UserRejectedRequestError)
   ) {
-    return "The request was declined in your wallet.";
+    return "declined";
   }
-  return "That didn't connect. Open your wallet and try again.";
+  return "connectFailed";
 }
 
 export function ConnectPanel({
   onWalletConnect,
 }: {
-  /** Shows the WalletConnect screen. Gets the row, so focus can return to it. */
-  onWalletConnect: (row: HTMLElement) => void;
+  onWalletConnect: () => void;
 }) {
+  const t = useTranslate();
   const connectors = useConnectors();
   const { mutate: connect, error, isPending, variables } = useConnect();
   const phantom = phantomLink();
@@ -75,7 +69,13 @@ export function ConnectPanel({
     <>
       <ul className="wallet-list">
         {visibleWallets(connectors).map((connector) => {
-          const name = LABELS[connector.id] ?? connector.name;
+          const pushes = connector.id === "walletConnect";
+          const name =
+            connector.id === "coinbaseWalletSDK"
+              ? "Coinbase Wallet"
+              : connector.id === "injected"
+                ? t("browserWallet")
+                : connector.name;
           const waiting = isPending && variables?.connector === connector;
           return (
             <li key={connector.uid}>
@@ -83,23 +83,21 @@ export function ConnectPanel({
                 type="button"
                 className="wallet-row"
                 disabled={waiting}
-                onClick={(event) => {
-                  if (connector.id === "walletConnect") {
-                    onWalletConnect(event.currentTarget);
+                onClick={() => {
+                  if (pushes) {
+                    onWalletConnect();
                   } else {
                     connect({ connector });
                   }
                 }}
               >
                 <WalletIcon src={walletIcon(connector)} name={name} />
-                <span>
+                <span className="row-label">
                   {name}
-                  <small>
-                    {waiting
-                      ? "Approve the request in your wallet"
-                      : DETAILS[connector.id]}
-                  </small>
+                  {waiting && <small>{t("approveInWallet")}</small>}
+                  {pushes && <small>{t("walletConnectDetail")}</small>}
                 </span>
+                {pushes && <ForwardIcon />}
               </button>
             </li>
           );
@@ -110,7 +108,7 @@ export function ConnectPanel({
               <WalletIcon src={phantomIcon} name="Phantom" />
               <span>
                 Phantom
-                <small>Opens this page in the Phantom app</small>
+                <small>{t("opensInPhantom")}</small>
               </span>
             </a>
           </li>
@@ -118,7 +116,7 @@ export function ConnectPanel({
       </ul>
       {error && (
         <p className="wallet-error" role="alert">
-          {errorMessage(error)}
+          {t(errorMessage(error))}
         </p>
       )}
     </>

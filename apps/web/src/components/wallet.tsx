@@ -1,28 +1,24 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { WagmiProvider } from "wagmi";
+import { queryClient } from "../lib/query-client";
+import { language } from "../lib/settings";
 import { config } from "../lib/wagmi";
-import { WalletDrawer } from "./wallet-drawer";
+import { MenuDrawer } from "./menu-drawer";
 import { WalletSession } from "./wallet-session";
 
-/** The header's wallet control, with the providers it needs. */
+/** The header's menu, with the providers it needs. */
 export function Wallet() {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 30_000, refetchOnWindowFocus: false },
-          // Otherwise disconnecting while offline waits for the network to return.
-          mutations: { networkMode: "always" },
-        },
-      }),
-  );
+  const chosen = language.use();
+  useEffect(() => {
+    document.documentElement.lang = chosen;
+  }, [chosen]);
 
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <WalletSession />
-        <WalletDrawer />
+        <MenuDrawer />
       </QueryClientProvider>
     </WagmiProvider>
   );

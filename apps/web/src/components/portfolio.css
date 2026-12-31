@@ -1,0 +1,145 @@
+.portfolio {
+  --text-muted: light-dark(#666666, #9c9c9c);
+  /* The height of the bar. */
+  --bar: 1.125rem;
+  --other: light-dark(#a9a9ae, #6b6b70);
+  box-sizing: border-box;
+  padding: 1.25rem;
+  border-radius: 1.75rem;
+  background: var(--surface);
+}
+.portfolio-header {
+  display: flex;
+  /* A long balance gets its own line on a small phone. */
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+.portfolio-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.portfolio-balance {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* Part of it is still loading. */
+.portfolio[aria-busy="true"] .portfolio-balance {
+  opacity: 0.5;
+}
+.portfolio-chart {
+  position: relative;
+}
+.portfolio-bar {
+  display: flex;
+  gap: 2px;
+  height: var(--bar);
+}
+.portfolio-bar-empty {
+  border-radius: calc(var(--bar) / 2);
+  background: light-dark(#0000000f, #ffffff12);
+}
+.portfolio-segment {
+  flex: 0 1 0;
+  /* Keeps the smallest holdings visible. */
+  min-width: 4px;
+  padding: 0;
+  border: 0;
+  cursor: default;
+}
+.portfolio-segment:first-child {
+  border-start-start-radius: calc(var(--bar) / 2);
+  border-end-start-radius: calc(var(--bar) / 2);
+}
+/* "Other" always ends the bar. It stays wide enough for the full rounded end, even when it is empty. */
+.portfolio-segment:last-child {
+  min-width: calc(var(--bar) / 2);
+  border-start-end-radius: calc(var(--bar) / 2);
+  border-end-end-radius: calc(var(--bar) / 2);
+}
+.portfolio-segment:focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 2px;
+}
+.portfolio-bar:has(.portfolio-segment:hover) .portfolio-segment:not(:hover) {
+  opacity: 0.5;
+}
+.portfolio-tooltip {
+  position: absolute;
+  /* Below the bar, so it never covers the balance. */
+  top: calc(100% + 0.5rem);
+  z-index: 1;
+  display: grid;
+  width: max-content;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid light-dark(#0000001f, #ffffff24);
+  border-radius: 0.625rem;
+  background: light-dark(#ffffff, #232428);
+  box-shadow: 0 4px 16px #00000029;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  pointer-events: none;
+}
+.portfolio-tooltip strong {
+  color: CanvasText;
+  font-size: 0.9375rem;
+}
+.portfolio-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+.portfolio-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  font-size: 0.875rem;
+  list-style: none;
+}
+.portfolio-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.portfolio-dot {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+}
+.portfolio-share,
+.portfolio-note {
+  color: var(--text-muted);
+}
+.portfolio-share,
+.portfolio-tooltip strong,
+.portfolio-tooltip-row > :last-child {
+  font-family: var(--mono);
+}
+.portfolio-note {
+  margin: 1.25rem 0 0;
+  font-size: 0.875rem;
+}
+.portfolio-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: CanvasText;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (forced-colors: active) {
+  .portfolio-segment,
+  .portfolio-dot {
+    forced-color-adjust: none;
+  }
+}

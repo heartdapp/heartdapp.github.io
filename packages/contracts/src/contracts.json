@@ -1,0 +1,721 @@
+[
+  {
+    "chainId": 1,
+    "address": "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+    "name": "HEX",
+    "contractName": "HEX",
+    "type": "erc20",
+    "abi": "hex",
+    "codeHash": "0x072dc3ede6578c96b5b547786fa670d627a18c956b0993a19c4435b8999563a6",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x3819f64f282bf135d62168c1e513280daf905e06",
+    "name": "Hedron",
+    "contractName": "Hedron",
+    "type": "erc20",
+    "abi": "hedron",
+    "codeHash": "0x9705ad7078595d15586bcfaa2cc367f191909f927f62c8d7e5445aa584e0d426",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xfc4913214444af5c715cc9f7b52655e788a569ed",
+    "name": "Icosa",
+    "contractName": "Icosa",
+    "type": "erc20",
+    "abi": "icosa",
+    "codeHash": "0xb19f550b35e02606d69542b73994ba1722082d1f5b8f50ffdbf3b8fa97f252df",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8",
+    "name": "Communis",
+    "contractName": "Communis",
+    "type": "erc20",
+    "abi": "communis",
+    "codeHash": "0x7db9a94e27f245936f2ae956fc3c7931e3087fdb2628fae0afe0968141e0af3c",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+    "name": "Maximus",
+    "contractName": "Maximus",
+    "type": "erc20",
+    "abi": "maximus",
+    "codeHash": "0x84e71dd29ffafdbd5a6d9337671f8d12ca2e7082c0b91933c8015bc512f4fe79",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6",
+    "name": "Maximus Decimus",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140",
+    "name": "Maximus Lucky",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xf55cd1e399e1cc3d95303048897a680be3313308",
+    "name": "Maximus Trio",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xe9f84d418b008888a992ff8c6d22389c2c3504e0",
+    "name": "Maximus Base",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xb7c9e99da8a857ce576a830a9c19312114d9de02",
+    "name": "Maximus Team",
+    "contractName": "Team",
+    "type": "erc20",
+    "abi": "team",
+    "codeHash": "0x8bcc21391f9306869a2d7528cfad21c96159c7a19f10e79df78e3492467c56db",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x9d93692e826a4bd9e903e2a27d7fbd1e116efdad",
+    "name": "Poly Maximus",
+    "contractName": "PolyMaximus",
+    "type": "erc20",
+    "abi": "polyMaximus",
+    "codeHash": "0x13f9451206b2077176f62eb997d012e41df84490b91345c84748276ba07f6be6",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "name": "Wrapped Ether",
+    "contractName": "WETH9",
+    "type": "erc20",
+    "abi": "weth",
+    "codeHash": "0xd0a06b12ac47863b5c7be4185c2deaad1c61557033f56c7d4ea74429cbb25e23",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+    "name": "USD Coin",
+    "contractName": "FiatTokenProxy",
+    "type": "erc20",
+    "abi": "usdc",
+    "implementation": "0x43506849d7c04f9138d1a2050bbf3a0c054402dd",
+    "codeHash": "0xd80d4b7c890cb9d6a4893e6b52bc34b56b25335cb13716e0d1d31383e6b41505",
+    "implementationCodeHash": "0xcdfb7d322961af3acae7a8f7ee8b69c205b36f576cc5b077f170c7eb8ecbe3ea",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x6b175474e89094c44da98b954eedeac495271d0f",
+    "name": "Dai Stablecoin",
+    "contractName": "Dai",
+    "type": "erc20",
+    "abi": "dai",
+    "codeHash": "0x4e36f96ee1667a663dfaac57c4d185a0e369a3a217e0079d49620f34f85d1ac7",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3",
+    "name": "HEX Stake Instance",
+    "contractName": "HEXStakeInstanceManager",
+    "type": "erc721",
+    "abi": "hexStakeInstanceManager",
+    "codeHash": "0x419abbb29ff30acd3a97f1d88cd65f5bb78c826a9b1c6aae43c5337fec266837",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x2520e62474ba3085693f856b3e93fa6c92a4ef48",
+    "name": "We Are All the SA",
+    "contractName": "WeAreAllTheSA",
+    "type": "erc721",
+    "abi": "weAreAllTheSA",
+    "codeHash": "0xce9c4e4d77afe2abe4bc924bd6806b16e45a64b1bc448db709abeb39a3281ad0"
+  },
+  {
+    "chainId": 1,
+    "address": "0xca11bde05977b3631167028862be2a173976ca11",
+    "name": "Multicall3",
+    "contractName": "Multicall3",
+    "type": "contract",
+    "abi": "multicall3",
+    "codeHash": "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891"
+  },
+  {
+    "chainId": 1,
+    "address": "0x992678ad242230dd795107fee8b572e27083002a",
+    "name": "BASE Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 1,
+    "address": "0x3778b2e2d6ade902058fa4e82424f1a376a3d417",
+    "name": "BASE Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 1,
+    "address": "0x4c03598b0347c571c71b440f8ebd522553a2cb1b",
+    "name": "BASE Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x7f343c25a6fd8ce5fac441cff22be3758ebe1e04",
+    "name": "TRIO Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 1,
+    "address": "0xd71de2f590c59d3bec80b5c69898aafaa2ab53a9",
+    "name": "TRIO Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 1,
+    "address": "0xa5dc9ae34ab52d877a5727d106e36318aa59e50b",
+    "name": "TRIO Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x4497f24bc4096053c3a5687a051732731b3f631b",
+    "name": "LUCKY Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 1,
+    "address": "0xe6b296485c2b31d060a6f75d1e9fcc870997bba3",
+    "name": "LUCKY Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 1,
+    "address": "0x9f17805c3713a2cf3e710aa7dce5a2cfb74e9972",
+    "name": "LUCKY Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x196e5f240d26969cfef464e80c6e423620cc7e40",
+    "name": "DECI Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 1,
+    "address": "0xfc9664af5f73d0f347e51cd213b7378b6e7ecaeb",
+    "name": "DECI Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 1,
+    "address": "0x9844b2bd1e05f04a173edf6ee4cc83d52350b664",
+    "name": "DECI Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 1,
+    "address": "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640",
+    "name": "Uniswap V3 USDC/WETH",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0xa981b66c747a3d9fa29d7e200d5faaa2826960523d0e5a0df8148e8868c480b4",
+    "tokens": [
+      "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+    ],
+    "fee": 500
+  },
+  {
+    "chainId": 1,
+    "address": "0x9e0905249ceefffb9605e034b534544684a58be6",
+    "name": "Uniswap V3 HEX/WETH",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0xbfd2b15c048e5c9787b4e20bf590a4c676b1811a854fd1767bb138eefa6e3105",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+    ],
+    "fee": 3000
+  },
+  {
+    "chainId": 1,
+    "address": "0x035a397725d3c9fc5ddd3e56066b7b64c749014e",
+    "name": "Uniswap V2 HEX/HDRN",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x3819f64f282bf135d62168c1e513280daf905e06"
+    ]
+  },
+  {
+    "chainId": 1,
+    "address": "0xbaaf3b7a0b9de67de3097420d31800a885db6b41",
+    "name": "Uniswap V2 HEX/ICSA",
+    "contractName": "UniswapV2Pair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0x5b83bdbcc56b2e630f2807bbadd2b0c21619108066b92a58de081261089e9ce5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+    "name": "HEX",
+    "contractName": "HEX",
+    "type": "erc20",
+    "abi": "hex",
+    "codeHash": "0x072dc3ede6578c96b5b547786fa670d627a18c956b0993a19c4435b8999563a6",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x3819f64f282bf135d62168c1e513280daf905e06",
+    "name": "Hedron",
+    "contractName": "Hedron",
+    "type": "erc20",
+    "abi": "hedron",
+    "codeHash": "0x9705ad7078595d15586bcfaa2cc367f191909f927f62c8d7e5445aa584e0d426",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xfc4913214444af5c715cc9f7b52655e788a569ed",
+    "name": "Icosa",
+    "contractName": "Icosa",
+    "type": "erc20",
+    "abi": "icosa",
+    "codeHash": "0xb19f550b35e02606d69542b73994ba1722082d1f5b8f50ffdbf3b8fa97f252df",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8",
+    "name": "Communis",
+    "contractName": "Communis",
+    "type": "erc20",
+    "abi": "communis",
+    "codeHash": "0x7db9a94e27f245936f2ae956fc3c7931e3087fdb2628fae0afe0968141e0af3c",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+    "name": "Maximus",
+    "contractName": "Maximus",
+    "type": "erc20",
+    "abi": "maximus",
+    "codeHash": "0x84e71dd29ffafdbd5a6d9337671f8d12ca2e7082c0b91933c8015bc512f4fe79",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6",
+    "name": "Maximus Decimus",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140",
+    "name": "Maximus Lucky",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xf55cd1e399e1cc3d95303048897a680be3313308",
+    "name": "Maximus Trio",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xe9f84d418b008888a992ff8c6d22389c2c3504e0",
+    "name": "Maximus Base",
+    "contractName": "PerpetualPool",
+    "type": "erc20",
+    "abi": "perpetualPool",
+    "codeHash": "0x548f6d8bef9ab0b9a0f425240e1c95cdb2076f3d6c6df85c7433ad021b3cae68",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xb7c9e99da8a857ce576a830a9c19312114d9de02",
+    "name": "Maximus Team",
+    "contractName": "Team",
+    "type": "erc20",
+    "abi": "team",
+    "codeHash": "0x8bcc21391f9306869a2d7528cfad21c96159c7a19f10e79df78e3492467c56db",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x9d93692e826a4bd9e903e2a27d7fbd1e116efdad",
+    "name": "Poly Maximus",
+    "contractName": "PolyMaximus",
+    "type": "erc20",
+    "abi": "polyMaximus",
+    "codeHash": "0x13f9451206b2077176f62eb997d012e41df84490b91345c84748276ba07f6be6",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x95b303987a60c71504d99aa1b13b4da07b0790ab",
+    "name": "PulseX",
+    "contractName": "PulseX",
+    "type": "erc20",
+    "abi": "pulseXToken",
+    "codeHash": "0x1708627a8bae161fc2cbb85a3acc6e6b15c298e1dc41f9624c25a35638150c3c",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x2fa878ab3f87cc1c9737fc071108f904c0b0c95d",
+    "name": "Incentive",
+    "contractName": "Incentive",
+    "type": "erc20",
+    "abi": "pulseXToken",
+    "codeHash": "0x2f96a22dfc774288303b34d1bb4f743821296fe0a65660abd0f4ca2729ff809c",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "name": "Wrapped Pulse",
+    "contractName": "WPLS",
+    "type": "erc20",
+    "abi": "wpls",
+    "codeHash": "0x20d9ee27769dc319fdba929c8e2d7d872915cd9b1a44413983b1dcec341ae72e",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xefd766ccb38eaf1dfd701853bfce31359239f305",
+    "name": "Dai Stablecoin from Ethereum",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3",
+    "name": "HEX Stake Instance",
+    "contractName": "HEXStakeInstanceManager",
+    "type": "erc721",
+    "abi": "hexStakeInstanceManager",
+    "codeHash": "0x419abbb29ff30acd3a97f1d88cd65f5bb78c826a9b1c6aae43c5337fec266837",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x2520e62474ba3085693f856b3e93fa6c92a4ef48",
+    "name": "We Are All the SA",
+    "contractName": "WeAreAllTheSA",
+    "type": "erc721",
+    "abi": "weAreAllTheSA",
+    "codeHash": "0xce9c4e4d77afe2abe4bc924bd6806b16e45a64b1bc448db709abeb39a3281ad0"
+  },
+  {
+    "chainId": 369,
+    "address": "0xca11bde05977b3631167028862be2a173976ca11",
+    "name": "Multicall3",
+    "contractName": "Multicall3",
+    "type": "contract",
+    "abi": "multicall3",
+    "codeHash": "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891"
+  },
+  {
+    "chainId": 369,
+    "address": "0x992678ad242230dd795107fee8b572e27083002a",
+    "name": "BASE Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 369,
+    "address": "0x3778b2e2d6ade902058fa4e82424f1a376a3d417",
+    "name": "BASE Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 369,
+    "address": "0x4c03598b0347c571c71b440f8ebd522553a2cb1b",
+    "name": "BASE Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x7f343c25a6fd8ce5fac441cff22be3758ebe1e04",
+    "name": "TRIO Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 369,
+    "address": "0xd71de2f590c59d3bec80b5c69898aafaa2ab53a9",
+    "name": "TRIO Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 369,
+    "address": "0xa5dc9ae34ab52d877a5727d106e36318aa59e50b",
+    "name": "TRIO Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x4497f24bc4096053c3a5687a051732731b3f631b",
+    "name": "LUCKY Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 369,
+    "address": "0xe6b296485c2b31d060a6f75d1e9fcc870997bba3",
+    "name": "LUCKY Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 369,
+    "address": "0x9f17805c3713a2cf3e710aa7dce5a2cfb74e9972",
+    "name": "LUCKY Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 369,
+    "address": "0x196e5f240d26969cfef464e80c6e423620cc7e40",
+    "name": "DECI Diamond Hands Club",
+    "contractName": "DiamondHandsClub",
+    "type": "contract",
+    "abi": "diamondHandsClub",
+    "codeHash": "0x758090c187526fd5127eae1de755346057a87e19b75fdc96d14fcfad0b972ead"
+  },
+  {
+    "chainId": 369,
+    "address": "0xfc9664af5f73d0f347e51cd213b7378b6e7ecaeb",
+    "name": "DECI Reward Bucket",
+    "contractName": "RewardBucket",
+    "type": "contract",
+    "abi": "rewardBucket",
+    "codeHash": "0x43fcb46c1549e7f19b8fcaac9ff9a459431f8d70d5477acaf7a0c38919afcf64"
+  },
+  {
+    "chainId": 369,
+    "address": "0x9844b2bd1e05f04a173edf6ee4cc83d52350b664",
+    "name": "DECI Reward Distributor",
+    "contractName": "RewardDistributor",
+    "type": "contract",
+    "abi": "rewardDistributor",
+    "codeHash": "0x00e252da908f2798958f8fb31a1bbaf820dd12f3ec01ed787a138e4a9006b48a",
+    "unverified": true
+  },
+  {
+    "chainId": 369,
+    "address": "0xe56043671df55de5cdf8459710433c10324de0ae",
+    "name": "PulseX V1 WPLS/DAI",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+      "0xefd766ccb38eaf1dfd701853bfce31359239f305"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0xf1f4ee610b2babb05c635f726ef8b0c568c8dc65",
+    "name": "PulseX V1 HEX/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0xa67f04e03194f3a1064f4ff4ff0f0f0144fd5eff",
+    "name": "PulseX V2 HEX/HDRN",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x3819f64f282bf135d62168c1e513280daf905e06"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0xe5bb65e7a384d2671c96cfe1ee9663f7b03a573e",
+    "name": "PulseX V2 HEX/ICSA",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x21c766831eac0afa32865c8d96c2b2d42bed5d0b",
+    "name": "PulseX V1 WPLS/TEAM",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+      "0xb7c9e99da8a857ce576a830a9c19312114d9de02"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x1b45b9148791d3a104184cd5dfe5ce57193a3ee9",
+    "name": "PulseX V1 PLSX/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x95b303987a60c71504d99aa1b13b4da07b0790ab",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0xf808bb6265e9ca27002c0a04562bf50d4fe37eaa",
+    "name": "PulseX V1 INC/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x2fa878ab3f87cc1c9737fc071108f904c0b0c95d",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ]
+  }
+]

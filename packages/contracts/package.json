@@ -1,0 +1,46 @@
+{
+  "name": "@heartican/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Token list, contract index, ABIs and logos for HEX and related contracts on Ethereum and PulseChain.",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./abis": {
+      "types": "./dist/abis/index.d.ts",
+      "default": "./dist/abis/index.js"
+    },
+    "./tokens.json": "./src/tokens.json",
+    "./contracts.json": "./src/contracts.json",
+    "./blockchains/*": "./blockchains/*"
+  },
+  "files": [
+    "blockchains",
+    "dist",
+    "src/*.json",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "verify:contracts": "bun verify/cli.ts"
+  },
+  "devDependencies": {
+    "@heartican/tsconfig": "workspace:*",
+    "@types/node": "^24.19.5",
+    "@uniswap/token-lists": "1.0.0-beta.35",
+    "ajv": "^8.21.0",
+    "ajv-formats": "^3.0.1",
+    "typescript": "^6.0.3",
+    "viem": "^2.58.15",
+    "vitest": "^4.1.12"
+  }
+}
