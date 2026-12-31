@@ -10,10 +10,17 @@ import { queryClient } from "../lib/query-client";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { denomination, language } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
+import { useStakedAmounts } from "../lib/stake-query";
 import { tokenColor } from "../lib/token-colors";
 import { useHydrated } from "../lib/use-hydrated";
-import { type Slice, toSlices, valuePortfolio } from "../lib/valuation";
+import {
+  priceBySymbol,
+  type Slice,
+  toSlices,
+  valuePortfolio,
+} from "../lib/valuation";
 import { config } from "../lib/wagmi";
+import { chainName } from "./asset";
 import { AssetList } from "./asset-list";
 import { WalletActions } from "./wallet-actions";
 import "./portfolio.css";
@@ -127,18 +134,31 @@ function PortfolioCard() {
   const reads = useSnapshots(accounts);
 
   const snapshots = reads.flatMap(({ query }) => query.data ?? []);
+  const staked = useStakedAmounts(accounts, snapshots);
+  const priceOf = priceBySymbol(snapshots);
+  const all = [
+    ...reads.map(({ query, chain }) => ({ query, chainId: chain?.id })),
+    ...staked.reads,
+  ];
   const failed = portfolioChains.filter(({ id }) =>
-    reads.some(
-      ({ chain, query }) => chain?.id === id && query.isError && !query.data,
+    all.some(
+      ({ chainId, query }) => chainId === id && query.isError && !query.data,
     ),
   );
   const loading =
     !hydrated ||
     status === "reconnecting" ||
-    reads.some(({ query }) => query.isPending);
-  const valuation = valuePortfolio(snapshots);
+    all.some(({ query }) => query.isPending);
+  const valuation = valuePortfolio(snapshots, staked.amounts, priceOf);
   const connected = address && getAddress(address);
   const slices = toSlices(valuation);
+  // A token can have a price on one chain and none on the other.
+  const uncounted = valuation.holdings.flatMap(({ symbol, usd, chains }) => {
+    const missing = chains.filter((chain) => chain.usd === undefined);
+    if (missing.length === 0) return [];
+    const networks = missing.map(({ chainId }) => chainName(chainId));
+    return usd === undefined ? symbol : `${symbol} (${networks.join(", ")})`;
+  });
   // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
   const ready = snapshots.length > 0;
 
@@ -166,20 +186,14 @@ function PortfolioCard() {
                 : accounts.length === 0
                   ? t("connectToSee")
                   : ready &&
-                    (valuation.unpriced.length > 0
-                      ? t("noPrices")
-                      : t("noTokens"))}
+                    (uncounted.length > 0 ? t("noPrices") : t("noTokens"))}
             </p>
           </>
         )}
         <WalletActions shown={!loading && accounts.length === 0} />
-        {ready && valuation.unpriced.length > 0 && (
+        {ready && uncounted.length > 0 && (
           <p className="portfolio-note">
-            {t("notCounted", {
-              symbols: [
-                ...new Set(valuation.unpriced.map(({ symbol }) => symbol)),
-              ].join(", "),
-            })}
+            {t("notCounted", { symbols: uncounted.join(", ") })}
           </p>
         )}
         {!loading && failed.length > 0 && (
@@ -193,8 +207,7 @@ function PortfolioCard() {
               type="button"
               className="portfolio-retry"
               onClick={() => {
-                for (const { query } of reads)
-                  if (query.isError) query.refetch();
+                for (const { query } of all) if (query.isError) query.refetch();
               }}
             >
               {t("tryAgain")}
@@ -203,7 +216,8 @@ function PortfolioCard() {
         )}
       </section>
       <AssetList
-        valuation={valuation}
+        assets={valuation.holdings}
+        priceOf={priceOf}
         accounts={accounts}
         connected={connected}
         own={reads.flatMap(({ query, account }) =>

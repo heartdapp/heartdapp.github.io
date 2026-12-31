@@ -58,6 +58,8 @@ The header button opens a menu. Its connect screen lists installed wallets, Coin
 
 Wallets can also be saved by address, ENS name or QR code. They are kept in the browser's local storage, along with the settings. The balance and the asset list cover the connected wallet and the saved ones.
 
+Clicking an asset shows its chains and stakes. Stakes are read from HEX, Hedron, Icosa, Communis, Maximus and Diamond Hands in `apps/web/src/lib/stake-reads.ts`. Balances count them with what they have earned, less any late penalty. Everything is valued at its market price, from the pools in `packages/contracts/src/contracts.json`. That includes Maximus tokens, which can trade for less than the HEX behind them.
+
 The page has a content security policy in `apps/web/astro.config.ts`. A new server, such as another RPC endpoint, must be added there or the browser blocks it.
 
 ## Deploy

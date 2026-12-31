@@ -15,6 +15,11 @@ export const TOKEN_COLORS: Record<string, string> = {
   ICSA: "magenta",
   WPLS: "periwinkle",
   TEAM: "red",
+  MAXI: "indigo",
+  DECI: "coral",
+  LUCKY: "emerald",
+  TRIO: "teal",
+  BASE: "copper",
 };
 
 export const tokenColor = (symbol: string) =>

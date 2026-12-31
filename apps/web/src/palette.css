@@ -17,6 +17,12 @@
   --mint: #00ff99; /* PulseX mark on both sites, stop 1 */
   --green: #00ff55; /* PulseX mark on both sites, stop 2 */
 
+  /* Maximus pools, near their logos where the brand colors above leave room. */
+  --indigo: #4459dc; /* MAXI */
+  --emerald: #0fa347; /* LUCKY */
+  --teal: #1c8ca0; /* TRIO, whose logo is black */
+  --copper: #b5602f; /* BASE */
+
   --black: #000000; /* Both sites, background */
   --ink: #111111; /* hex.com, page */
   --plum: #141222; /* hex.com, section */

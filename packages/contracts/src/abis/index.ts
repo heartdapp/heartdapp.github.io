@@ -10,6 +10,7 @@ export { hexStakeInstanceManagerAbi } from "./hex-stake-instance-manager.js";
 export { icosaAbi } from "./icosa.js";
 export { maximusAbi } from "./maximus.js";
 export { multicall3Abi } from "./multicall3.js";
+export { nineMmV3PoolAbi } from "./nine-mm-v3-pool.js";
 export { perpetualPoolAbi } from "./perpetual-pool.js";
 export { polyMaximusAbi } from "./poly-maximus.js";
 export { pulseXPairAbi } from "./pulsex-pair.js";

@@ -20,8 +20,9 @@ const multicallAbi = parseAbi([
 const pairAbi = parseAbi([
   "function getReserves() view returns (uint112, uint112, uint32)",
 ]);
+// 9mm's fee is a uint32, where Uniswap's is a uint8.
 const v3Abi = parseAbi([
-  "function slot0() view returns (uint160, int24, uint16, uint16, uint16, uint8, bool)",
+  "function slot0() view returns (uint160, int24, uint16, uint16, uint16, uint32, bool)",
 ]);
 
 export const portfolioChains = [
@@ -49,8 +50,9 @@ export async function readSnapshot(
 ): Promise<ChainSnapshot> {
   const tokens = tokensOn(chainId);
   const pools = poolsOn(chainId);
-  const v3Pools = pools.filter((pool) => pool.abi === "uniswapV3Pool");
-  const pairs = pools.filter((pool) => pool.abi !== "uniswapV3Pool");
+  // Only V3 pools list a fee.
+  const v3Pools = pools.filter((pool) => pool.fee !== undefined);
+  const pairs = pools.filter((pool) => pool.fee === undefined);
   const calls: ContractFunctionParameters[] = [
     {
       address: MULTICALL3,

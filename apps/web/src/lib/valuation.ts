@@ -21,21 +21,30 @@ export interface ChainAmount {
   usd?: number;
 }
 
+/** What stakes add to a token's balance on one chain. */
+export interface StakedAmount {
+  symbol: string;
+  chainId: number;
+  amount: number;
+}
+
+/** What a token costs on a chain, or nothing when it has no price there. */
+export type PriceOf = (chainId: number, symbol: string) => number | undefined;
+
 export interface Holding {
   symbol: string;
-  usd: number;
+  /** What it is worth on the chains where it has a price. Missing when none has one. */
+  usd?: number;
   /** Whole tokens, added up across chains. */
   amount: number;
-  /** The same total by chain. A token's price can differ between them. */
+  /** The same total by chain. A token's price can differ between them, or be missing on one. */
   chains: ChainAmount[];
 }
 
 export interface Valuation {
-  /** Largest first. A symbol held on both chains counts once. */
+  /** One for each symbol, however many chains it is on. Largest value first, then those without a price. */
   holdings: Holding[];
   total: number;
-  /** Tokens held that no pool in the index can price. One chain's version can have a price when the other's has none. */
-  unpriced: { symbol: string; chainId: number; amount: number }[];
 }
 
 const decimals = new Map(
@@ -101,81 +110,86 @@ export function priceTokens({
   return prices;
 }
 
-export function valuePortfolio(snapshots: ChainSnapshot[]): Valuation {
-  const bySymbol = new Map<string, Holding>();
-  const unpriced = new Map<string, Valuation["unpriced"][number]>();
-  for (const snapshot of snapshots) {
-    const { chainId, native, balances } = snapshot;
-    const prices = priceTokens(snapshot);
-    const add = (
-      symbol: string,
-      balance: bigint,
-      units: number,
-      price: number | undefined,
-    ) => {
-      if (balance === 0n) return;
-      const amount = Number(formatUnits(balance, units));
-      if (price === undefined) {
-        const key = `${chainId}_${symbol}`;
-        const held = unpriced.get(key)?.amount ?? 0;
-        unpriced.set(key, { symbol, chainId, amount: held + amount });
-        return;
-      }
-      const usd = amount * price;
-      const held = bySymbol.get(symbol) ?? {
-        symbol,
-        usd: 0,
-        amount: 0,
-        chains: [],
-      };
-      const here = held.chains.find((chain) => chain.chainId === chainId);
-      bySymbol.set(symbol, {
-        symbol,
-        usd: held.usd + usd,
-        amount: held.amount + amount,
-        chains: [
-          ...held.chains.filter((chain) => chain !== here),
-          {
-            chainId,
-            amount: (here?.amount ?? 0) + amount,
-            usd: (here?.usd ?? 0) + usd,
-          },
-        ],
-      });
-    };
-    add(native.symbol, native.balance, 18, prices.get(native.wrapped));
-    for (const token of tokensOn(chainId)) {
-      add(
-        token.symbol,
-        balances.get(token.address) ?? 0n,
-        token.decimals,
-        prices.get(token.address),
-      );
+/** What tokens trade for. */
+export function priceBySymbol(snapshots: ChainSnapshot[]): PriceOf {
+  const prices = new Map<string, number>();
+  const chains = new Map(snapshots.map((one) => [one.chainId, one]));
+  for (const [chainId, snapshot] of chains) {
+    const byAddress = priceTokens(snapshot);
+    const { native } = snapshot;
+    for (const { symbol, address } of [
+      { symbol: native.symbol, address: native.wrapped },
+      ...tokensOn(chainId),
+    ]) {
+      const price = byAddress.get(address);
+      if (price !== undefined) prices.set(`${chainId}_${symbol}`, price);
     }
   }
-  const holdings = [...bySymbol.values()].sort((a, b) => b.usd - a.usd);
+  return (chainId: number, symbol: string) =>
+    prices.get(`${chainId}_${symbol}`);
+}
+
+/** An asset's balance is what the wallets hold and what they have staked. Its value is always that amount at its price. */
+export function valuePortfolio(
+  snapshots: ChainSnapshot[],
+  staked: StakedAmount[] = [],
+  priceOf: PriceOf = priceBySymbol(snapshots),
+): Valuation {
+  const bySymbol = new Map<string, Holding>();
+  const add = ({ symbol, chainId, amount }: StakedAmount) => {
+    const held = bySymbol.get(symbol) ?? { symbol, amount: 0, chains: [] };
+    bySymbol.set(symbol, held);
+    let here = held.chains.find((chain) => chain.chainId === chainId);
+    if (!here) {
+      here = { chainId, amount: 0 };
+      held.chains.push(here);
+    }
+    const price = priceOf(chainId, symbol);
+    for (const total of [held, here]) {
+      total.amount += amount;
+      if (price !== undefined) total.usd = (total.usd ?? 0) + amount * price;
+    }
+  };
+  for (const { chainId, native, balances } of snapshots) {
+    const hold = (symbol: string, balance: bigint, units: number) => {
+      if (balance === 0n) return;
+      add({ symbol, chainId, amount: Number(formatUnits(balance, units)) });
+    };
+    hold(native.symbol, native.balance, 18);
+    for (const { symbol, address, decimals: units } of tokensOn(chainId))
+      hold(symbol, balances.get(address) ?? 0n, units);
+  }
+  staked.forEach(add);
+  const holdings = [...bySymbol.values()].sort(
+    (a, b) => (b.usd ?? -1) - (a.usd ?? -1),
+  );
   return {
     holdings,
-    total: holdings.reduce((sum, { usd }) => sum + usd, 0),
-    unpriced: [...unpriced.values()],
+    total: holdings.reduce((sum, { usd = 0 }) => sum + usd, 0),
   };
 }
 
-export interface Slice extends Omit<Holding, "amount" | "chains"> {
+/** A holding with a price on at least one chain. */
+export type PricedHolding = Holding & { usd: number };
+
+export interface Slice extends Omit<PricedHolding, "amount" | "chains"> {
   share: number;
   /** Missing for "Other", whose tokens cannot be added up. */
   amount?: number;
   /** The holdings inside "Other". */
-  includes?: Holding[];
+  includes?: PricedHolding[];
 }
 
 /** The largest holdings, then everything else as "Other", which is listed even when it is empty. */
 export function toSlices({ holdings, total }: Valuation, largest = 6): Slice[] {
   if (total <= 0) return [];
-  const slices: Slice[] = holdings
+  const priced = holdings.filter(
+    (holding): holding is PricedHolding => holding.usd !== undefined,
+  );
+  const slices: Slice[] = priced
     .slice(0, largest)
     .map((holding) => ({ ...holding, share: holding.usd / total }));
-  const includes = holdings.slice(largest);
+  const includes = priced.slice(largest);
   const usd = includes.reduce((sum, holding) => sum + holding.usd, 0);
   return [...slices, { symbol: "Other", usd, share: usd / total, includes }];
 }
