@@ -143,6 +143,170 @@
   },
   {
     "chainId": 1,
+    "address": "0x46f6e9bbcce8638b20ebbc83d33a2b5bfa9b7894",
+    "name": "HEX from PulseChain",
+    "symbol": "HEX",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xa882606494d86804b5514e07e6bd2d6a6ee6d68a",
+    "name": "Wrapped Pulse from PulseChain",
+    "contractName": "PermittableToken",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "codeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x52eb1cc878c40c436de5f70ef7ddc28b12e66a50",
+    "name": "Hedron from PulseChain",
+    "symbol": "HDRN",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x958bdc87c1491aefefc2525d3c282a77b0828765",
+    "name": "Icosa from PulseChain",
+    "symbol": "ICSA",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x209b3e21b661b6d4d7da6366f6aef477e7c51519",
+    "name": "Communis from PulseChain",
+    "symbol": "COM",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x6b66af50649801ebe8f00d5f9016b9f76b420dbb",
+    "name": "Maximus from PulseChain",
+    "symbol": "MAXI",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x1809e6dcdd11203a923d7cc4773a5c08ab7e1f1c",
+    "name": "Maximus Decimus from PulseChain",
+    "symbol": "DECI",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xe64a92b95c764411a070a0213c4df0b11a95e9b5",
+    "name": "Maximus Lucky from PulseChain",
+    "symbol": "LUCKY",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x7f63be6483749db62cdf5a37b16e6d587be00e21",
+    "name": "Maximus Trio from PulseChain",
+    "symbol": "TRIO",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x91ae2cbb9c132b5e1e8eb4bf62aa1cd142a6dc37",
+    "name": "Maximus Base from PulseChain",
+    "symbol": "BASE",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0xa53d1243e13be8956b4adba6bfdd026dadd97655",
+    "name": "Poly Maximus from PulseChain",
+    "symbol": "POLY",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x4ac429a7cdf2b533e2c0cff1b017f2c344e864e2",
+    "name": "PulseX from PulseChain",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
+    "address": "0x30b818b381e5b7fd7172f097a11b3b23656d4403",
+    "name": "Incentive from PulseChain",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 1,
     "address": "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3",
     "name": "HEX Stake Instance",
     "contractName": "HEXStakeInstanceManager",
@@ -283,6 +447,57 @@
   },
   {
     "chainId": 1,
+    "address": "0x17bf9b6fda622818f6035fcfd3cf5ba6df72ee81",
+    "name": "TEAM Reward Distributor",
+    "contractName": "StakeRewardDistribution",
+    "type": "contract",
+    "abi": "teamRewardDistributor",
+    "codeHash": "0x35a448a02a0f81a71c147a1919a48b140af60aa5160ce08608ca7e8ff0042486"
+  },
+  {
+    "chainId": 1,
+    "address": "0xd0764fae29e0a6a96ff685f71cfc685456d5636c",
+    "name": "PulseChain Bridge Messages",
+    "contractName": "EternalStorageProxy",
+    "type": "contract",
+    "abi": "foreignAmb",
+    "implementation": "0xe98699957d3504acd57fff861e4b77b57eb02467",
+    "codeHash": "0xc198c2dd8656b9c98c4da0282125e803af3464670db395ae0f07146b05411e2d",
+    "implementationCodeHash": "0xb270e2e602a5fcc34817bde51e44d4b6883fcfafcd22e285f235a8dfb4f0da8c"
+  },
+  {
+    "chainId": 1,
+    "address": "0x1715a3e4a142d8b698131108995174f37aeba10d",
+    "name": "PulseChain Bridge Tokens",
+    "contractName": "EternalStorageProxy",
+    "type": "contract",
+    "abi": "foreignOmnibridge",
+    "implementation": "0xb7df1e00ae030e966e635ede273625240546b873",
+    "codeHash": "0xbc28aa9351edc42a2d39d760127f011ebb10d4d18644f704e38426dbdf562256",
+    "implementationCodeHash": "0x52f1759279786096e8099866452747cdda4283ab2f6a42334ae0666ff197c183"
+  },
+  {
+    "chainId": 1,
+    "address": "0xe20e337db2a00b1c37139c873b92a0aad3f468bf",
+    "name": "PulseChain Bridge PLS",
+    "contractName": "EternalStorageProxy",
+    "type": "contract",
+    "abi": "foreignPlsOmnibridge",
+    "implementation": "0xb825fd1e322061aac2ac8b3cde4ce18b93fae276",
+    "codeHash": "0x0ba234b5b2d8b093170de9698c276a0d5bc69704d2631020acd6a1fa591300cf",
+    "implementationCodeHash": "0xf392ac6b61281beb7a212c774ec8d826b94a5d2c0403b268c61b097dca0768c1"
+  },
+  {
+    "chainId": 1,
+    "address": "0x8ac4ae65b3656e26dc4e0e69108b392283350f55",
+    "name": "PulseChain Bridge ETH Router",
+    "contractName": "WETHOmnibridgeRouter",
+    "type": "contract",
+    "abi": "wethOmnibridgeRouter",
+    "codeHash": "0x9acd4852ff84564e8b563f9e05814c4dc0ae1dafb2a3abdda0e7ddc4e0a74c3a"
+  },
+  {
+    "chainId": 1,
     "address": "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640",
     "name": "Uniswap V3 USDC/WETH",
     "contractName": "UniswapV3Pool",
@@ -390,6 +605,47 @@
       "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
       "0xfc4913214444af5c715cc9f7b52655e788a569ed"
     ]
+  },
+  {
+    "chainId": 1,
+    "address": "0x8ffdc8c69e1c1afdbd4d37e9df98eba3e3aca92d",
+    "name": "9inch HEX/COM",
+    "contractName": "NineInchPair",
+    "type": "pool",
+    "abi": "uniswapV2Pair",
+    "codeHash": "0xae70832ee576a2f2f46134450f5781b1d3d973449afb26c19f35140a0f245cc5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8"
+    ]
+  },
+  {
+    "chainId": 1,
+    "address": "0x8cd6c8c449918d92d2ad4658c32f2e2ff1e7096d",
+    "name": "Uniswap V3 WPLS/WETH",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x235b41efed9f61abaf15f73222a13f0558042c6920d3777fe06ceeb0811f08ce",
+    "tokens": [
+      "0xa882606494d86804b5514e07e6bd2d6a6ee6d68a",
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+    ],
+    "fee": 10000
+  },
+  {
+    "chainId": 1,
+    "address": "0x437f0af3fc57b0b17022b1bf2898d4338b8a4a47",
+    "name": "Uniswap V3 pHEX/WETH",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x223388e9e717dc7b5d2d4970ae245fb6a9feae4d8efc080cd6485c0cdd3bbaee",
+    "tokens": [
+      "0x46f6e9bbcce8638b20ebbc83d33a2b5bfa9b7894",
+      "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+    ],
+    "fee": 10000
   },
   {
     "chainId": 369,
@@ -545,6 +801,173 @@
   },
   {
     "chainId": 369,
+    "address": "0x57fde0a71132198bbec939b98976993d8d89d225",
+    "name": "HEX from Ethereum",
+    "symbol": "HEX",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07",
+    "name": "USD Coin from Ethereum",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c",
+    "name": "Wrapped Ether from Ethereum",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xabf663531fa10ab8116cbf7d5c6229b018a26ff9",
+    "name": "Hedron from Ethereum",
+    "symbol": "HDRN",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xb4d363d5df85f0fbc746c236fd410d82bf856f78",
+    "name": "Icosa from Ethereum",
+    "symbol": "ICSA",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x0195d5990a7d6d7ee7a3a4610e357bb660494ba0",
+    "name": "Communis from Ethereum",
+    "symbol": "COM",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x352511c9bc5d47dbc122883ed9353e987d10a3ba",
+    "name": "Maximus from Ethereum",
+    "symbol": "MAXI",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x189a3ca3cc1337e85c7bc0a43b8d3457fd5aae89",
+    "name": "Maximus Decimus from Ethereum",
+    "symbol": "DECI",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x8924f56df76ca9e7babb53489d7bef4fb7caff19",
+    "name": "Maximus Lucky from Ethereum",
+    "symbol": "LUCKY",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x0f3c6134f4022d85127476bc4d3787860e5c5569",
+    "name": "Maximus Trio from Ethereum",
+    "symbol": "TRIO",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xda073388422065fe8d3b5921ec2ae475bae57bed",
+    "name": "Maximus Base from Ethereum",
+    "symbol": "BASE",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xe986610b69d362493bba34fbbca98db430643db9",
+    "name": "Maximus Team from Ethereum",
+    "symbol": "TEAM",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0xaeb31a146c8968f1cdf324262bcfad4166800983",
+    "name": "Poly Maximus from Ethereum",
+    "symbol": "POLY",
+    "contractName": "TokenProxy",
+    "type": "erc20",
+    "abi": "bridgedToken",
+    "implementation": "0x539a69de74e9ed69fbe7f909fa935d05b8caba11",
+    "codeHash": "0x22326b7a3045f19affb31164e37f6532e1c511dc782c483c66bd7fe40fbdf0f9",
+    "implementationCodeHash": "0x57a73a555fee21aa544bcd2feeba6033020677d82977701a78e89b7da0f45b08",
+    "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
     "address": "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3",
     "name": "HEX Stake Instance",
     "contractName": "HEXStakeInstanceManager",
@@ -685,6 +1108,75 @@
   },
   {
     "chainId": 369,
+    "address": "0x17bf9b6fda622818f6035fcfd3cf5ba6df72ee81",
+    "name": "TEAM Reward Distributor",
+    "contractName": "StakeRewardDistribution",
+    "type": "contract",
+    "abi": "teamRewardDistributor",
+    "codeHash": "0x35a448a02a0f81a71c147a1919a48b140af60aa5160ce08608ca7e8ff0042486"
+  },
+  {
+    "chainId": 369,
+    "address": "0x6ef79fd6f9f840264332884240539ed7a2da8b2b",
+    "name": "PulseChain Bridge Messages",
+    "contractName": "EternalStorageProxy",
+    "type": "contract",
+    "abi": "homeAmb",
+    "implementation": "0xd346c53c659d9d1dae7a915dd2e6bfeab5cb50b8",
+    "codeHash": "0xc198c2dd8656b9c98c4da0282125e803af3464670db395ae0f07146b05411e2d",
+    "implementationCodeHash": "0x0e6e6a836b0cddb4e528a402e746df548305de9fdbacfa8c708e172319ab820f"
+  },
+  {
+    "chainId": 369,
+    "address": "0x4fd0aaa7506f3d9cb8274bdb946ec42a1b8751ef",
+    "name": "PulseChain Bridge Tokens",
+    "contractName": "EternalStorageProxy",
+    "type": "contract",
+    "abi": "homeOmnibridge",
+    "implementation": "0xe64b29deb76616ff5a39e48ea33352dff62a72e4",
+    "codeHash": "0xbc28aa9351edc42a2d39d760127f011ebb10d4d18644f704e38426dbdf562256",
+    "implementationCodeHash": "0x1090705934c60b7b02474c1e3c937ceb7527b161dfa7d8117a9b77951215e848"
+  },
+  {
+    "chainId": 369,
+    "address": "0x0e18d0d556b652794ef12bf68b2dc857ef5f3996",
+    "name": "PulseChain Bridge PLS",
+    "contractName": "EternalStorageProxy",
+    "type": "contract",
+    "abi": "homePlsOmnibridge",
+    "implementation": "0xe38a267501c29347b4b430e70e5b355fc1170faa",
+    "codeHash": "0x0ba234b5b2d8b093170de9698c276a0d5bc69704d2631020acd6a1fa591300cf",
+    "implementationCodeHash": "0xc5e51ccd500cfeb69cc3eea10cce53dbb9653486d25499aedc813dad78e1abcc"
+  },
+  {
+    "chainId": 369,
+    "address": "0xf868da5a5d5f799cee2205d8fd1f5ad2c4a28499",
+    "name": "PulseChain Bridge PLS Router",
+    "contractName": "WPLSOmnibridgeRouter",
+    "type": "contract",
+    "abi": "wplsOmnibridgeRouter",
+    "codeHash": "0xf6e0823c33f51c5f8b6ecb575ca0783b6a3669cecd980c93b6b75a325ad96b45"
+  },
+  {
+    "chainId": 369,
+    "address": "0xba86ca0aeca30247f9e2fd8736879997bcd01dc4",
+    "name": "PulseChain Bridge Token Fees",
+    "contractName": "OmnibridgeFeeManager",
+    "type": "contract",
+    "abi": "omnibridgeFeeManager",
+    "codeHash": "0x668981e9ea85f6aa2d229f1aac90d6cf38287233425223a1a1af7a4e14787569"
+  },
+  {
+    "chainId": 369,
+    "address": "0x91fd47afcd18b1cc574e7a4bc9997beab11e6911",
+    "name": "PulseChain Bridge PLS Fees",
+    "contractName": "OmnibridgeFeeManager",
+    "type": "contract",
+    "abi": "omnibridgeFeeManager",
+    "codeHash": "0x62571cc998ca59df17c1a8b53dcee6765af43b5585b5ff9eb6d5e70c58b25b3a"
+  },
+  {
+    "chainId": 369,
     "address": "0xe56043671df55de5cdf8459710433c10324de0ae",
     "name": "PulseX V1 WPLS/DAI",
     "contractName": "PulseXPair",
@@ -733,6 +1225,19 @@
     "tokens": [
       "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
       "0xfc4913214444af5c715cc9f7b52655e788a569ed"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x5adbcc7885311fc621b3ac59d685b355ae4507f5",
+    "name": "PulseX V2 HEX/COM",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8"
     ]
   },
   {
@@ -843,6 +1348,32 @@
     "tokens": [
       "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
       "0xe9f84d418b008888a992ff8c6d22389c2c3504e0"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x42abdfdb63f3282033c766e72cc4810738571609",
+    "name": "PulseX V1 WETH/WPLS",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x2b04db39bbbe4838f8dbb7b621b8d49a30d97ac772f095a87ec401ff878d4b10",
+    "tokens": [
+      "0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c",
+      "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x922723fc4de3122f7dc837e2cd2b82dce9da81d2",
+    "name": "PulseX V2 HEX/eHEX",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x57fde0a71132198bbec939b98976993d8d89d225"
     ]
   }
 ]

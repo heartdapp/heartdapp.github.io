@@ -17,7 +17,7 @@ export interface TokenInfo {
   isStablecoin: boolean;
 }
 
-// By symbol, like the portfolio's holdings. The list has Ethereum first, so its names are used.
+// By symbol, like the portfolio's holdings. A token's own chain names it, not the bridge's copy of it.
 const tokens = new Map<string, TokenInfo>([
   [
     "ETH",
@@ -32,7 +32,15 @@ const tokens = new Map<string, TokenInfo>([
     },
   ],
 ]);
-for (const { chainId, address, symbol, name, tags } of tokenList.tokens) {
+const isCopy = ({ tags }: { tags: string[] }) =>
+  Number(tags.includes("bridged"));
+for (const {
+  chainId,
+  address,
+  symbol,
+  name,
+  tags,
+} of tokenList.tokens.toSorted((a, b) => isCopy(a) - isCopy(b))) {
   if (tokens.has(symbol)) continue;
   const chain = chainId === 1 ? "ethereum" : "pulsechain";
   tokens.set(symbol, {

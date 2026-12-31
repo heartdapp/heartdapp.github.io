@@ -75,7 +75,7 @@ export function DrawerScreen({
         {/* Only the active title may name the drawer. */}
         {active ? <Drawer.Title>{title}</Drawer.Title> : <h2>{title}</h2>}
       </div>
-      {children}
+      <div className="drawer-body">{children}</div>
     </section>
   );
 }

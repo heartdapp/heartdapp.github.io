@@ -2,26 +2,32 @@ import { useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import type { SendDraft } from "../lib/send";
 import { portfolioChains } from "../lib/snapshot";
-import { useAssetStakes } from "../lib/stake-query";
+import { usePoolShares } from "../lib/stake-query";
+import { STAKEABLE } from "../lib/stakes";
 import { balancesOf, chainsOf } from "../lib/transfer";
 import type { ChainSnapshot, Holding, PriceOf } from "../lib/valuation";
-import { AssetPanel } from "./asset-panel";
+import { type AssetAction, AssetActions, AssetPanel } from "./asset-panel";
 import { DrawerScreens, useScreens } from "./floating-drawer";
 import { ReceivePanel } from "./receive-panel";
 import { ScanPanel } from "./scan-panel";
+import { SendFromPanel, SendToPanel } from "./send-options";
 import { SendPanel } from "./send-panel";
-import { StakesPanel } from "./stakes";
+import { StakePanel } from "./stake-panels";
 
-type View = "asset" | "stakes" | "send" | "receive" | "scan";
+type View = "asset" | "stake" | "send" | "from" | "to" | "receive" | "scan";
 
-const TITLES: Record<Exclude<View, "asset" | "stakes">, MessageKey> = {
+const TITLES: Record<Exclude<View, "asset">, MessageKey> = {
+  stake: "stake",
   send: "send",
+  from: "from",
+  to: "to",
   receive: "receive",
   scan: "scanTitle",
 };
 
-/** An asset's balance, chains, stakes and actions. Stakes, Send and Receive push their own screens. */
+/** A token's balance, chains and actions. Stake, Send and Receive push their own screens. */
 export function AssetScreens({
   asset,
   priceOf,
@@ -38,11 +44,44 @@ export function AssetScreens({
   const t = useTranslate();
   const screens = useScreens<View>("asset");
   const { push, back } = screens;
-  const [recipient, setRecipient] = useState("");
+  const [draft, setDraft] = useState<SendDraft>({ recipient: "" });
   const { symbol } = asset;
   const sendable = balancesOf(own, symbol);
+  const isStakeable = STAKEABLE.has(symbol);
+  // The bridge's copies can't be staked.
+  const stakeable = sendable.filter((held) => held.symbol === symbol);
   const loaded = own.length === portfolioChains.length;
-  const stakes = useAssetStakes(asset, accounts);
+  const pools = usePoolShares(
+    accounts,
+    symbol,
+    asset.chains.filter((held) => held.symbol === symbol),
+  );
+
+  const actions: AssetAction[] = [
+    ...(isStakeable
+      ? [
+          {
+            label: "stake" as const,
+            onClick: stakeable.length ? () => push("stake") : undefined,
+          },
+        ]
+      : []),
+    {
+      label: "send",
+      onClick: sendable.length
+        ? () => {
+            setDraft({ recipient: "", from: sendable[0] });
+            push("send");
+          }
+        : undefined,
+    },
+    { label: "receive", onClick: () => push("receive") },
+  ];
+  const whyNot = (): MessageKey | undefined => {
+    if (!connected) return isStakeable ? "stakeConnect" : "sendConnect";
+    if (!loaded) return undefined;
+    return sendable.length ? "stakeCopies" : "sendNone";
+  };
 
   return (
     <DrawerScreens
@@ -50,50 +89,69 @@ export function AssetScreens({
       titleOf={(screen) =>
         screen === "asset"
           ? symbol
-          : screen === "stakes"
-            ? t("stakes")
-            : `${t(TITLES[screen])} ${symbol}`
+          : ["stake", "send", "receive"].includes(screen)
+            ? `${t(TITLES[screen])} ${symbol}`
+            : t(TITLES[screen])
       }
     >
       {(screen) => {
         switch (screen) {
           case "asset":
             return (
-              <AssetPanel
-                asset={asset}
-                stakes={stakes}
-                priceOf={priceOf}
-                canSend={sendable.length > 0}
-                whyNot={
-                  !connected ? "sendConnect" : loaded ? "sendNone" : undefined
-                }
-                onStakes={() => push("stakes")}
-                onSend={() => {
-                  setRecipient("");
-                  push("send");
-                }}
-                onReceive={() => push("receive")}
-              />
+              <AssetPanel asset={asset} pools={pools} priceOf={priceOf}>
+                <AssetActions actions={actions} whyNot={whyNot()} />
+              </AssetPanel>
             );
-          case "stakes":
+          case "stake":
             return (
-              stakes && <StakesPanel stakes={stakes.stakes} priceOf={priceOf} />
+              connected && (
+                <StakePanel
+                  account={connected}
+                  symbol={symbol}
+                  held={stakeable}
+                  own={own}
+                  priceOf={priceOf}
+                  onDone={back}
+                />
+              )
             );
           case "send":
             return connected ? (
               <SendPanel
-                asset={asset}
                 from={connected}
                 sendable={sendable}
                 own={own}
                 priceOf={priceOf}
-                recipient={recipient}
-                onRecipient={setRecipient}
-                onScan={() => push("scan")}
+                draft={draft}
+                onDraft={setDraft}
+                onFrom={() => push("from")}
+                onTo={() => push("to")}
                 onDone={back}
               />
             ) : (
               <p className="drawer-note">{t("sendConnect")}</p>
+            );
+          case "from":
+            return (
+              <SendFromPanel
+                sendable={sendable}
+                draft={draft}
+                onDraft={setDraft}
+                onDone={back}
+              />
+            );
+          case "to":
+            return (
+              connected && (
+                <SendToPanel
+                  from={connected}
+                  sendable={sendable}
+                  draft={draft}
+                  onDraft={setDraft}
+                  onScan={() => push("scan")}
+                  onDone={back}
+                />
+              )
             );
           case "receive":
             return (
@@ -107,7 +165,7 @@ export function AssetScreens({
             return (
               <ScanPanel
                 onScan={(scanned) => {
-                  setRecipient(scanned);
+                  setDraft({ ...draft, recipient: scanned });
                   back();
                 }}
               />

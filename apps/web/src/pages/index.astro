@@ -1,20 +1,28 @@
 ---
 import appleTouchIcon from "../assets/apple-touch-icon.png";
-import icon from "../assets/icon.svg";
+import heart from "../assets/heart.svg";
+import { BlockNumber } from "../components/block-number";
 import Header from "../components/header.astro";
 import { Portfolio } from "../components/portfolio";
+import { FRAME_SCRIPT } from "../lib/frame";
+import { portfolioChains } from "../lib/snapshot";
 import { status } from "../lib/status";
 import { THEME_SCRIPT } from "../lib/theme";
+
+// Browsers that can't show an SVG use this one. A project site's base has no slash at its end.
+const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.ico`;
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script is:inline set:html={FRAME_SCRIPT} />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Heartican" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href={icon.src} />
+    <link rel="icon" sizes="32x32" href={favicon} />
+    <link rel="icon" type="image/svg+xml" href={heart.src} />
     <link rel="apple-touch-icon" href={appleTouchIcon.src} />
     <title>Heartican</title>
     <script is:inline set:html={THEME_SCRIPT} />
@@ -32,6 +40,16 @@ import { THEME_SCRIPT } from "../lib/theme";
         <dd>{status.commit}</dd>
         <dt>Built</dt>
         <dd><time datetime={status.builtAt}>{status.builtAt}</time></dd>
+        {
+          portfolioChains.map(({ id, name }) => (
+            <>
+              <dt>{name}</dt>
+              <dd>
+                <BlockNumber chainId={id} client:visible />
+              </dd>
+            </>
+          ))
+        }
       </dl>
     </footer>
   </body>
@@ -79,5 +97,9 @@ import { THEME_SCRIPT } from "../lib/theme";
   dd {
     margin: 0;
     font-family: var(--mono);
+  }
+  /* The space it keeps for rolling digits would make its row taller than the others. */
+  dd :global(number-flow-react) {
+    margin-block: -0.25em;
   }
 </style>

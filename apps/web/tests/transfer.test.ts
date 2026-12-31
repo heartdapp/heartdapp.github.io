@@ -77,20 +77,44 @@ describe("balancesOf", () => {
 
   it("finds a token on each chain with its own address and decimals", () => {
     expect(balancesOf(own, "HEX")).toEqual([
-      { chainId: 1, token: addressOf(1, "HEX"), decimals: 8, balance: 7n },
-      { chainId: 369, token: addressOf(369, "HEX"), decimals: 8, balance: 11n },
+      {
+        chainId: 1,
+        symbol: "HEX",
+        token: addressOf(1, "HEX"),
+        decimals: 8,
+        balance: 7n,
+      },
+      {
+        chainId: 369,
+        symbol: "HEX",
+        token: addressOf(369, "HEX"),
+        decimals: 8,
+        balance: 11n,
+      },
     ]);
   });
 
   it("gives ETH and PLS no token address, and keeps WETH apart from ETH", () => {
     expect(balancesOf(own, "ETH")).toEqual([
-      { chainId: 1, decimals: 18, balance: 5n },
+      { chainId: 1, symbol: "ETH", decimals: 18, balance: 5n },
     ]);
     expect(balancesOf(own, "PLS")).toEqual([
-      { chainId: 369, decimals: 18, balance: 9n },
+      { chainId: 369, symbol: "PLS", decimals: 18, balance: 9n },
     ]);
     expect(balancesOf(own, "WETH")).toMatchObject([
       { chainId: 1, token: addressOf(1, "WETH"), balance: 3n },
+    ]);
+  });
+
+  it("keeps the bridge's copies apart by contract, after the token itself", () => {
+    const wallet = [
+      snapshot(1, 0n, { pHEX: 2n }),
+      snapshot(369, 0n, { HEX: 11n, eHEX: 4n }),
+    ];
+    expect(balancesOf(wallet, "HEX")).toMatchObject([
+      { chainId: 369, symbol: "HEX", token: addressOf(369, "HEX") },
+      { chainId: 1, symbol: "pHEX", token: addressOf(1, "pHEX"), balance: 2n },
+      { chainId: 369, symbol: "eHEX", token: addressOf(369, "eHEX") },
     ]);
   });
 
@@ -103,7 +127,7 @@ it("lists the chains a token is on", () => {
   const ids = (symbol: string) => chainsOf(symbol).map(({ id }) => id);
   expect(ids("HEX")).toEqual([1, 369]);
   expect(ids("ETH")).toEqual([1]);
-  expect(ids("PLSX")).toEqual([369]);
+  expect(ids("PLSX")).toEqual([1, 369]);
 });
 
 describe("recipientProblem", () => {

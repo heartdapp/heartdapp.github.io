@@ -26,7 +26,7 @@ export function compareOnchain(
     expected.name = contract.name;
   }
   if (contract.type === "erc20") {
-    expected.symbol = token?.symbol;
+    expected.symbol = contract.symbol ?? token?.symbol;
     expected.decimals = token?.decimals;
   }
   if (contract.type === "pool") expected.tokens = contract.tokens;

@@ -1,12 +1,12 @@
 ---
-import icon from "../assets/icon.svg";
+import heart from "../assets/heart.svg";
 import "../styles.css";
 import { Wallet } from "./wallet";
 ---
 
 <header>
   <a class="wordmark" href={import.meta.env.BASE_URL}>
-    <img src={icon.src} alt="" width="32" height="32" />
+    <img src={heart.src} alt="" width="32" height="32" />
     Heartican
   </a>
   <Wallet client:load />

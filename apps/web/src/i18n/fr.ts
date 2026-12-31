@@ -19,6 +19,9 @@ export const fr: Messages = {
   units: "Unités",
   settings: "Réglages",
   transaction: "Transaction",
+  mode: "Mode",
+  demo: "Démo",
+  live: "Réel",
   order: "Ordre",
   market: "Marché",
   marketDetail: "Échange instantané au meilleur prix disponible.",
@@ -89,7 +92,6 @@ export const fr: Messages = {
   stakes: "Stakes",
   earned: "Gagné",
   noStakes: "Aucun stake",
-  stakesFailed: "Impossible de charger les stakes sur {networks}.",
   stakeStarts: "Commence le {date}",
   stakeEnds: "Se termine le {date}",
   stakeEnded: "Terminé le {date}",
@@ -101,11 +103,101 @@ export const fr: Messages = {
   tShares: "{amount} T-shares",
   poolShare: "Votre part du pool",
   loaned: "Avec un prêt",
+  stake: "Staker",
+  endStake: "Terminer un stake",
+  claim: "Réclamer",
+  stakeConnect:
+    "Pour envoyer ou staker, connectez le portefeuille qui détient cet actif.",
+  days: "Jours",
+  daysInvalid: "Saisissez un nombre entier de jours, de 1 à 5,555.",
+  stakeWarning:
+    "Vos HEX sont bloqués jusque-là. Terminer un stake plus tôt entraîne une pénalité qui peut dépasser ses gains.",
+  stakedFor: "{amount} pendant {days} jours",
+  stakeStarted: "Stake lancé",
+  stakeFinished: "Stake terminé",
+  staked: "Mis en stake",
+  penaltyEarly: "Pénalité anticipée",
+  penaltyLate: "Pénalité de retard",
+  youGetBack: "Vous récupérez",
+  endEarly:
+    "Ce stake court jusqu'au {date}. Le terminer maintenant est irréversible.",
+  claimed: "Réclamé",
+  nothingToClaim: "Il n'y a rien à réclamer pour le moment.",
+  stakedAsset: "Stakes {symbol}",
+  fromNetwork: "{network}, depuis {origin}",
+  rewardsLeft: "Il ne reste que des récompenses",
+  mintHedron: "Créer Hedron",
+  mintCommunis: "Créer Communis",
+  mint: "Créer",
+  mintAndStake: "Créer et staker",
+  minted: "Créé",
+  claimRewards: "Réclamer les récompenses",
+  claimBonus: "Réclamer le bonus",
+  extend: "Prolonger",
+  restake: "Renouveler",
+  extended: "Prolongé",
+  keep: "Garder",
+  stakeCopies:
+    "La part de ce portefeuille est arrivée par le pont, elle ne peut donc pas être stakée.",
+  stakesConnect:
+    "Pour terminer, créer ou réclamer, connectez le portefeuille qui détient ces stakes.",
+  stakesNone: "Le portefeuille connecté n'a aucun de ces stakes.",
+  mintHint:
+    "La création se fait stake par stake, chacun dans sa propre transaction.",
+  rewardHint:
+    "Chaque récompense est réclamée dans sa propre transaction. Les récompenses n'expirent pas.",
+  bonusHint: "Chaque réseau est réclamé dans sa propre transaction.",
+  extendHint:
+    "Vos jetons restent ainsi en place pour le prochain stake du pool.",
+  nothingToMint: "Il n'y a rien à créer pour le moment.",
+  nothingToExtend: "Il n'y a rien à prolonger pour le moment.",
+  mintsFailed: "Impossible de vérifier ce que vous pouvez créer.",
+  endUnminted:
+    "Vous perdriez aussi {amount} que ce stake peut encore créer. Créez-les d'abord pour les garder.",
+  endUnmintedUnknown:
+    "Impossible de vérifier ce que ce stake peut encore créer. Le terminer le ferait perdre.",
+  stakeAllow: "Autorisez {name} dans votre portefeuille",
+  stakeTwice:
+    "Votre portefeuille demande deux fois : d'abord pour laisser {name} prendre ce montant, puis pour le staker.",
+  stakeKind: "Type de stake",
+  hsiNote:
+    "Un HSI est un stake HEX que Hedron détient pour vous. Il peut devenir un NFT ou garantir un prêt, mais ne peut pas créer de Communis.",
+  icosaTerm:
+    "Il est bloqué pendant {days} jours. Le terminer plus tôt coûte une partie de la mise et des gains.",
+  icosaAdds:
+    "Cela s'ajoute aux {amount} déjà stakés et bloque le tout pendant {days} jours à partir d'aujourd'hui. Terminer plus tôt en coûte une partie.",
+  lockTerm:
+    "Il participe au prochain stake du pool {pool}. Le retirer plus tôt en coûte {share}.",
+  termsFailed: "Impossible de charger les conditions de ce stake.",
+  unwrapFirst:
+    "Ce stake est le NFT n° {id}. Déballez-le d'abord. Vous pourrez ensuite le terminer ou créer son Hedron.",
+  unwrap: "Déballer",
+  unwrapped: "Déballé",
+  repayFirst:
+    "Ce stake garantit un prêt. Remboursez-le d'abord avec {amount}. Vous pourrez ensuite terminer le stake ou créer son Hedron.",
+  repay: "Rembourser le prêt",
+  loanRepaid: "Prêt remboursé",
+  loanUnknown:
+    "Impossible de calculer le prêt. Il se rembourse en HDRN, et ce portefeuille n'en a peut-être pas assez.",
+  endNft: "Cela détruit le NFT, et il n'est plus possible d'en créer.",
+  endCommunis:
+    "Les COM ne peuvent être stakés qu'à leur création. Vous ne pourrez donc pas les staker à nouveau.",
+  communisClaimFirst:
+    "Réclamez d'abord votre bonus de {amount}. Retirer des COM le réduit.",
+  communisBelow:
+    "Avec moins de {amount} stakés, le reste ne gagne aucun bonus.",
+  startBonus: "Bonus de début",
+  endBonus: "Bonus de fin",
+  restakeBonus: "Bonus de début doublé",
+  communisMust: "dont {amount} stakés",
+  communisStake:
+    "Les COM stakés gagnent 1.25% tous les 91 jours une fois que vous avez créé un bonus de fin. Vous pouvez les retirer à tout moment, mais pas les remettre.",
   send: "Envoyer",
   receive: "Recevoir",
   sendConnect: "Pour envoyer, connectez le portefeuille qui détient cet actif.",
   sendNone: "Le portefeuille connecté ne détient pas cet actif.",
   receiveNote: "N'envoyez que du {symbol} sur {networks} à cette adresse.",
+  receiveDemo: "Ceci est une adresse de démonstration. N'y envoyez rien.",
   to: "À",
   amount: "Montant",
   max: "Max",
@@ -119,11 +211,71 @@ export const fr: Messages = {
     "Il vous faut un peu de {symbol} dans ce portefeuille pour les frais de réseau.",
   confirming: "En attente de la confirmation du réseau…",
   sent: "Envoyé",
+  from: "De",
+  enterAddress: "Saisissez une adresse",
+  enterAmount: "Saisissez un montant",
+  notEnough: "Pas assez de {symbol}",
+  test: "Test",
+  switchUnits: "Passer des dollars aux unités",
+  switchNetworks: "Inverser les réseaux",
+  fee: "Frais {amount}",
+  noFee: "Sans frais",
+  aboutMinutes: "Environ {minutes} min",
+  shortMinutes: "~{minutes} min",
+  minutesLeft: "Encore {minutes} min environ.",
+  bridgeHint:
+    "Choisir un autre réseau l'envoie par le pont PulseChain. L'arrivée est automatique.",
+  bridgeHintClaim:
+    "Choisir un autre réseau l'envoie par le pont PulseChain. Vous le réclamez ensuite sur Ethereum.",
+  bridgeAllow: "Autorisez le pont dans votre portefeuille",
+  bridgeTwice:
+    "Votre portefeuille demande deux fois : d'abord pour laisser le pont prendre ce montant, puis pour l'envoyer.",
+  bridgeCopy:
+    "Il arrive sous forme de {symbol}, un jeton différent du {original} de {network}.",
+  bridgeNoStake: "Il ne peut pas y être staké.",
+  bridgeThin:
+    "Presque personne ne l'y échange, il est donc difficile à vendre.",
+  bridgeClaimLater:
+    "Quand c'est prêt, vous le réclamez sur Ethereum, ce qui coûte des frais de réseau en ETH.",
+  bridgeChecking: "Vérification du pont…",
+  bridgeUnknown: "Impossible de vérifier le pont",
+  bridgeFull: "Le pont a atteint sa limite du jour",
+  bridgeMin: "Le pont accepte {amount} ou plus",
+  bridgeMax: "Le pont accepte jusqu'à {amount}",
+  bridgeStranded:
+    "Cette adresse est un contrat absent de {network}. Les jetons envoyés là seraient perdus.",
+  transfer: "Transfert",
+  transfers: "Transferts",
+  toNetwork: "Vers {network}",
+  arrived: "Arrivé",
+  notArrived: "Pas arrivé",
+  readyToClaim: "Prêt à réclamer",
+  claimOn: "Réclamer sur {network}",
+  claimReady:
+    "C'est prêt. Le réclamer demande une transaction de plus, sur Ethereum. Il n'y a pas de date limite.",
+  claimConnect: "C'est prêt. Pour le réclamer, connectez un portefeuille.",
+  stepSent: "Envoyé depuis {network}",
+  stepConfirmed: "Confirmé sur {network}",
+  stepSigned: "Signé par le pont",
+  stepArrived: "Arrivé sur {network}",
+  stepClaimed: "Réclamé sur {network}",
+  blocksOf: "{done} blocs sur {needed}",
+  signaturesOf: "{done} signatures sur {needed}",
+  transferWait: "Vous pouvez fermer. L'arrivée est automatique.",
+  transferWaitClaim:
+    "Vous le réclamez ensuite ici. Vous pouvez fermer d'ici là.",
+  transferRefused:
+    "Le pont l'a livré, mais {network} l'a refusé. Vérifiez la transaction, puis contactez l'assistance du pont PulseChain.",
+  transferUnsent: "La transaction a échoué, rien n'a été envoyé.",
+  transferUnknown: "Impossible de vérifier le transfert.",
+  transfersFailed: "Impossible de charger les transferts entre réseaux.",
+  showAll: "Tout afficher ({count})",
   sentTo: "{amount} à {address}",
   sendFailed:
     "L'envoi a échoué. Vérifiez votre portefeuille avant de réessayer.",
   sendUnconfirmed:
     "La transaction a été envoyée au réseau, mais n'est pas confirmée. Vérifiez-la avant de réessayer.",
+  demoSent: "Ceci est une démo. Aucune vraie transaction n'a eu lieu.",
   viewTransaction: "Voir la transaction",
   done: "Terminé",
 };

@@ -2,6 +2,7 @@ import { contracts, tokenList } from "@heartican/contracts";
 import { describe, expect, it } from "vitest";
 import { TOKEN_COLORS } from "../src/lib/token-colors";
 import {
+  assetOf,
   type ChainSnapshot,
   type PoolState,
   priceBySymbol,
@@ -147,8 +148,40 @@ describe("valuePortfolio", () => {
     ]);
     expect(total).toBe(0);
     expect(holdings).toEqual([
-      { symbol: "MAXI", amount: 1, chains: [{ chainId: 369, amount: 1 }] },
+      {
+        symbol: "MAXI",
+        amount: 1,
+        chains: [{ chainId: 369, symbol: "MAXI", amount: 1 }],
+      },
     ]);
+  });
+
+  it("counts a bridge's copy as the same asset, at its own price", () => {
+    // Four eHEX for each of PulseChain's own HEX.
+    const address = pool("PulseX V2 HEX/eHEX");
+    const { tokens } = contracts.find((c) => c.address === address) ?? {};
+    const reserves: [bigint, bigint] =
+      tokens?.[0] === token(369, "HEX") ? [1_000n, 4_000n] : [4_000n, 1_000n];
+    const pools = new Map(pulsechainPools).set(address, { reserves });
+    const { holdings, total } = valuePortfolio([
+      {
+        ...snapshot(369, 0n, {
+          HEX: 100n * 10n ** 8n,
+          eHEX: 40n * 10n ** 8n,
+          eHDRN: 10n ** 9n,
+        }),
+        pools,
+      },
+    ]);
+    expect(holdings.map(({ symbol }) => symbol)).toEqual(["HEX", "HDRN"]);
+    const [hex, hedron] = holdings;
+    expect(hex?.amount).toBeCloseTo(140);
+    expect(hex?.chains.map(({ symbol }) => symbol)).toEqual(["HEX", "eHEX"]);
+    expect(hex?.chains[0]?.usd).toBeCloseTo(100 * 0.002);
+    expect(hex?.chains[1]?.usd).toBeCloseTo(40 * 0.0005);
+    // It never borrows the price of what it stands for.
+    expect(hedron?.usd).toBeUndefined();
+    expect(total).toBeCloseTo(0.22);
   });
 });
 
@@ -185,6 +218,20 @@ it("splits a holding by chain, across wallets", () => {
   expect(chains.get(369)).toMatchObject({ amount: 10, usd: 10 });
 });
 
+it("knows what every copy stands for", () => {
+  const copies = tokenList.tokens.filter(
+    ({ symbol }) => assetOf(symbol) !== symbol,
+  );
+  expect(copies).toHaveLength(21);
+  for (const { chainId, symbol } of copies) {
+    expect(symbol[0], symbol).toBe(chainId === 369 ? "e" : "p");
+    // The other chain has the token it is a copy of.
+    expect(token(chainId === 369 ? 1 : 369, assetOf(symbol))).toBeDefined();
+  }
+  for (const symbol of ["WETH", "WPLS", "USDC", "DAI", "PLSX", "HEX"])
+    expect(assetOf(symbol)).toBe(symbol);
+});
+
 describe("toSlices", () => {
   const value = (...usd: number[]) => {
     const holdings = usd.map((amount, i) => ({
@@ -218,7 +265,7 @@ describe("toSlices", () => {
 });
 
 describe("TOKEN_COLORS", () => {
-  it("gives every token that can have a price its own color", () => {
+  it("gives every asset that can have a price its own color", () => {
     const inPools = new Set(
       contracts.flatMap(({ chainId, tokens = [] }) =>
         tokens.map((address) => `${chainId}_${address}`),
@@ -229,7 +276,7 @@ describe("TOKEN_COLORS", () => {
         ({ chainId, address, tags }) =>
           tags.includes("stablecoin") || inPools.has(`${chainId}_${address}`),
       )
-      .map(({ symbol }) => symbol);
+      .map(({ symbol }) => assetOf(symbol));
     expect(Object.keys(TOKEN_COLORS).sort()).toEqual(
       [...new Set(["ETH", "PLS", ...priced])].sort(),
     );

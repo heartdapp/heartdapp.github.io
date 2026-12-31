@@ -1,15 +1,11 @@
 import NumberFlow from "@number-flow/react";
 import { useState } from "react";
-import { useTranslate } from "../i18n";
 import { slippage } from "../lib/settings";
 import { decimalsIn, pressKey, SLIPPAGE_PRESETS } from "../lib/slippage";
-import { DeleteIcon } from "./icons";
-
-const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "delete"];
+import { Keypad } from "./keypad";
 
 /** Presets, and a keypad so a phone's keyboard never covers the drawer. */
 export function SlippagePanel() {
-  const t = useTranslate();
   const saved = slippage.use();
   // Differs from the saved value only while typing, as in "1." or "1.0".
   const [typed, setTyped] = useState(saved);
@@ -40,18 +36,7 @@ export function SlippagePanel() {
           suffix={typed.endsWith(".") ? ".%" : "%"}
         />
       </output>
-      <div className="keypad">
-        {KEYS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-label={key === "delete" ? t("deleteDigit") : undefined}
-            onClick={() => change(pressKey(typed, key))}
-          >
-            {key === "delete" ? <DeleteIcon /> : key}
-          </button>
-        ))}
-      </div>
+      <Keypad onKey={(key) => change(pressKey(typed, key))} />
     </>
   );
 }

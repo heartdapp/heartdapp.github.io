@@ -39,6 +39,8 @@ export interface Contract {
   chainId: ChainId;
   address: Address;
   name: string;
+  /** Its symbol on the chain, when the token list gives it another so it isn't taken for the original. */
+  symbol?: string;
   /** Name in the Solidity source. */
   contractName: string;
   type: "erc20" | "erc721" | "pool" | "contract";

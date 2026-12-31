@@ -93,6 +93,18 @@ export const CoinsIcon = () => (
     <path d="m16.71 13.88.7.71-2.82 2.82" />
   </Icon>
 );
+export const DemoIcon = () => (
+  <Icon>
+    <path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" />
+    <path d="M6.453 15h11.094M8.5 2h7" />
+  </Icon>
+);
+export const LiveIcon = () => (
+  <Icon>
+    <path d="M16.247 7.761a6 6 0 0 1 0 8.478M19.075 4.933a10 10 0 0 1 0 14.134M4.925 19.067a10 10 0 0 1 0-14.134M7.753 16.239a6 6 0 0 1 0-8.478" />
+    <circle cx="12" cy="12" r="2" />
+  </Icon>
+);
 export const OrderIcon = () => (
   <Icon>
     <path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4" />
@@ -107,6 +119,12 @@ export const ReceiptIcon = () => (
   <Icon>
     <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
     <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11" />
+  </Icon>
+);
+export const LockIcon = () => (
+  <Icon>
+    <rect width="18" height="11" x="3" y="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
   </Icon>
 );
 export const CheckIcon = () => (
@@ -130,5 +148,22 @@ export const LimitIcon = () => (
     <circle cx="12" cy="12" r="10" />
     <circle cx="12" cy="12" r="6" />
     <circle cx="12" cy="12" r="2" />
+  </Icon>
+);
+export const FlipIcon = () => (
+  <Icon>
+    <path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16" />
+  </Icon>
+);
+export const TestIcon = () => (
+  <Icon>
+    <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
+    <path d="M8.5 2h7M7 16h10" />
+  </Icon>
+);
+export const ClockIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 6v6l4 2" />
   </Icon>
 );

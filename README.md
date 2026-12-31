@@ -28,12 +28,38 @@ A static site, an RPC library and a contract index in a Turborepo. The site is a
 | <img src="packages/contracts/blockchains/ethereum/assets/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2/logo.png" alt="" width="24" height="24">   | WETH   | `0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2` |
 | <img src="packages/contracts/blockchains/ethereum/assets/0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48/logo.png" alt="" width="24" height="24">   | USDC   | `0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48` |
 | <img src="packages/contracts/blockchains/ethereum/assets/0x6b175474e89094c44da98b954eedeac495271d0f/logo.png" alt="" width="24" height="24">   | DAI    | `0x6b175474e89094c44da98b954eedeac495271d0f` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x46f6e9bbcce8638b20ebbc83d33a2b5bfa9b7894/logo.png" alt="" width="24" height="24">   | pHEX   | `0x46f6e9bbcce8638b20ebbc83d33a2b5bfa9b7894` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0xa882606494d86804b5514e07e6bd2d6a6ee6d68a/logo.png" alt="" width="24" height="24">   | WPLS   | `0xa882606494d86804b5514e07e6bd2d6a6ee6d68a` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x52eb1cc878c40c436de5f70ef7ddc28b12e66a50/logo.png" alt="" width="24" height="24">   | pHDRN  | `0x52eb1cc878c40c436de5f70ef7ddc28b12e66a50` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x958bdc87c1491aefefc2525d3c282a77b0828765/logo.png" alt="" width="24" height="24">   | pICSA  | `0x958bdc87c1491aefefc2525d3c282a77b0828765` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x209b3e21b661b6d4d7da6366f6aef477e7c51519/logo.png" alt="" width="24" height="24">   | pCOM   | `0x209b3e21b661b6d4d7da6366f6aef477e7c51519` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x6b66af50649801ebe8f00d5f9016b9f76b420dbb/logo.png" alt="" width="24" height="24">   | pMAXI  | `0x6b66af50649801ebe8f00d5f9016b9f76b420dbb` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x1809e6dcdd11203a923d7cc4773a5c08ab7e1f1c/logo.png" alt="" width="24" height="24">   | pDECI  | `0x1809e6dcdd11203a923d7cc4773a5c08ab7e1f1c` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0xe64a92b95c764411a070a0213c4df0b11a95e9b5/logo.png" alt="" width="24" height="24">   | pLUCKY | `0xe64a92b95c764411a070a0213c4df0b11a95e9b5` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x7f63be6483749db62cdf5a37b16e6d587be00e21/logo.png" alt="" width="24" height="24">   | pTRIO  | `0x7f63be6483749db62cdf5a37b16e6d587be00e21` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x91ae2cbb9c132b5e1e8eb4bf62aa1cd142a6dc37/logo.png" alt="" width="24" height="24">   | pBASE  | `0x91ae2cbb9c132b5e1e8eb4bf62aa1cd142a6dc37` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0xa53d1243e13be8956b4adba6bfdd026dadd97655/logo.png" alt="" width="24" height="24">   | pPOLY  | `0xa53d1243e13be8956b4adba6bfdd026dadd97655` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x4ac429a7cdf2b533e2c0cff1b017f2c344e864e2/logo.png" alt="" width="24" height="24">   | PLSX   | `0x4ac429a7cdf2b533e2c0cff1b017f2c344e864e2` |
+| <img src="packages/contracts/blockchains/ethereum/assets/0x30b818b381e5b7fd7172f097a11b3b23656d4403/logo.png" alt="" width="24" height="24">   | INC    | `0x30b818b381e5b7fd7172f097a11b3b23656d4403` |
 | <img src="packages/contracts/blockchains/pulsechain/assets/0x95b303987a60c71504d99aa1b13b4da07b0790ab/logo.png" alt="" width="24" height="24"> | PLSX   | `0x95b303987a60c71504d99aa1b13b4da07b0790ab` |
 | <img src="packages/contracts/blockchains/pulsechain/assets/0x2fa878ab3f87cc1c9737fc071108f904c0b0c95d/logo.png" alt="" width="24" height="24"> | INC    | `0x2fa878ab3f87cc1c9737fc071108f904c0b0c95d` |
 | <img src="packages/contracts/blockchains/pulsechain/assets/0xa1077a294dde1b09bb078844df40758a5d0f9a27/logo.png" alt="" width="24" height="24"> | WPLS   | `0xa1077a294dde1b09bb078844df40758a5d0f9a27` |
 | <img src="packages/contracts/blockchains/pulsechain/assets/0xefd766ccb38eaf1dfd701853bfce31359239f305/logo.png" alt="" width="24" height="24"> | DAI    | `0xefd766ccb38eaf1dfd701853bfce31359239f305` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x57fde0a71132198bbec939b98976993d8d89d225/logo.png" alt="" width="24" height="24"> | eHEX   | `0x57fde0a71132198bbec939b98976993d8d89d225` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07/logo.png" alt="" width="24" height="24"> | USDC   | `0x15d38573d2feeb82e7ad5187ab8c1d52810b1f07` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c/logo.png" alt="" width="24" height="24"> | WETH   | `0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0xabf663531fa10ab8116cbf7d5c6229b018a26ff9/logo.png" alt="" width="24" height="24"> | eHDRN  | `0xabf663531fa10ab8116cbf7d5c6229b018a26ff9` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0xb4d363d5df85f0fbc746c236fd410d82bf856f78/logo.png" alt="" width="24" height="24"> | eICSA  | `0xb4d363d5df85f0fbc746c236fd410d82bf856f78` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x0195d5990a7d6d7ee7a3a4610e357bb660494ba0/logo.png" alt="" width="24" height="24"> | eCOM   | `0x0195d5990a7d6d7ee7a3a4610e357bb660494ba0` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x352511c9bc5d47dbc122883ed9353e987d10a3ba/logo.png" alt="" width="24" height="24"> | eMAXI  | `0x352511c9bc5d47dbc122883ed9353e987d10a3ba` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x189a3ca3cc1337e85c7bc0a43b8d3457fd5aae89/logo.png" alt="" width="24" height="24"> | eDECI  | `0x189a3ca3cc1337e85c7bc0a43b8d3457fd5aae89` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x8924f56df76ca9e7babb53489d7bef4fb7caff19/logo.png" alt="" width="24" height="24"> | eLUCKY | `0x8924f56df76ca9e7babb53489d7bef4fb7caff19` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0x0f3c6134f4022d85127476bc4d3787860e5c5569/logo.png" alt="" width="24" height="24"> | eTRIO  | `0x0f3c6134f4022d85127476bc4d3787860e5c5569` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0xda073388422065fe8d3b5921ec2ae475bae57bed/logo.png" alt="" width="24" height="24"> | eBASE  | `0xda073388422065fe8d3b5921ec2ae475bae57bed` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0xe986610b69d362493bba34fbbca98db430643db9/logo.png" alt="" width="24" height="24"> | eTEAM  | `0xe986610b69d362493bba34fbbca98db430643db9` |
+| <img src="packages/contracts/blockchains/pulsechain/assets/0xaeb31a146c8968f1cdf324262bcfad4166800983/logo.png" alt="" width="24" height="24"> | ePOLY  | `0xaeb31a146c8968f1cdf324262bcfad4166800983` |
 
-WETH, USDC and DAI (`0x6b17…`) are listed on Ethereum only. PLSX, INC, WPLS and DAI (`0xefd7…`) are on PulseChain only. The rest have the same address on both. Contracts without an icon are in [`contracts.json`](packages/contracts/src/contracts.json).
+HEX through HSI have the same address on both chains. From WETH to INC (`0x30b8…`) they are on Ethereum only, and from PLSX (`0x95b3…`) down on PulseChain only. Tokens that came over the PulseChain bridge, which holds the original on the other chain, are listed on the chain they came to. One that shares its name with a token already there gets a letter for where it came from: pHEX on Ethereum is PulseChain's HEX, and eHEX on PulseChain is Ethereum's. Contracts without an icon are in [`contracts.json`](packages/contracts/src/contracts.json).
 
 ## Develop
 
@@ -58,9 +84,28 @@ The header button opens a menu. Its connect screen lists installed wallets, Coin
 
 Wallets can also be saved by address, ENS name or QR code. They are kept in the browser's local storage, along with the settings. The balance and the asset list cover the connected wallet and the saved ones.
 
-Clicking an asset shows its chains and stakes. Stakes are read from HEX, Hedron, Icosa, Communis, Maximus and Diamond Hands in `apps/web/src/lib/stake-reads.ts`. Balances count them with what they have earned, less any late penalty. Everything is valued at its market price, from the pools in `packages/contracts/src/contracts.json`. That includes Maximus tokens, which can trade for less than the HEX behind them.
+The list has one row for each asset and one for its stakes. An asset's row adds up both chains, and the copies of it that came over the bridge. Each of those is a contract of its own with its own price, so the drawer lists them apart, and Send asks which one to send. The chart above counts an asset and its stakes together. Everything is valued at its market price, from the pools in `packages/contracts/src/contracts.json`. That includes Maximus tokens, which can trade for less than the HEX behind them.
 
-The page has a content security policy in `apps/web/astro.config.ts`. A new server, such as another RPC endpoint, must be added there or the browser blocks it.
+Stakes are read from HEX, Hedron, Icosa, Communis, Maximus and Diamond Hands in `apps/web/src/lib/stake-reads.ts`, with what they have earned, less any late penalty. The connected wallet can:
+
+| Stakes                        | Start, from the token's row                                 | On the row of its stakes                                                    |
+| ----------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| HEX                           | For 1 to 5,555 days, held by the wallet or by Hedron (HSI)  | End, mint Hedron, mint Communis, unwrap an HSI's NFT, pay off an HSI's loan |
+| HDRN, ICSA                    | With Icosa, which adds it to the wallet's one stake of each | End, also the NFT stakes from Icosa's launch                                |
+| DECI, LUCKY, TRIO, BASE, TEAM | For the pool's next stake                                   | End all or part, claim rewards, extend or restake                           |
+| COM                           | Only as it is minted from a HEX stake                       | End all or part, claim its bonus                                            |
+
+Every one of them is a single call, put together by `callOf` in `apps/web/src/lib/stake-actions.ts`. It is simulated first, so one that would fail never reaches the wallet. A contract that takes tokens is allowed exactly that amount. Before a stake is ended, the drawer shows what it pays and costs by the contract's own rules, and what it could still mint.
+
+Send reaches any address on either chain. Picking the other chain sends the token over the [PulseChain bridge](https://bridge.pulsechain.com), using its contracts directly (`apps/web/src/lib/bridge.ts`):
+
+- It carries every listed token both ways, except TEAM from PulseChain, which nobody has sent yet, so Ethereum has no copy of it. What arrives can be a different token. ETH becomes WETH and PLS becomes WPLS. A token that both chains have, such as HEX, becomes a copy that can't be staked there, and only Ethereum's HEX has much of a market on the other side. Sending a copy back returns the original.
+- To PulseChain there is no bridge fee, and the token arrives by itself in about 15 minutes. To Ethereum the fee is 0.3%, and after about 13 minutes someone has to claim the token there and pay for gas in ETH. Fees and limits are read from the bridge.
+- Transfers under way are listed below the balance until they arrive or are claimed. Each step is read from the bridge contracts. The list comes from the bridge's own indexes, so transfers made on other sites show up too. A transfer just sent is kept in local storage until it is indexed.
+
+The Demo / Live switch at the bottom of the menu swaps the real wallets for a made-up one (`apps/web/src/lib/demo.ts`). It holds every token with a price and every kind of stake, about $20,000 in all. Every action works on it, but only in memory: no wallet or network is asked for anything, and reloading the page starts it over. Only the block numbers at the bottom of the page stay real. Connecting or adding a wallet switches back to Live. A token added to the token list needs an amount there too, unless it is a copy without a price, and a test says so.
+
+The page has a content security policy in `apps/web/astro.config.ts`. A new server, such as another RPC endpoint, must be added there or the browser blocks it. Only Safe may show the page in a frame, which `apps/web/src/lib/frame.ts` enforces.
 
 ## Deploy
 

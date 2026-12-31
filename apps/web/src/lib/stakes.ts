@@ -1,7 +1,12 @@
-import type { PriceOf, StakedAmount } from "./valuation";
+import type { Address } from "viem";
+import type { ChainId } from "./transfer";
+import type { Holding, PriceOf, StakedAmount } from "./valuation";
 
 /** A HEX stake as the contract stores it. */
 export interface HexStake {
+  id: number;
+  /** Its place in its owner's list. It can change when another stake ends. */
+  index: number;
   hearts: bigint;
   shares: bigint;
   lockedDay: number;
@@ -12,6 +17,7 @@ export interface HexStake {
 
 /** A HEX stake Hedron holds for someone, directly or as an NFT. */
 export interface HsiStake extends HexStake {
+  address: Address;
   tokenId?: bigint;
   mintedDays: number;
   launchBonus: number;
@@ -23,6 +29,7 @@ export interface IcosaStake {
   tokenId?: bigint;
   /** Staked HDRN or ICSA. An NFT stake has none to return. */
   amount: bigint;
+  startDay: number;
   /** The day its minimum term counts from. Adding to the stake resets it. */
   termDay: number;
   minDays: number;
@@ -32,6 +39,8 @@ export interface IcosaStake {
 
 /** Pool or TEAM tokens locked for whole stakes of a pool. */
 export interface LockedStake {
+  /** The first pool period it serves. */
+  id: number;
   symbol: string;
   /** The pool whose stakes it follows. */
   pool: string;
@@ -40,16 +49,37 @@ export interface LockedStake {
   expiryPeriod: number;
 }
 
+/** What a lock earned in a pool period that is over, still to be claimed. */
+export interface LockReward {
+  /** The locked token, and the ID of the lock it was earned with. */
+  symbol: string;
+  stakeId: number;
+  period: number;
+  /** What it is paid in. */
+  ticker: string;
+  /** In whole tokens. */
+  amount: number;
+}
+
+/** COM staked with Communis. */
+export interface CommunisStake {
+  staked: bigint;
+  /** Less than this staked earns no bonus. Zero until an end bonus is minted. */
+  needed: bigint;
+  /** The HEX day the next bonus is due. */
+  bonusDay: number;
+}
+
 /** Everything one wallet has staked on one chain. */
 export interface AccountStakes {
-  chainId: number;
+  chainId: ChainId;
   hedronDay: number;
   hex: HexStake[];
   hsis: HsiStake[];
   icosa: IcosaStake[];
   locked: LockedStake[];
-  /** COM staked with Communis. */
-  communis: bigint;
+  rewards: LockReward[];
+  communis: CommunisStake;
 }
 
 export interface PoolStake {
@@ -64,7 +94,7 @@ export interface PoolStake {
 
 /** What a chain's stakes earn, the same for every wallet. */
 export interface ChainStaking {
-  chainId: number;
+  chainId: ChainId;
   hexDay: number;
   /** Hearts paid per share before each day, so the difference between two days is what a share earned. */
   paidPerShare: number[];
@@ -76,15 +106,27 @@ export interface StakeAmount {
   amount: number;
 }
 
-/** A stake as the drawer lists it. */
-export interface Stake {
+/** What kind of stake it is, and how its contract stores it. */
+export type StakeSource =
+  | { kind: "hex"; raw: HexStake }
+  | { kind: "hsi"; raw: HsiStake }
+  | { kind: "icosa" | "nft"; raw: IcosaStake }
+  /** Without its tokens, only its rewards are left. */
+  | { kind: "locked"; raw: LockedStake }
+  | { kind: "communis"; raw: CommunisStake }
+  /** A share of a Maximus pool's stake, which only the pool can end. */
+  | { kind: "pool"; raw: HexStake };
+
+interface StakeDetails {
+  /** The same for as long as the stake exists. */
   key: string;
-  kind: "hex" | "hsi" | "icosa" | "nft" | "pool" | "locked" | "communis";
-  /** The asset it belongs to, even while it holds none of it. */
+  /** What was staked. */
   asset: string;
-  chainId: number;
+  chainId: ChainId;
+  /** The ID HEX gave it. */
+  id?: number;
   tokenId?: bigint;
-  /** What was put in. Missing when that was another asset, or an Icosa NFT. */
+  /** What was put in. Missing for an Icosa NFT, and for a lock with only rewards left. */
   staked?: StakeAmount;
   /** What it adds so far, after any late penalty. */
   earned: StakeAmount[];
@@ -99,32 +141,70 @@ export interface Stake {
   progress?: number;
 }
 
+/** A stake as the drawer lists it. */
+export type Stake = StakeDetails & StakeSource;
+
 /** Maximus pools. Each keeps one HEX stake, and its token is a share of it. */
 export const POOLS = ["MAXI", "DECI", "LUCKY", "TRIO", "BASE"];
-/** The assets that can be staked, or are shares of a stake. */
-export const STAKING_SYMBOLS = new Set([
+
+/**
+ * Diamond Hands clubs and TEAM lock tokens for a pool's whole stakes. Days are fixed in the pools, and the
+ * penalty for leaving early, out of 10,000, in the clubs and TEAM.
+ */
+export const LOCKS = [
+  {
+    symbol: "DECI",
+    pool: "DECI",
+    stakeDays: 3696,
+    reloadDays: 14,
+    penalty: 2000n,
+  },
+  {
+    symbol: "LUCKY",
+    pool: "LUCKY",
+    stakeDays: 2555,
+    reloadDays: 14,
+    penalty: 2000n,
+  },
+  {
+    symbol: "TRIO",
+    pool: "TRIO",
+    stakeDays: 1111,
+    reloadDays: 7,
+    penalty: 2000n,
+  },
+  {
+    symbol: "BASE",
+    pool: "BASE",
+    stakeDays: 369,
+    reloadDays: 7,
+    penalty: 2000n,
+  },
+  {
+    symbol: "TEAM",
+    pool: "BASE",
+    stakeDays: 369,
+    reloadDays: 7,
+    penalty: 369n,
+  },
+] as const;
+export const lockOf = (symbol: string) =>
+  LOCKS.find((one) => one.symbol === symbol);
+
+/** What someone can stake here. COM is staked as it is minted, and MAXI's only stake has started. */
+export const STAKEABLE = new Set<string>([
   "HEX",
   "HDRN",
   "ICSA",
-  "COM",
-  "TEAM",
-  ...POOLS,
+  ...LOCKS.map(({ symbol }) => symbol),
 ]);
-
-/** Diamond Hands clubs and TEAM lock tokens for a pool's whole stakes. Days are fixed in the pools. */
-export const LOCKS = [
-  { symbol: "DECI", pool: "DECI", stakeDays: 3696, reloadDays: 14 },
-  { symbol: "LUCKY", pool: "LUCKY", stakeDays: 2555, reloadDays: 14 },
-  { symbol: "TRIO", pool: "TRIO", stakeDays: 1111, reloadDays: 7 },
-  { symbol: "BASE", pool: "BASE", stakeDays: 369, reloadDays: 7 },
-  { symbol: "TEAM", pool: "BASE", stakeDays: 369, reloadDays: 7 },
-] as const;
 
 const DAY_MS = 86_400_000;
 const HEX_LAUNCH = 1_575_331_200_000;
-const HEDRON_LAUNCH = 1_645_833_600_000;
+/** HEX's day when Hedron launched. Hedron and Icosa count from there. */
+export const HEDRON_FIRST_DAY = 816;
 export const hexDate = (day: number) => HEX_LAUNCH + day * DAY_MS;
-const hedronDate = (day: number) => HEDRON_LAUNCH + day * DAY_MS;
+const hedronDate = (day: number) => hexDate(HEDRON_FIRST_DAY + day);
 
 const served = (days: number, term: number) =>
   Math.min(Math.max(0, days / term), 1);
@@ -208,12 +288,16 @@ export function mintableHdrn(stake: HsiStake, hexDay: number): number {
   return stake.launchBonus > 0 ? (hdrn * (10 + stake.launchBonus)) / 10 : hdrn;
 }
 
+/** The pool period that tokens locked now serve. Those are odd. */
+export const nextPeriod = (period: number) =>
+  period % 2 === 1 ? period + 2 : period + 1;
+
 /** The first HEX day locked tokens can leave without a penalty. Someone restarts each pool stake by hand, so it can be later. */
 export function unlockDay(
   { symbol, expiryPeriod }: Pick<LockedStake, "symbol" | "expiryPeriod">,
   { stake, period, reloadEndDay }: PoolStake,
 ): number | undefined {
-  const lock = LOCKS.find((one) => one.symbol === symbol);
+  const lock = lockOf(symbol);
   if (!lock || expiryPeriod < period) return;
   const poolEnd = stake && stake.lockedDay + stake.stakedDays;
   if (expiryPeriod === period) return poolEnd;
@@ -233,9 +317,34 @@ export const hasStakes = ({
   hsis,
   icosa,
   locked,
+  rewards,
   communis,
 }: AccountStakes) =>
-  communis > 0n || [hex, hsis, icosa, locked].some(({ length }) => length > 0);
+  communis.staked > 0n ||
+  [hex, hsis, icosa, locked, rewards].some(({ length }) => length > 0);
+
+/** Icosa's shortest term by a stake's part of the supply, out of 100,000. */
+const ICOSA_TERMS = [
+  [1_000n, 360],
+  [100n, 270],
+  [10n, 180],
+  [1n, 90],
+] as const;
+/** How many days Icosa locks a stake for, in full. */
+export const icosaTerm = (amount: bigint, supply: bigint): number =>
+  ICOSA_TERMS.find(([part]) => amount * 100_000n >= supply * part)?.[1] ?? 30;
+
+const BONUS_EVERY_DAYS = 91;
+
+/** The COM that staked COM has earned: an eightieth of it every 91 days. */
+export function communisBonus(
+  { staked, needed, bonusDay }: CommunisStake,
+  hexDay: number,
+): bigint {
+  if (needed === 0n || staked < needed || hexDay < bonusDay) return 0n;
+  const due = Math.floor((hexDay - bonusDay) / BONUS_EVERY_DAYS) + 1;
+  return (staked * BigInt(due)) / 80n;
+}
 
 /** Adds up amounts of the same token. */
 export function sumBySymbol(amounts: StakeAmount[]): StakeAmount[] {
@@ -245,14 +354,19 @@ export function sumBySymbol(amounts: StakeAmount[]): StakeAmount[] {
   return [...totals].map(([symbol, amount]) => ({ symbol, amount }));
 }
 
-/** Every stake the wallets have on one chain. */
-function listStakes(wallets: AccountStakes[], chain: ChainStaking): Stake[] {
+/** Every stake the wallets have on one chain, with all it holds. */
+export function listStakes(
+  wallets: AccountStakes[],
+  chain: ChainStaking,
+): Stake[] {
   const { chainId, hexDay, pools } = chain;
-  const stakes: Omit<Stake, "key" | "chainId">[] = [];
+  const stakes: Stake[] = [];
 
   const hexStake = (stake: HexStake) => {
     const { staked, interest, latePenalty } = hexReturn(stake, chain);
     return {
+      id: stake.id,
+      asset: "HEX",
       staked: { symbol: "HEX", amount: staked },
       earned: some([{ symbol: "HEX", amount: interest }]),
       latePenalty: latePenalty || undefined,
@@ -261,122 +375,128 @@ function listStakes(wallets: AccountStakes[], chain: ChainStaking): Stake[] {
     };
   };
 
-  for (const { hedronDay, hex, hsis, icosa, locked, communis } of wallets) {
-    for (const stake of hex)
-      stakes.push({ kind: "hex", asset: "HEX", ...hexStake(stake) });
-
-    for (const stake of hsis) {
-      const { earned, ...rest } = hexStake(stake);
-      const mintable = mintableHdrn(stake, hexDay);
+  wallets.forEach((wallet, index) => {
+    const { hedronDay, hex, hsis, icosa, locked, rewards, communis } = wallet;
+    const add = (
+      name: string | number | bigint | undefined,
+      stake: Omit<StakeDetails, "key" | "chainId"> & StakeSource,
+    ) =>
       stakes.push({
+        ...stake,
+        chainId,
+        key: [chainId, index, stake.kind, stake.asset, name].join(" "),
+      });
+
+    for (const raw of hex) add(raw.id, { kind: "hex", raw, ...hexStake(raw) });
+
+    for (const raw of hsis) {
+      const { earned, ...rest } = hexStake(raw);
+      const mintable = mintableHdrn(raw, hexDay);
+      add(raw.id, {
         kind: "hsi",
-        asset: "HDRN",
-        tokenId: stake.tokenId,
-        isLoaned: stake.isLoaned,
+        raw,
+        tokenId: raw.tokenId,
+        isLoaned: raw.isLoaned,
         ...rest,
         earned: [...earned, ...some([{ symbol: "HDRN", amount: mintable }])],
       });
     }
 
-    for (const stake of icosa) {
-      const asset = stake.kind === "hdrn" ? "HDRN" : "ICSA";
+    for (const raw of icosa) {
+      const asset = raw.kind === "hdrn" ? "HDRN" : "ICSA";
       const earned = some([
-        { symbol: "ICSA", amount: Number(stake.earnedIcsa) / 1e9 },
-        { symbol: "HDRN", amount: Number(stake.earnedHdrn) / 1e9 },
+        { symbol: "ICSA", amount: Number(raw.earnedIcsa) / 1e9 },
+        { symbol: "HDRN", amount: Number(raw.earnedHdrn) / 1e9 },
       ]);
-      if (stake.kind === "nft") {
-        stakes.push({
+      if (raw.kind === "nft") {
+        add(raw.tokenId, {
           kind: "nft",
+          raw,
           asset,
-          tokenId: stake.tokenId,
+          tokenId: raw.tokenId,
           earned,
           status: "free",
         });
         continue;
       }
-      const endDay = stake.termDay + stake.minDays;
-      stakes.push({
+      const endDay = raw.termDay + raw.minDays;
+      add(undefined, {
         kind: "icosa",
+        raw,
         asset,
-        staked: { symbol: asset, amount: Number(stake.amount) / 1e9 },
+        staked: { symbol: asset, amount: Number(raw.amount) / 1e9 },
         earned,
         status: hedronDay < endDay ? "active" : "ended",
         end: hedronDate(endDay),
-        progress: served(hedronDay - stake.termDay, stake.minDays),
+        progress: served(hedronDay - raw.termDay, raw.minDays),
       });
     }
 
-    for (const lock of locked) {
-      const pool = pools[lock.pool];
+    const rewardsOf = ({ symbol, id }: LockedStake) =>
+      sumBySymbol(
+        rewards
+          .filter((one) => one.symbol === symbol && one.stakeId === id)
+          .map(({ ticker, amount }) => ({ symbol: ticker, amount })),
+      );
+    for (const raw of locked) {
+      const pool = pools[raw.pool];
       if (!pool) continue;
-      const day = unlockDay(lock, pool);
-      stakes.push({
+      const day = unlockDay(raw, pool);
+      const over = raw.expiryPeriod < pool.period;
+      add(raw.id, {
         kind: "locked",
-        asset: lock.symbol,
-        staked: { symbol: lock.symbol, amount: Number(lock.amount) / 1e8 },
-        earned: [],
-        status: lock.expiryPeriod < pool.period ? "free" : "active",
+        raw,
+        asset: raw.symbol,
+        staked:
+          raw.amount > 0n
+            ? { symbol: raw.symbol, amount: Number(raw.amount) / 1e8 }
+            : undefined,
+        earned: rewardsOf(raw),
+        status: over || raw.amount === 0n ? "free" : "active",
         end: day && hexDate(day),
       });
     }
 
-    if (communis > 0n)
-      stakes.push({
+    if (communis.staked > 0n)
+      add(undefined, {
         kind: "communis",
+        raw: communis,
         asset: "COM",
-        staked: { symbol: "COM", amount: Number(communis) / 1e12 },
-        earned: [],
+        staked: { symbol: "COM", amount: Number(communis.staked) / 1e12 },
+        earned: some([
+          {
+            symbol: "COM",
+            amount: Number(communisBonus(communis, hexDay)) / 1e12,
+          },
+        ]),
         status: "free",
       });
-  }
+  });
 
-  return stakes.map((stake, index) => ({
-    ...stake,
-    chainId,
-    key: `${chainId} ${index}`,
-  }));
+  return stakes;
 }
 
-/**
- * The stakes on one chain that hold an asset, with only their part of it. An HSI's HEX is listed under
- * HEX, and the HDRN it earned under HDRN. `balance` is all the wallets have of the asset there, locked or
- * not, which for a pool token is a share of the pool's stake.
- */
-export function stakesOf(
+/** A pool token's share of its pool's HEX stake, or nothing between two of them. `balance` is in whole tokens. */
+export function poolShare(
   symbol: string,
-  wallets: AccountStakes[],
   chain: ChainStaking,
   balance: number,
-): Stake[] {
-  const { chainId, hexDay, pools } = chain;
-  const stakes = listStakes(wallets, chain)
-    .filter(
-      (stake) =>
-        stake.asset === symbol ||
-        contentsOf(stake).some((held) => held.symbol === symbol),
-    )
-    .map((stake) => ({
-      ...stake,
-      staked: stake.staked?.symbol === symbol ? stake.staked : undefined,
-      earned: stake.earned.filter((one) => one.symbol === symbol),
-      latePenalty: symbol === "HEX" ? stake.latePenalty : undefined,
-    }));
-  const pool = pools[symbol];
-  const share = pool && (balance * 1e8) / Number(pool.supply);
-  if (pool?.stake && share) {
-    const { staked, interest, latePenalty } = hexReturn(pool.stake, chain);
-    stakes.push({
-      key: `${chainId} pool`,
-      kind: "pool",
-      asset: symbol,
-      chainId,
-      staked: { symbol: "HEX", amount: staked * share },
-      earned: some([{ symbol: "HEX", amount: interest * share }]),
-      latePenalty: latePenalty * share || undefined,
-      ...hexStatus(pool.stake, hexDay),
-    });
-  }
-  return stakes;
+): Stake | undefined {
+  const pool = chain.pools[symbol];
+  if (!pool?.stake || balance <= 0) return;
+  const share = (balance * 1e8) / Number(pool.supply);
+  const { staked, interest, latePenalty } = hexReturn(pool.stake, chain);
+  return {
+    key: `${chain.chainId} pool ${symbol}`,
+    kind: "pool",
+    raw: pool.stake,
+    asset: symbol,
+    chainId: chain.chainId,
+    staked: { symbol: "HEX", amount: staked * share },
+    earned: some([{ symbol: "HEX", amount: interest * share }]),
+    latePenalty: latePenalty * share || undefined,
+    ...hexStatus(pool.stake, chain.hexDay),
+  };
 }
 
 const sizeOf = ({ staked, earned }: Stake) =>
@@ -413,32 +533,41 @@ export function stakeValue(stake: Stake, priceOf: PriceOf): number | undefined {
   return usd;
 }
 
-/** How much of an asset its stakes hold, and its value. For a pool token that is its share of the pool's HEX, without a value. */
-export function totalStaked(
-  symbol: string,
-  stakes: Stake[],
-  priceOf: PriceOf,
-): StakeAmount & { usd?: number } {
-  const shares = stakes.filter(({ kind }) => kind === "pool");
-  let amount = 0;
-  let usd: number | undefined;
-  for (const stake of shares.length > 0 ? shares : stakes) {
-    if (stake.isLoaned) continue;
-    for (const held of contentsOf(stake)) amount += held.amount;
-    const value = stakeValue(stake, priceOf);
-    if (value !== undefined) usd = (usd ?? 0) + value;
-  }
-  return { symbol: shares.length > 0 ? "HEX" : symbol, amount, usd };
-}
+/** What stakes add to each token's balance. A loaned HSI adds nothing. */
+export const stakedAmounts = (stakes: Stake[]): StakedAmount[] =>
+  stakes.flatMap((stake) =>
+    stake.isLoaned
+      ? []
+      : contentsOf(stake).map((held) => ({ ...held, chainId: stake.chainId })),
+  );
 
-/** What the wallets' stakes on one chain add to each token's balance. A loaned HSI adds nothing, but its asset is still listed. */
-export const stakedAmounts = (
-  wallets: AccountStakes[],
-  chain: ChainStaking,
-): StakedAmount[] =>
-  sumBySymbol(
-    listStakes(wallets, chain).flatMap((stake) => [
-      { symbol: stake.asset, amount: 0 },
-      ...(stake.isLoaned ? [] : contentsOf(stake)),
-    ]),
-  ).map((total) => ({ ...total, chainId: chain.chainId }));
+/**
+ * Stakes as assets of their own, one for each token that was staked. The amount is what they hold of that
+ * token. The value also counts what they earned in others. One that is loaned adds nothing to either.
+ */
+export function stakedHoldings(stakes: Stake[], priceOf: PriceOf): Holding[] {
+  const bySymbol = new Map<string, Holding>();
+  for (const stake of stakes) {
+    const { asset, chainId, isLoaned } = stake;
+    const held = bySymbol.get(asset) ?? {
+      symbol: asset,
+      staked: true,
+      amount: 0,
+      chains: [],
+    };
+    bySymbol.set(asset, held);
+    let here = held.chains.find((chain) => chain.chainId === chainId);
+    if (!here) {
+      here = { chainId, symbol: asset, amount: 0 };
+      held.chains.push(here);
+    }
+    for (const { symbol, amount } of isLoaned ? [] : contentsOf(stake)) {
+      const price = priceOf(chainId, symbol);
+      for (const total of [held, here]) {
+        if (symbol === asset) total.amount += amount;
+        if (price !== undefined) total.usd = (total.usd ?? 0) + amount * price;
+      }
+    }
+  }
+  return [...bySymbol.values()];
+}

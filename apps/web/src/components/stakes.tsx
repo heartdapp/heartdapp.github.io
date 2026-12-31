@@ -2,88 +2,22 @@ import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { formatAmount, formatShare, formatUsd } from "../lib/format";
 import { language } from "../lib/settings";
-import type { AssetStakes } from "../lib/stake-query";
 import {
+  bySoonest,
   type Stake,
   type StakeAmount,
   stakeValue,
-  totalStaked,
 } from "../lib/stakes";
 import type { PriceOf } from "../lib/valuation";
 import { chainName } from "./asset";
-import { ForwardIcon } from "./icons";
 import "./stakes.css";
 
 export const inTokens = ({ symbol, amount }: StakeAmount) =>
   `${formatAmount(amount)} ${symbol}`;
 
-/** Whether an asset has stakes, and how much of it they hold. Opens the list of them. */
-export function StakesCard({
-  symbol,
-  stakes: { stakes, loading, failed, retry },
-  priceOf,
-  onOpen,
-}: {
-  symbol: string;
-  stakes: AssetStakes;
-  priceOf: PriceOf;
-  onOpen: () => void;
-}) {
-  const t = useTranslate();
-  const chosen = language.use();
-  const total = totalStaked(symbol, stakes, priceOf);
-  const none = stakes.length === 0;
-  const content = (
-    <>
-      <span className="stakes-title">
-        {t("stakes")}
-        {!(none && (loading || failed.length > 0)) && (
-          <span className="stakes-count">{stakes.length}</span>
-        )}
-        {!none && <ForwardIcon />}
-      </span>
-      {none ? (
-        failed.length === 0 && (
-          <span className="stakes-note">
-            {t(loading ? "loading" : "noStakes")}
-          </span>
-        )
-      ) : (
-        <span className="stake-line">
-          <span className="stake-amount">{inTokens(total)}</span>
-          {total.usd !== undefined && <span>{formatUsd(total.usd)}</span>}
-        </span>
-      )}
-    </>
-  );
-
-  return (
-    <>
-      {none ? (
-        <section className="stakes-card">{content}</section>
-      ) : (
-        <button type="button" className="stakes-card" onClick={onOpen}>
-          {content}
-        </button>
-      )}
-      {failed.length > 0 && (
-        <p className="stakes-failed" role="alert">
-          {t("stakesFailed", {
-            networks: new Intl.ListFormat(chosen, {
-              type: "disjunction",
-            }).format(failed),
-          })}{" "}
-          <button type="button" className="portfolio-retry" onClick={retry}>
-            {t("tryAgain")}
-          </button>
-        </p>
-      )}
-    </>
-  );
-}
-
 /** Icosa and Diamond Hands stakes unlock. HEX stakes end, and cost more the later they are ended. */
-function statusKey({ kind, status }: Stake): MessageKey {
+function statusKey({ kind, status, staked }: Stake): MessageKey {
+  if (kind === "locked" && !staked) return "rewardsLeft";
   if (status === "free") return "freeToWithdraw";
   if (status === "pending") return "stakeStarts";
   if (kind === "locked") return "stakeUnlocksFrom";
@@ -92,7 +26,16 @@ function statusKey({ kind, status }: Stake): MessageKey {
   return status === "active" ? "stakeEnds" : "stakeEnded";
 }
 
-function StakeRow({ stake, usd }: { stake: Stake; usd: number | undefined }) {
+export function StakeRow({
+  stake,
+  usd,
+  onClick,
+}: {
+  stake: Stake;
+  usd: number | undefined;
+  /** Makes it a button. */
+  onClick?: () => void;
+}) {
   const t = useTranslate();
   const chosen = language.use();
   const { kind, chainId, tokenId, staked, earned, tShares, status } = stake;
@@ -109,18 +52,18 @@ function StakeRow({ stake, usd }: { stake: Stake; usd: number | undefined }) {
     ? inTokens(staked)
     : kind === "nft"
       ? `WAATSA${nft}`
-      : name;
+      : (name ?? stake.asset);
   const details = [
     title !== name && name,
     kind === "pool" && t("poolShare"),
-    kind === "locked" && staked?.symbol !== "TEAM" && "Diamond Hands",
+    kind === "locked" && stake.asset !== "TEAM" && "Diamond Hands",
     chainName(chainId),
     tShares && t("tShares", { amount: formatAmount(tShares) }),
     stake.isLoaned && t("loaned"),
   ].filter(Boolean);
 
-  return (
-    <li className="stake">
+  const content = (
+    <>
       <span className="stake-line stake-main">
         <span className="stake-amount">{title}</span>
         {usd !== undefined && <span>{formatUsd(usd)}</span>}
@@ -164,27 +107,46 @@ function StakeRow({ stake, usd }: { stake: Stake; usd: number | undefined }) {
           })}
         </span>
       )}
+    </>
+  );
+
+  return onClick ? (
+    <li>
+      <button type="button" className="stake stake-choice" onClick={onClick}>
+        {content}
+      </button>
     </li>
+  ) : (
+    <li className="stake">{content}</li>
   );
 }
 
 /** Every stake, the next to end first. */
-export function StakesPanel({
+export function StakesList({
   stakes,
   priceOf,
 }: {
   stakes: Stake[];
   priceOf: PriceOf;
 }) {
+  const t = useTranslate();
+  if (stakes.length === 0)
+    return <p className="drawer-note">{t("noStakes")}</p>;
   return (
-    <ul className="stakes">
-      {stakes.map((stake) => (
-        <StakeRow
-          key={stake.key}
-          stake={stake}
-          usd={stakeValue(stake, priceOf)}
-        />
-      ))}
-    </ul>
+    <section className="stakes-section">
+      <h3 className="stakes-title">
+        {t("stakes")}
+        <span className="stakes-count">{stakes.length}</span>
+      </h3>
+      <ul className="stakes">
+        {stakes.toSorted(bySoonest).map((stake) => (
+          <StakeRow
+            key={stake.key}
+            stake={stake}
+            usd={stakeValue(stake, priceOf)}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }

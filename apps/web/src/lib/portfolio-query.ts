@@ -1,6 +1,7 @@
 import { queryOptions, useQueries } from "@tanstack/react-query";
 import { type Address, getAddress } from "viem";
 import { type Config, useConfig } from "wagmi";
+import { demoSnapshot, isDemo } from "./demo";
 import type { SavedWallet } from "./saved-wallets";
 import { type PortfolioChain, portfolioChains, readSnapshot } from "./snapshot";
 import { priceTokens } from "./valuation";
@@ -14,7 +15,10 @@ const snapshotQuery = (
 ) =>
   queryOptions({
     queryKey: ["portfolio", chain.id, account],
-    queryFn: () => readSnapshot(config, chain, account),
+    queryFn: () =>
+      isDemo(account)
+        ? demoSnapshot(chain.id)
+        : readSnapshot(config, chain, account),
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: true,
   });

@@ -2,16 +2,18 @@ import { type ReactNode, useState } from "react";
 import { useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import { useSavedWallets } from "../lib/saved-wallets";
-import { denomination, language, slippage } from "../lib/settings";
+import { denomination, language, mode, slippage } from "../lib/settings";
 import { currentTheme, setTheme } from "../lib/theme";
 import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import {
   CoinsIcon,
   DarkIcon,
+  DemoIcon,
   DollarIcon,
   ForwardIcon,
   LightIcon,
+  LiveIcon,
   OrderIcon,
   ReceiptIcon,
   SettingsIcon,
@@ -94,6 +96,15 @@ export function MenuPanel({ onOpen }: PanelProps) {
         icon={<TransactionIcon />}
         label={t("transaction")}
         onClick={() => onOpen("transaction")}
+      />
+      <SegmentedControl
+        label={t("mode")}
+        options={[
+          { value: "demo", label: t("demo"), icon: <DemoIcon /> },
+          { value: "live", label: t("live"), icon: <LiveIcon /> },
+        ]}
+        value={mode.use()}
+        onChange={mode.set}
       />
     </div>
   );

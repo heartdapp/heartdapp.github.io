@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
+import { FRAME_SCRIPT } from "./src/lib/frame";
 import { THEME_SCRIPT } from "./src/lib/theme";
 
 // Servers the page may contact. Reown's tracking server, pulse.walletconnect.org, is left out on
@@ -12,6 +13,9 @@ const connectSources = [
   "https://eth.drpc.org",
   "https://rpc.pulsechain.com",
   "https://pulsechain-rpc.publicnode.com",
+  // PulseChain's list of what each wallet sent over its bridge.
+  "https://graph.ethereum.pulsechain.com",
+  "https://graph.pulsechain.com",
   // WalletConnect's relay.
   "wss://relay.walletconnect.org",
   // Coinbase Wallet's phone app.
@@ -19,9 +23,11 @@ const connectSources = [
   "https://www.walletlink.org",
 ];
 
-const themeScriptHash = createHash("sha256")
-  .update(THEME_SCRIPT)
-  .digest("base64");
+// The scripts written into the page's head.
+const scriptHashes = [FRAME_SCRIPT, THEME_SCRIPT].map(
+  (script) =>
+    `sha256-${createHash("sha256").update(script).digest("base64")}` as const,
+);
 
 // The deploy workflow sets both from the repository's GitHub Pages settings, so
 // project sites (/repo), user sites (/) and custom domains all work.
@@ -36,6 +42,7 @@ export default defineConfig({
   // Inlining the CSS saves a render-blocking request.
   build: { inlineStylesheets: "always" },
   // GitHub Pages cannot set headers, so this becomes a <meta> tag. Astro adds its own scripts' hashes.
+  // Browsers ignore frame-ancestors there, so src/lib/frame.ts does its job.
   security: {
     csp: {
       directives: [
@@ -47,7 +54,7 @@ export default defineConfig({
         "base-uri 'none'",
         "form-action 'none'",
       ],
-      scriptDirective: { hashes: [`sha256-${themeScriptHash}`] },
+      scriptDirective: { hashes: scriptHashes },
       // Vaul adds its styles while running, so they cannot be hashed.
       styleDirective: {
         resources: [

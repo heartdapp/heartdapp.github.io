@@ -10,6 +10,7 @@ import {
 import {
   type Address,
   erc20Abi,
+  formatUnits,
   type Hash,
   parseUnits,
   zeroAddress,
@@ -17,18 +18,24 @@ import {
 import type { Config } from "wagmi";
 import type { MessageKey } from "../i18n/en";
 import { portfolioChains } from "./snapshot";
-import { type ChainSnapshot, tokensOn } from "./valuation";
+import { assetOf, type ChainSnapshot, tokensOn } from "./valuation";
 
-type ChainId = (typeof portfolioChains)[number]["id"];
+export type ChainId = (typeof portfolioChains)[number]["id"];
 
 /** What one wallet holds of a token on one chain, exactly. */
 export interface TokenBalance {
   chainId: ChainId;
+  /** The token itself, which can be a copy of the asset it counts as. */
+  symbol: string;
   /** Missing for ETH and PLS. */
   token?: Address;
   decimals: number;
   balance: bigint;
 }
+
+/** An exact amount in whole tokens, for showing. */
+export const toWhole = (value: bigint, decimals: number) =>
+  Number(formatUnits(value, decimals));
 
 /** The chains a token is on. */
 export const chainsOf = (symbol: string) =>
@@ -38,28 +45,31 @@ export const chainsOf = (symbol: string) =>
       tokensOn(chain.id).some((token) => token.symbol === symbol),
   );
 
-/** Where one wallet holds a token. Takes that wallet's snapshots only. */
+/** Every token of an asset that one wallet holds, its copies last. Takes that wallet's snapshots only. */
 export function balancesOf(
   snapshots: ChainSnapshot[],
-  symbol: string,
+  asset: string,
 ): TokenBalance[] {
-  return chainsOf(symbol).flatMap(({ id: chainId, symbol: native }) => {
-    const snapshot = snapshots.find((one) => one.chainId === chainId);
-    if (!snapshot) return [];
-    if (native === symbol) {
-      const { balance } = snapshot.native;
-      return balance > 0n ? [{ chainId, decimals: 18, balance }] : [];
-    }
-    return tokensOn(chainId)
-      .filter((token) => token.symbol === symbol)
-      .map(({ address, decimals }) => ({
-        chainId,
-        token: address,
-        decimals,
-        balance: snapshot.balances.get(address) ?? 0n,
-      }))
-      .filter(({ balance }) => balance > 0n);
-  });
+  return portfolioChains
+    .flatMap(({ id: chainId, symbol: native }): TokenBalance[] => {
+      const snapshot = snapshots.find((one) => one.chainId === chainId);
+      if (!snapshot) return [];
+      if (native === asset) {
+        const { balance } = snapshot.native;
+        return [{ chainId, symbol: native, decimals: 18, balance }];
+      }
+      return tokensOn(chainId)
+        .filter(({ symbol }) => assetOf(symbol) === asset)
+        .map(({ symbol, address, decimals }) => ({
+          chainId,
+          symbol,
+          token: address,
+          decimals,
+          balance: snapshot.balances.get(address) ?? 0n,
+        }));
+    })
+    .filter(({ balance }) => balance > 0n)
+    .sort((a, b) => Number(a.symbol !== asset) - Number(b.symbol !== asset));
 }
 
 /**
@@ -96,10 +106,11 @@ const knownContracts = new Set<string>([
 /** Why tokens should not go to an address, if there is a reason. */
 export function recipientProblem(
   to: Address,
-  from: Address,
+  /** Leave it out when they go to another chain, where they can go to the same wallet. */
+  from?: Address,
 ): MessageKey | undefined {
   if (knownContracts.has(to.toLowerCase())) return "recipientContract";
-  return to.toLowerCase() === from.toLowerCase() ? "recipientSelf" : undefined;
+  return to.toLowerCase() === from?.toLowerCase() ? "recipientSelf" : undefined;
 }
 
 export interface Transfer {

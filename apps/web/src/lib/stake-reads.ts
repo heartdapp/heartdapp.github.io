@@ -9,10 +9,12 @@ import {
   type IcosaStake,
   LOCKS,
   type LockedStake,
+  type LockReward,
   POOLS,
   type PoolStake,
   sumDailyPayouts,
 } from "./stakes";
+import type { ChainId } from "./transfer";
 
 const ICOSA_STAKE =
   "uint64 stakeStart, uint64 capitalAdded, uint120 stakePoints, bool isActive, uint80 payoutPreCapitalAddIcsa, uint80 payoutPreCapitalAddHdrn, uint80 stakeAmount, uint16 minStakeLength";
@@ -56,6 +58,7 @@ export const stakeAbis = {
   ]),
   communis: parseAbi([
     "function addressStakedCodeak(address) view returns (uint256)",
+    "function addressEndBonusDebt(address) view returns (uint16 nextPayoutDay, uint128 payoutDebt)",
   ]),
   perpetualPool: parseAbi([
     "function totalSupply() view returns (uint256)",
@@ -63,12 +66,17 @@ export const stakeAbis = {
     "function RELOAD_PHASE_END() view returns (uint256)",
   ]),
   diamondHandsClub: parseAbi([
-    "function USER_AMOUNT_STAKED(address) view returns (uint256)",
     "function stakes(address, uint256) view returns (address staker, uint256 balance, uint256 stakeID, uint256 stake_expiry_period, bool initiated)",
+  ]),
+  rewardBucket: parseAbi([
+    "function getClaimableAmount(address user, uint256 period, string ticker, uint256 stakeID) view returns (uint256, address)",
+  ]),
+  rewardDistributor: parseAbi([
+    "function didUserStakeClaimFromPeriod(address, uint256, uint256, string) view returns (bool)",
   ]),
 };
 
-const token = (symbol: string) => {
+export const tokenAddress = (symbol: string) => {
   const found = tokenList.tokens.find((one) => one.symbol === symbol);
   if (!found) throw new Error(`${symbol} is not in the token list`);
   return found.address;
@@ -80,15 +88,38 @@ const contract = (name: string) => {
 };
 
 // Every staking contract has the same address on both chains.
-const HEX = token("HEX");
-const HEDRON = token("HDRN");
-const ICOSA = token("ICSA");
-const COMMUNIS = token("COM");
-const HSIM = contract("HEX Stake Instance");
+export const HEX = tokenAddress("HEX");
+export const HEDRON = tokenAddress("HDRN");
+export const ICOSA = tokenAddress("ICSA");
+export const COMMUNIS = tokenAddress("COM");
+export const HSIM = contract("HEX Stake Instance");
 const WAATSA = contract("We Are All the SA");
 /** Diamond Hands keeps a pool's locked tokens. TEAM keeps its own, in the same way. */
-const lockContract = (symbol: string) =>
-  symbol === "TEAM" ? token(symbol) : contract(`${symbol} Diamond Hands Club`);
+export const lockContract = (symbol: string) =>
+  symbol === "TEAM"
+    ? tokenAddress(symbol)
+    : contract(`${symbol} Diamond Hands Club`);
+/** Says what a lock earned. */
+const rewardContract = (symbol: string) =>
+  symbol === "TEAM"
+    ? tokenAddress(symbol)
+    : contract(`${symbol} Reward Bucket`);
+/** Pays it out. */
+export const rewardPayer = (symbol: string) =>
+  contract(`${symbol} Reward Distributor`);
+
+/** What locks can earn, by the name the contracts use, with its decimals. */
+const REWARDS = Object.entries({
+  HEX: 8,
+  HDRN: 9,
+  ICSA: 9,
+  MAXI: 8,
+  DECI: 8,
+  LUCKY: 8,
+  TRIO: 8,
+  BASE: 8,
+  TEAM: 8,
+});
 
 const RESOLUTION = 10n ** 18n;
 
@@ -97,22 +128,26 @@ const upTo = <Item>(count: bigint, read: (index: bigint) => Promise<Item>) =>
     Array.from({ length: Number(count) }, (_, index) => read(BigInt(index))),
   );
 
-const toHexStake = ([
-  ,
+const toHexStake = (
+  [id, hearts, shares, lockedDay, stakedDays, unlockedDay]: readonly [
+    number,
+    bigint,
+    bigint,
+    number,
+    number,
+    number,
+    boolean,
+  ],
+  index: number,
+): HexStake => ({
+  id,
+  index,
   hearts,
   shares,
   lockedDay,
   stakedDays,
   unlockedDay,
-]: readonly [
-  number,
-  bigint,
-  bigint,
-  number,
-  number,
-  number,
-  boolean,
-]): HexStake => ({ hearts, shares, lockedDay, stakedDays, unlockedDay });
+});
 
 /**
  * Reads everything a wallet has staked on a chain. wagmi sends reads made at the same time as one
@@ -120,7 +155,7 @@ const toHexStake = ([
  */
 export async function readStakes(
   config: Config,
-  chainId: number,
+  chainId: ChainId,
   account: Address,
 ): Promise<AccountStakes> {
   const hex = { chainId, address: HEX, abi: stakeAbis.hex } as const;
@@ -155,6 +190,7 @@ export async function readStakes(
 
   const readHsi = async (
     address: Address,
+    index: bigint,
     tokenId?: bigint,
   ): Promise<HsiStake> => {
     const hsi = { chainId, address, abi: stakeAbis.hexStakeInstance } as const;
@@ -164,6 +200,9 @@ export async function readStakes(
         readContract(config, { ...hsi, functionName: "share" }),
       ]);
     return {
+      id: stake.stakeId,
+      index: Number(index),
+      address,
       hearts: stake.stakedHearts,
       shares: stake.stakeShares,
       lockedDay: stake.lockedDay,
@@ -196,6 +235,7 @@ export async function readStakes(
             functionName: "hsiLists",
             args: [account, index],
           }),
+          index,
         ),
       ),
       upTo(asNfts, async (index) => {
@@ -209,7 +249,7 @@ export async function readStakes(
           functionName: "hsiToken",
           args: [tokenId],
         });
-        return readHsi(address, tokenId);
+        return readHsi(address, index, tokenId);
       }),
     ]);
     return hsis.flat();
@@ -297,6 +337,7 @@ export async function readStakes(
           kind,
           tokenId,
           amount: stake[6],
+          startDay: Number(startDay),
           termDay: Number(termDay),
           minDays: stake[7],
           earnedIcsa,
@@ -306,69 +347,114 @@ export async function readStakes(
     );
   };
 
-  const readLocked = async ({
-    symbol,
-    pool,
-  }: (typeof LOCKS)[number]): Promise<LockedStake[]> => {
-    const club = {
-      chainId,
-      address: lockContract(symbol),
-      abi: stakeAbis.diamondHandsClub,
-    } as const;
-    const total = await readContract(config, {
-      ...club,
-      functionName: "USER_AMOUNT_STAKED",
-      args: [account],
-    });
-    if (total === 0n) return [];
-    const period = await readContract(config, {
-      chainId,
-      address: token(pool),
-      abi: stakeAbis.perpetualPool,
-      functionName: "getCurrentPeriod",
-    });
+  const readLocked = async ({ symbol, pool }: (typeof LOCKS)[number]) => {
+    const period = Number(
+      await readContract(config, {
+        chainId,
+        address: tokenAddress(pool),
+        abi: stakeAbis.perpetualPool,
+        functionName: "getCurrentPeriod",
+      }),
+    );
     // A stake is numbered after the first period it serves. Those are odd, up to the next one.
-    const stakes = await upTo((period + 3n) / 2n, async (index) => {
-      const id = 2n * index + 1n;
-      const [, amount, , expiryPeriod] = await readContract(config, {
-        ...club,
+    const stakes = await upTo(BigInt((period + 3) >> 1), async (index) => {
+      const id = 2 * Number(index) + 1;
+      const [, amount, , expiryPeriod, exists] = await readContract(config, {
+        chainId,
+        address: lockContract(symbol),
+        abi: stakeAbis.diamondHandsClub,
         functionName: "stakes",
-        args: [account, id],
+        args: [account, BigInt(id)],
       });
-      return { symbol, pool, amount, expiryPeriod: Number(expiryPeriod) };
+      if (!exists) return;
+      const stake = {
+        id,
+        symbol,
+        pool,
+        amount,
+        expiryPeriod: Number(expiryPeriod),
+      };
+      const rewards = await readRewards(stake, period);
+      return { stake, rewards };
     });
-    return stakes.filter(({ amount }) => amount > 0n);
+    return stakes.flatMap((one) => one ?? []);
   };
 
-  const [day, hexStakes, hsis, icosa, locked, communis] = await Promise.all([
+  /** A lock that has ended can still have rewards. They are set as each period ends, and never expire. */
+  const readRewards = async (
+    { symbol, id, expiryPeriod }: LockedStake,
+    period: number,
+  ): Promise<LockReward[]> => {
+    const over: number[] = [];
+    for (let one = id; one <= expiryPeriod && one < period; one += 2)
+      over.push(one);
+    const rewards = await Promise.all(
+      over.flatMap((one) =>
+        REWARDS.map(async ([ticker, decimals]) => {
+          const [amount] = await readContract(config, {
+            chainId,
+            address: rewardContract(symbol),
+            abi: stakeAbis.rewardBucket,
+            functionName: "getClaimableAmount",
+            args: [account, BigInt(one), ticker, BigInt(id)],
+          });
+          if (amount === 0n) return;
+          const claimed = await readContract(config, {
+            chainId,
+            address: rewardPayer(symbol),
+            abi: stakeAbis.rewardDistributor,
+            functionName: "didUserStakeClaimFromPeriod",
+            args: [account, BigInt(id), BigInt(one), ticker],
+          });
+          if (claimed) return;
+          return {
+            symbol,
+            stakeId: id,
+            period: one,
+            ticker,
+            amount: Number(amount) / 10 ** decimals,
+          };
+        }),
+      ),
+    );
+    return rewards.flatMap((one) => one ?? []);
+  };
+
+  const communis = {
+    chainId,
+    address: COMMUNIS,
+    abi: stakeAbis.communis,
+    args: [account],
+  } as const;
+  const [day, hexStakes, hsis, icosa, locks, staked, debt] = await Promise.all([
     hedronDay,
     readHexStakes(),
     readHsis(),
     readIcosaStakes(),
     Promise.all(LOCKS.map(readLocked)),
-    readContract(config, {
-      chainId,
-      address: COMMUNIS,
-      abi: stakeAbis.communis,
-      functionName: "addressStakedCodeak",
-      args: [account],
-    }),
+    readContract(config, { ...communis, functionName: "addressStakedCodeak" }),
+    readContract(config, { ...communis, functionName: "addressEndBonusDebt" }),
   ]);
+  const locked = locks.flat();
   return {
     chainId,
     hedronDay: Number(day),
     hex: hexStakes,
     hsis,
     icosa,
-    locked: locked.flat(),
-    communis,
+    // What is left of one that has ended is only listed for its rewards.
+    locked: locked
+      .filter(({ stake, rewards }) => stake.amount > 0n || rewards.length > 0)
+      .map(({ stake }) => stake),
+    rewards: locked.flatMap(({ rewards }) => rewards),
+    communis: { staked, needed: debt[1], bonusDay: debt[0] },
   };
 }
 
 /** Reads what a chain's stakes earn: HEX's daily payouts and the pools' own stakes. */
 export async function readChainStaking(
   config: Config,
-  chainId: number,
+  chainId: ChainId,
 ): Promise<ChainStaking> {
   const hex = { chainId, address: HEX, abi: stakeAbis.hex } as const;
 
@@ -387,7 +473,7 @@ export async function readChainStaking(
   };
 
   const readPool = async (symbol: string): Promise<PoolStake> => {
-    const address = token(symbol);
+    const address = tokenAddress(symbol);
     const pool = { chainId, address, abi: stakeAbis.perpetualPool } as const;
     const [count, supply, period, reloadEndDay] = await Promise.all([
       readContract(config, {
@@ -413,7 +499,7 @@ export async function readChainStaking(
       }),
     );
     return {
-      stake: stake && toHexStake(stake),
+      stake: stake && toHexStake(stake, 0),
       supply,
       period: Number(period),
       reloadEndDay: Number(reloadEndDay),
