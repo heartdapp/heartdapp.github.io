@@ -3,6 +3,7 @@ import { useConfig, useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import type { SavedWallet } from "../lib/saved-wallets";
+import { mode } from "../lib/settings";
 import { findWalletConnect, startWalletConnect } from "../lib/walletconnect";
 import { AccountPanel } from "./account-panel";
 import { ConnectButton } from "./connect-button";
@@ -81,8 +82,11 @@ export function MenuScreens({
     ? view === "connect" || view === "walletconnect"
     : view === "account";
   useEffect(() => {
-    if (finished) onClose();
-  }, [finished, onClose]);
+    if (!finished) return;
+    // The demo would hide the wallet that was just connected.
+    if (address) mode.set("live");
+    onClose();
+  }, [finished, address, onClose]);
 
   const walletConnect = findWalletConnect(config);
 
@@ -123,7 +127,11 @@ export function MenuScreens({
             text={draftAddress}
             onText={setDraftAddress}
             onScan={() => push("scan")}
-            onDone={first === "addWallet" ? onClose : back}
+            onDone={() => {
+              mode.set("live");
+              if (first === "addWallet") onClose();
+              else back();
+            }}
           />
         );
       case "scan":

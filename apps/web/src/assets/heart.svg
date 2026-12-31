@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Heartican</title>
+  <!-- A heart with six straight sides and rounded points. Colors from src/palette.css. -->
+  <defs>
+    <style>
+      .magenta { stop-color: #ff00ff; }
+      .rose { stop-color: #ff0f6f; }
+      .coral { stop-color: #ff3d3d; }
+      .orange { stop-color: #ff851f; }
+      .gold { stop-color: #ffdb01; }
+      @media (color-gamut: p3) {
+        .magenta { stop-color: color(display-p3 0.9413 0 0.9983); }
+        .rose { stop-color: color(display-p3 0.9628 0 0.422); }
+        .coral { stop-color: color(display-p3 1 0.1173 0.1638); }
+        .orange { stop-color: color(display-p3 0.9847 0.5099 0); }
+        .gold { stop-color: color(display-p3 0.9951 0.8602 0); }
+      }
+    </style>
+    <linearGradient id="heart" x1="75" y1="12" x2="30" y2="90" gradientUnits="userSpaceOnUse">
+      <stop class="magenta" />
+      <stop class="rose" offset="0.32" />
+      <stop class="coral" offset="0.52" />
+      <stop class="orange" offset="0.71" />
+      <stop class="gold" offset="1" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#heart)" d="M46.82 29.82A4.5 4.5 0 0 0 53.18 29.82L69.64 13.36A9 9 0 0 1 83.04 14.12L95.91 30.27A9 9 0 0 1 95.76 41.67L56.89 87.93A9 9 0 0 1 43.11 87.93L4.24 41.67A9 9 0 0 1 4.09 30.27L16.96 14.12A9 9 0 0 1 30.36 13.36Z" />
+</svg>

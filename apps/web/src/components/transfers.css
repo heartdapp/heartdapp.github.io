@@ -1,0 +1,156 @@
+.transfers {
+  --ring: var(--surface);
+}
+.transfer-state {
+  color: light-dark(#666666, #9c9c9c);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: end;
+}
+/* The one thing here that waits for someone. */
+.transfer-state[data-stage="ready"] {
+  margin-inline-end: -0.625rem;
+  padding: 0.375rem 1rem;
+  border-radius: 999px;
+  background: CanvasText;
+  color: Canvas;
+  font-weight: 600;
+}
+.transfer-state[data-stage="failed"] {
+  color: light-dark(#b42318, #ff9b8f);
+}
+.transfers-more {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  background: none;
+  color: light-dark(#666666, #9c9c9c);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.transfers-failed {
+  --text-muted: light-dark(#666666, #9c9c9c);
+  margin: 0.75rem 0.5rem 0;
+}
+.transfer-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem;
+}
+.transfer-summary strong {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.transfer-summary small,
+.transfer-summary .short-address {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.transfer-steps {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  background: var(--fill);
+  list-style: none;
+}
+.transfer-steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+/* Joins each step to the next. */
+.transfer-steps li:not(:last-child)::after {
+  position: absolute;
+  top: 1.625rem;
+  bottom: -0.875rem;
+  left: 0.6875rem;
+  width: 0.125rem;
+  border-radius: 999px;
+  background: var(--fill-hover);
+  content: "";
+}
+.transfer-steps li[data-state="done"]::after {
+  background: CanvasText;
+}
+.transfer-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  box-sizing: border-box;
+  border: 0.125rem solid var(--fill-hover);
+  border-radius: 50%;
+}
+[data-state="done"] .transfer-mark {
+  border-color: CanvasText;
+  background: CanvasText;
+  color: Canvas;
+}
+.transfer-mark .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  stroke-width: 3;
+}
+[data-state="now"] .transfer-mark {
+  border-color: CanvasText;
+}
+[data-state="now"] .transfer-mark::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: CanvasText;
+  content: "";
+  animation: transfer-pulse 1.6s ease-in-out infinite;
+}
+.transfer-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+[data-state="now"] .transfer-label {
+  font-weight: 600;
+}
+[data-state="later"] .transfer-label {
+  color: var(--muted);
+}
+.transfer-label small {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.transfer-bar {
+  grid-column: 2;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill);
+}
+.transfer-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: CanvasText;
+  transition: width 0.6s var(--ease-out);
+}
+@keyframes transfer-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-state="now"] .transfer-mark::before {
+    animation: none;
+  }
+  .transfer-bar span {
+    transition: none;
+  }
+}

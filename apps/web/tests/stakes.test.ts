@@ -5,28 +5,38 @@ import { stakeAbis } from "../src/lib/stake-reads";
 import {
   type AccountStakes,
   type ChainStaking,
+  communisBonus,
   type HexStake,
   hasStakes,
   hexDate,
   hexReturn,
+  type IcosaStake,
+  icosaTerm,
+  type LockedStake,
+  listStakes,
   mintableHdrn,
+  nextPeriod,
   type PoolStake,
+  poolShare,
   stakedAmounts,
-  stakesOf,
+  stakedHoldings,
   stakeValue,
+  sumBySymbol,
   sumDailyPayouts,
-  totalStaked,
   unlockDay,
 } from "../src/lib/stakes";
 
 const HEX = 100_000_000n;
 const TSHARE = 1_000_000_000_000n;
+const HSI_ADDRESS = `0x${"1".repeat(40)}` as const;
 
 /** A day that pays `payout` hearts to `shares`, packed the way HEX does. */
 const day = (payout: bigint, shares: bigint) => (shares << 72n) | payout;
 const noClaims = { unclaimed: 0n, claimed: 0n, addresses: 0n };
 
 const hexStake = (changes: Partial<HexStake> = {}): HexStake => ({
+  id: 1,
+  index: 0,
   hearts: 1000n * HEX,
   shares: TSHARE,
   lockedDay: 10,
@@ -42,7 +52,8 @@ const none: AccountStakes = {
   hsis: [],
   icosa: [],
   locked: [],
-  communis: 0n,
+  rewards: [],
+  communis: { staked: 0n, needed: 0n, bonusDay: 0 },
 };
 
 /** Every day pays 1 HEX per T-share. */
@@ -155,6 +166,7 @@ describe("HEX stakes", () => {
 describe("Hedron", () => {
   const hsi = {
     ...hexStake(),
+    address: HSI_ADDRESS,
     mintedDays: 5,
     launchBonus: 0,
     isLoaned: false,
@@ -173,7 +185,7 @@ describe("Hedron", () => {
 });
 
 describe("locked tokens", () => {
-  const base = { symbol: "BASE", pool: "BASE", amount: 5n * HEX };
+  const base = { id: 7, symbol: "BASE", pool: "BASE", amount: 5n * HEX };
   const staked: PoolStake = {
     stake: hexStake({ lockedDay: 2546, stakedDays: 369 }),
     supply: 100n * HEX,
@@ -201,7 +213,7 @@ describe("locked tokens", () => {
   it("are free once their last period is over", () => {
     const wallet = { ...none, locked: [{ ...base, expiryPeriod: 7 }] };
     const chain = chainOn(2600, { BASE: staked });
-    expect(stakesOf("BASE", [wallet], chain, 0)[0]).toMatchObject({
+    expect(listStakes([wallet], chain)[0]).toMatchObject({
       kind: "locked",
       status: "free",
       end: undefined,
@@ -209,42 +221,86 @@ describe("locked tokens", () => {
   });
 });
 
-describe("stakesOf", () => {
+it("serves the pool's next stake, never the one it is in", () => {
+  expect([1, 2, 9, 10].map(nextPeriod)).toEqual([3, 3, 11, 11]);
+});
+
+describe("Icosa's shortest term", () => {
+  it("is longer for a larger part of the supply", () => {
+    const supply = 100_000n;
+    expect(
+      [0n, 1n, 9n, 10n, 99n, 100n, 999n, 1_000n, 50_000n].map((amount) =>
+        icosaTerm(amount, supply),
+      ),
+    ).toEqual([30, 90, 90, 180, 180, 270, 270, 360, 360]);
+  });
+});
+
+describe("staked COM", () => {
+  const com = { staked: 8_000n, needed: 5_000n, bonusDay: 100 };
+
+  it("earns an eightieth every 91 days", () => {
+    expect(communisBonus(com, 99)).toBe(0n);
+    expect(communisBonus(com, 100)).toBe(100n);
+    expect(communisBonus(com, 190)).toBe(100n);
+    expect(communisBonus(com, 191)).toBe(200n);
+  });
+
+  it("earns nothing below what is needed, or before an end bonus", () => {
+    expect(communisBonus({ ...com, staked: 4_999n }, 100)).toBe(0n);
+    expect(communisBonus({ ...com, needed: 0n }, 100)).toBe(0n);
+  });
+});
+
+const hsi = {
+  ...hexStake(),
+  address: HSI_ADDRESS,
+  mintedDays: 0,
+  launchBonus: 0,
+  isLoaned: false,
+};
+const icosa = (changes: Partial<IcosaStake>): IcosaStake => ({
+  kind: "hdrn",
+  amount: 0n,
+  startDay: 20,
+  termDay: 20,
+  minDays: 60,
+  earnedIcsa: 0n,
+  earnedHdrn: 0n,
+  ...changes,
+});
+
+describe("listStakes", () => {
   it("finds nothing when nothing is staked", () => {
-    expect(stakesOf("HEX", [none], chainOn(50), 1000)).toEqual([]);
+    expect(listStakes([none], chainOn(50))).toEqual([]);
     expect(hasStakes(none)).toBe(false);
   });
 
-  it("lists each stake under every asset it holds, with only that asset", () => {
+  it("lists each stake once, under what was staked, with all it earned", () => {
     const wallet: AccountStakes = {
       ...none,
       hex: [hexStake()],
-      hsis: [{ ...hexStake(), mintedDays: 0, launchBonus: 0, isLoaned: false }],
+      hsis: [hsi],
       icosa: [
-        {
-          kind: "hdrn",
-          amount: 2_000_000_000n,
-          termDay: 20,
-          minDays: 60,
-          earnedIcsa: 3_000_000_000n,
-          earnedHdrn: 0n,
-        },
-        {
+        icosa({ amount: 2_000_000_000n, earnedIcsa: 3_000_000_000n }),
+        icosa({
           kind: "nft",
           tokenId: 7n,
-          amount: 0n,
-          termDay: 20,
           minDays: 0,
           earnedIcsa: 1_000_000_000n,
-          earnedHdrn: 0n,
-        },
+        }),
       ],
-      communis: 4_000_000_000_000n,
+      communis: { staked: 4_000_000_000_000n, needed: 0n, bonusDay: 0 },
     };
-    const chain = chainOn(40);
-    const [hex, hsi] = stakesOf("HEX", [wallet], chain, 0);
-    expect(hsi).toMatchObject({ kind: "hsi", staked: { symbol: "HEX" } });
-    expect(hsi?.earned.map(({ symbol }) => symbol)).toEqual(["HEX"]);
+    const stakes = listStakes([wallet], chainOn(40));
+    expect(stakes.map(({ kind, asset }) => [kind, asset])).toEqual([
+      ["hex", "HEX"],
+      ["hsi", "HEX"],
+      ["icosa", "HDRN"],
+      ["nft", "ICSA"],
+      ["communis", "COM"],
+    ]);
+    const [hex, held, hedron, nft, com] = stakes;
     expect(hex).toMatchObject({
       status: "active",
       staked: { symbol: "HEX", amount: 1000 },
@@ -252,52 +308,46 @@ describe("stakesOf", () => {
       end: hexDate(110),
       progress: 0.3,
     });
-    const hedron = stakesOf("HDRN", [wallet], chain, 0);
-    expect(hedron.map(({ kind }) => kind)).toEqual(["hsi", "icosa"]);
-    expect(hedron[0]?.staked).toBeUndefined();
-    expect(hedron[0]?.earned.map(({ symbol }) => symbol)).toEqual(["HDRN"]);
-    expect(hedron[1]).toMatchObject({
+    expect(held?.earned.map(({ symbol }) => symbol)).toEqual(["HEX", "HDRN"]);
+    expect(held?.earned[1]?.amount).toBeCloseTo(30_000);
+    expect(hedron).toMatchObject({
       status: "active",
       progress: 0.5,
       staked: { symbol: "HDRN", amount: 2 },
-      earned: [],
+      earned: [{ symbol: "ICSA", amount: 3 }],
     });
-    expect(stakesOf("ICSA", [wallet], chain, 0)).toMatchObject([
-      { kind: "icosa", earned: [{ symbol: "ICSA", amount: 3 }] },
-      { kind: "nft", tokenId: 7n, status: "free" },
-    ]);
-    expect(stakesOf("COM", [wallet], chain, 0)).toMatchObject([
-      { staked: { symbol: "COM", amount: 4 }, status: "free" },
-    ]);
+    expect(nft).toMatchObject({ tokenId: 7n, status: "free" });
+    expect(com).toMatchObject({ staked: { amount: 4 }, status: "free" });
     expect(hasStakes(wallet)).toBe(true);
   });
 
-  it("counts a pool's token as a share of its stake", () => {
-    const pool = {
-      stake: hexStake({ hearts: 1000n * HEX }),
-      supply: 500n * HEX,
-      period: 1,
-      reloadEndDay: 0,
-    };
-    const [share] = stakesOf("DECI", [none], chainOn(40, { DECI: pool }), 50);
-    expect(share).toMatchObject({ kind: "pool", staked: { amount: 100 } });
-    expect(share?.earned[0]?.amount).toBeCloseTo(3);
-    // Between two stakes there is nothing to share.
-    const between = { ...pool, stake: undefined, period: 2 };
-    expect(
-      stakesOf("DECI", [none], chainOn(40, { DECI: between }), 30),
-    ).toEqual([]);
+  it("tells every stake apart, also between wallets", () => {
+    const wallet = { ...none, hex: [hexStake(), hexStake({ id: 2 })] };
+    const keys = listStakes([wallet, wallet], chainOn(40)).map(
+      ({ key }) => key,
+    );
+    expect(new Set(keys).size).toBe(4);
   });
+});
+
+it("counts a pool's token as a share of its stake", () => {
+  const pool = {
+    stake: hexStake({ hearts: 1000n * HEX }),
+    supply: 500n * HEX,
+    period: 1,
+    reloadEndDay: 0,
+  };
+  const share = poolShare("DECI", chainOn(40, { DECI: pool }), 50);
+  expect(share).toMatchObject({ kind: "pool", staked: { amount: 100 } });
+  expect(share?.earned[0]?.amount).toBeCloseTo(3);
+  expect(poolShare("DECI", chainOn(40, { DECI: pool }), 0)).toBeUndefined();
+  // Between two stakes there is nothing to share.
+  const between = { ...pool, stake: undefined, period: 2 };
+  expect(poolShare("DECI", chainOn(40, { DECI: between }), 30)).toBeUndefined();
 });
 
 const prices: Record<string, number> = { HEX: 2, HDRN: 0.5, ICSA: 3, DECI: 4 };
 const priceOf = (_: number, symbol: string) => prices[symbol];
-const hsi = {
-  ...hexStake(),
-  mintedDays: 0,
-  launchBonus: 0,
-  isLoaned: false,
-};
 /** 1,000 HEX behind 500 tokens. */
 const deci: PoolStake = {
   stake: hexStake(),
@@ -305,90 +355,101 @@ const deci: PoolStake = {
   period: 1,
   reloadEndDay: 0,
 };
-const locked = [
-  { symbol: "DECI", pool: "DECI", amount: 20n * HEX, expiryPeriod: 1 },
-];
+const lock = (changes: Partial<LockedStake> = {}): LockedStake => ({
+  id: 1,
+  symbol: "DECI",
+  pool: "DECI",
+  amount: 20n * HEX,
+  expiryPeriod: 1,
+  ...changes,
+});
+const chain = chainOn(40, { DECI: deci });
+const stakesOf = (changes: Partial<AccountStakes>, on = chain) =>
+  listStakes([{ ...none, ...changes }], on);
 
 describe("stakedAmounts", () => {
-  const amountsOf = (changes: Partial<AccountStakes>, chain = chainOn(40)) =>
-    stakedAmounts([{ ...none, ...changes }], chain);
+  const amountsOf = (changes: Partial<AccountStakes>, on = chain) =>
+    Object.fromEntries(
+      sumBySymbol(stakedAmounts(stakesOf(changes, on))).map(
+        ({ symbol, amount }) => [symbol, amount],
+      ),
+    );
 
-  it("adds up what every wallet staked and earned, less late penalties", () => {
-    const wallet = { ...none, hex: [hexStake()] };
-    const [hex, ...rest] = stakedAmounts([wallet, wallet], chainOn(131));
-    expect(rest).toEqual([]);
-    expect(hex).toMatchObject({ symbol: "HEX", chainId: 1 });
-    expect(hex?.amount).toBeCloseTo(2 * (1100 - 11));
+  it("adds up what was staked and earned, less late penalties", () => {
+    const { HEX: hex } = amountsOf(
+      { hex: [hexStake(), hexStake({ id: 2 })] },
+      chainOn(131),
+    );
+    expect(hex).toBeCloseTo(2 * (1100 - 11));
   });
 
-  it("counts the HEX in an HSI as HEX, and only its HDRN as HDRN", () => {
+  it("counts an HSI's HEX as HEX, and its HDRN as HDRN", () => {
     const amounts = amountsOf({ hsis: [hsi] });
-    expect(amounts.map(({ symbol }) => symbol)).toEqual(["HDRN", "HEX"]);
-    expect(amounts[0]?.amount).toBeCloseTo(30_000);
-    expect(amounts[1]?.amount).toBeCloseTo(1030);
+    expect(amounts.HEX).toBeCloseTo(1030);
+    expect(amounts.HDRN).toBeCloseTo(30_000);
   });
 
-  it("still lists an asset whose only stake has a loan", () => {
-    expect(amountsOf({ hsis: [{ ...hsi, isLoaned: true }] })).toEqual([
-      { symbol: "HDRN", chainId: 1, amount: 0 },
-    ]);
+  it("counts nothing that backs a loan", () => {
+    expect(amountsOf({ hsis: [{ ...hsi, isLoaned: true }] })).toEqual({});
   });
 
   it("counts locked pool tokens once, not their share of the pool too", () => {
-    expect(amountsOf({ locked }, chainOn(40, { DECI: deci }))).toEqual([
-      { symbol: "DECI", chainId: 1, amount: 20 },
-    ]);
+    expect(amountsOf({ locked: [lock()] })).toEqual({ DECI: 20 });
   });
 });
 
-describe("totalStaked", () => {
-  const chain = chainOn(40, { DECI: deci });
-  const wallet = { ...none, hex: [hexStake()], hsis: [hsi], locked };
+describe("stakedHoldings", () => {
+  const reward = {
+    symbol: "DECI",
+    stakeId: 1,
+    period: 1,
+    ticker: "HEX",
+    amount: 6,
+  };
 
-  it("matches what the stakes add to the asset's balance", () => {
-    for (const { symbol, amount } of stakedAmounts([wallet], chain)) {
-      if (symbol === "DECI") continue;
-      const total = totalStaked(
-        symbol,
-        stakesOf(symbol, [wallet], chain, 0),
-        priceOf,
-      );
-      expect(total.amount).toBeCloseTo(amount);
-      expect(total.usd).toBeCloseTo(amount * (prices[symbol] ?? 0));
-      const each = stakesOf(symbol, [wallet], chain, 0).map(
-        (stake) => stakeValue(stake, priceOf) ?? 0,
-      );
-      expect(each.reduce((sum, usd) => sum + usd, 0)).toBeCloseTo(
-        total.usd ?? 0,
-      );
-    }
+  it("makes stakes of a token one asset, worth all that they hold", () => {
+    const stakes = stakesOf({ hex: [hexStake()], hsis: [hsi] });
+    const [holding, ...rest] = stakedHoldings(stakes, priceOf);
+    expect(rest).toEqual([]);
+    expect(holding).toMatchObject({ symbol: "HEX", staked: true });
+    // Only HEX is counted, and the HDRN is in the value.
+    expect(holding?.amount).toBeCloseTo(2 * 1030);
+    expect(holding?.usd).toBeCloseTo(2 * 1030 * 2 + 30_000 * 0.5);
+    expect(holding?.chains).toHaveLength(1);
+    const each = stakes.map((stake) => stakeValue(stake, priceOf) ?? 0);
+    expect(each.reduce((sum, usd) => sum + usd, 0)).toBeCloseTo(
+      holding?.usd ?? 0,
+    );
   });
 
-  it("is a pool token's share of the HEX, without a second value", () => {
-    const stakes = stakesOf("DECI", [wallet], chain, 50);
-    const total = totalStaked("DECI", stakes, priceOf);
-    expect(total.symbol).toBe("HEX");
-    expect(total.amount).toBeCloseTo(103);
-    expect(total.usd).toBeUndefined();
+  it("still lists one that backs a loan, without a value", () => {
+    const stakes = stakesOf({ hsis: [{ ...hsi, isLoaned: true }] });
+    expect(stakedHoldings(stakes, priceOf)).toEqual([
+      {
+        symbol: "HEX",
+        staked: true,
+        amount: 0,
+        chains: [{ chainId: 1, symbol: "HEX", amount: 0 }],
+      },
+    ]);
   });
 
-  it("leaves out loaned HSIs and has no value without a price", () => {
-    const loaned = { ...none, hsis: [{ ...hsi, isLoaned: true }] };
-    const stakes = stakesOf("HEX", [loaned], chain, 0);
-    expect(stakes).toHaveLength(1);
-    expect(totalStaked("HEX", stakes, priceOf)).toMatchObject({ amount: 0 });
-    const com = stakesOf("COM", [{ ...none, communis: 1n }], chain, 0);
-    expect(totalStaked("COM", com, priceOf).usd).toBeUndefined();
+  it("counts what a lock earned until it is claimed, even after it ends", () => {
+    const [staked] = stakesOf({ locked: [lock()], rewards: [reward] });
+    expect(staked?.earned).toEqual([{ symbol: "HEX", amount: 6 }]);
+    const ended = stakesOf({
+      locked: [lock({ amount: 0n })],
+      rewards: [reward],
+    });
+    expect(ended).toMatchObject([{ status: "free", staked: undefined }]);
+    expect(stakedHoldings(ended, priceOf)).toMatchObject([
+      { symbol: "DECI", amount: 0, usd: 12 },
+    ]);
   });
 });
 
 describe("stakeValue", () => {
-  const [stake] = stakesOf(
-    "HEX",
-    [{ ...none, hex: [hexStake()] }],
-    chainOn(131),
-    0,
-  );
+  const [stake] = stakesOf({ hex: [hexStake()] }, chainOn(131));
   if (!stake) throw new Error("no stake");
 
   it("adds what it earned and takes off a late penalty", () => {

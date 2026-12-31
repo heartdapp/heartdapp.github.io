@@ -106,14 +106,22 @@
 .drawer-screen {
   position: absolute;
   inset: 0 0 auto;
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex-direction: column;
   max-height: calc(100svh - 4.5rem - var(--keyboard, 0px));
-  padding: var(--inset);
-  box-sizing: border-box;
+  transition: transform 0.4s var(--ease-drawer);
+}
+/* Only this scrolls, so the title and buttons above it stay put. */
+.drawer-body {
+  display: grid;
+  /* No wider than the drawer, whatever is in it. */
+  grid-template-columns: minmax(0, 1fr);
+  flex: 0 1 auto;
+  gap: 0.75rem;
+  min-height: 0;
+  padding: 0.75rem var(--inset) var(--inset);
   overflow-y: auto;
   overscroll-behavior: contain;
-  transition: transform 0.4s var(--ease-drawer);
 }
 .drawer-screen[data-position="before"] {
   transform: translateX(-100%);
@@ -128,12 +136,25 @@
   }
 }
 .drawer-header {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.25rem;
   min-height: 2.25rem;
+  margin: var(--inset) var(--inset) 0;
   /* Room for the close button, which stays put while screens slide. */
   padding-right: 2.75rem;
+}
+/* Content fades out as it scrolls under the header. At rest, this covers only empty space. */
+.drawer-header::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 0.75rem;
+  background: linear-gradient(var(--card), transparent);
+  content: "";
+  pointer-events: none;
 }
 .drawer-header h2 {
   margin: 0;
@@ -215,6 +236,8 @@ a.wallet-action:focus-visible {
 }
 .drawer .drawer-close {
   position: absolute;
+  /* Over the header, which reaches below it. */
+  z-index: 2;
   top: calc(2 * var(--inset) + var(--handle));
   right: var(--inset);
 }

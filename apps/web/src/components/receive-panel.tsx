@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
+import { isDemo } from "../lib/demo";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { language } from "../lib/settings";
 import { ShortAddress } from "./address";
@@ -24,6 +25,8 @@ export function ReceivePanel({
   const list = new Intl.ListFormat(language.use(), { type: "disjunction" });
   const [chosen, setChosen] = useState(accounts[0]);
   if (!chosen) return null;
+  // Its code and copy hold the warning too, so nothing real can be sent there.
+  const warning = isDemo(chosen) ? t("receiveDemo") : undefined;
 
   return (
     <>
@@ -57,9 +60,10 @@ export function ReceivePanel({
           })}
         </div>
       )}
-      <ReceiveAddress key={chosen} address={chosen} />
+      <ReceiveAddress key={chosen} address={chosen} code={warning} />
       <p className="pairing-hint">
-        {t("receiveNote", { symbol, networks: list.format(networks) })}
+        {warning ??
+          t("receiveNote", { symbol, networks: list.format(networks) })}
       </p>
     </>
   );

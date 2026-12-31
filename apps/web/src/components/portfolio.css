@@ -23,6 +23,16 @@
   font-weight: 700;
   line-height: 1.2;
 }
+.portfolio-demo {
+  margin-left: 0.625rem;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  background: light-dark(#0000000f, #ffffff1a);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: 0.25em;
+}
 .portfolio-balance {
   margin-left: auto;
   font-family: var(--mono);

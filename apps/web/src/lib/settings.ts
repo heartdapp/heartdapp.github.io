@@ -66,5 +66,11 @@ export const denomination = setting<Denomination>(
   "usd",
   oneOf("usd", "units"),
 );
+/** Demo mode shows a made-up wallet instead of the real ones. */
+export const mode = setting<"demo" | "live">(
+  "mode",
+  "live",
+  oneOf("demo", "live"),
+);
 /** A percentage, such as "0.5". Nothing on the site swaps yet, so nothing reads it but the menu. */
 export const slippage = setting<string>("slippage", "0.5", isSlippage);

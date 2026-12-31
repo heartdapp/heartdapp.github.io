@@ -127,7 +127,13 @@ button.asset:focus-visible {
 }
 .asset-actions {
   display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 0.5rem;
+}
+.asset-actions button {
+  padding: 0.5rem;
+  line-height: 1.25;
 }
 .drawer .asset-actions button:disabled {
   cursor: not-allowed;
@@ -192,6 +198,35 @@ button.asset:focus-visible {
 .asset-logo img {
   width: 100%;
   height: 100%;
+}
+.asset-logo[data-staked] {
+  position: relative;
+  overflow: visible;
+}
+.asset-logo[data-staked] img {
+  border-radius: 50%;
+}
+.asset-lock {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  /* Cuts it out of the logo. */
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: CanvasText;
+  color: Canvas;
+}
+.asset-card .asset-lock {
+  border-color: var(--card);
+}
+.asset-lock .icon {
+  width: 0.625rem;
+  height: 0.625rem;
+  stroke-width: 3;
 }
 .asset-name,
 .asset-value {

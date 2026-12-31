@@ -61,15 +61,22 @@ function DottedQr({ value }: { value: string }) {
 }
 
 /** An address as a QR code and as text, for receiving to it. Pressing anywhere on it copies it. */
-export function ReceiveAddress({ address }: { address: Address }) {
+export function ReceiveAddress({
+  address,
+  code = address,
+}: {
+  address: Address;
+  /** What the QR code and a copy hold, when that must not be the address. */
+  code?: string;
+}) {
   const t = useTranslate();
   const [copied, copy] = useCopy();
 
   return (
-    <button type="button" className="receive" onClick={() => copy(address)}>
+    <button type="button" className="receive" onClick={() => copy(code)}>
       <span className="visually-hidden">{address}</span>
       <span className="receive-body" aria-hidden="true">
-        <DottedQr value={address} />
+        <DottedQr value={code} />
         {/* Seven rows of six. The ends stand out, because they are what people compare. */}
         <span className="receive-text">
           <strong>{address.slice(0, 6)}</strong>

@@ -4,24 +4,28 @@ import { useState } from "react";
 import { getAddress } from "viem";
 import { useConnection, WagmiContext } from "wagmi";
 import { useTranslate } from "../i18n";
+import { DEMO_ACCOUNT } from "../lib/demo";
 import { DOLLARS_FORMAT, formatShare, formatUsd } from "../lib/format";
 import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
 import { queryClient } from "../lib/query-client";
 import { useSavedWallets } from "../lib/saved-wallets";
-import { denomination, language } from "../lib/settings";
+import { denomination, language, mode } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
-import { useStakedAmounts } from "../lib/stake-query";
+import { useStakes } from "../lib/stake-query";
+import { stakedAmounts, stakedHoldings } from "../lib/stakes";
 import { tokenColor } from "../lib/token-colors";
 import { useHydrated } from "../lib/use-hydrated";
 import {
+  byValue,
   priceBySymbol,
   type Slice,
   toSlices,
   valuePortfolio,
 } from "../lib/valuation";
 import { config } from "../lib/wagmi";
-import { chainName } from "./asset";
+import { useTokenPlace } from "./asset";
 import { AssetList } from "./asset-list";
+import { Transfers } from "./transfers";
 import { WalletActions } from "./wallet-actions";
 import "./portfolio.css";
 
@@ -126,15 +130,20 @@ function Balance({ usd }: { usd: number }) {
 
 function PortfolioCard() {
   const t = useTranslate();
+  const placeOf = useTokenPlace();
   const chosen = language.use();
-  const { address, status } = useConnection();
+  const demo = mode.use() === "demo";
+  const connection = useConnection();
+  const address = demo ? DEMO_ACCOUNT : connection.address;
   const hydrated = useHydrated();
   const saved = useSavedWallets();
-  const accounts = hydrated ? portfolioAccounts(address, saved) : [];
+  const accounts = hydrated
+    ? portfolioAccounts(address, demo ? [] : saved)
+    : [];
   const reads = useSnapshots(accounts);
 
   const snapshots = reads.flatMap(({ query }) => query.data ?? []);
-  const staked = useStakedAmounts(accounts, snapshots);
+  const staked = useStakes(accounts, snapshots);
   const priceOf = priceBySymbol(snapshots);
   const all = [
     ...reads.map(({ query, chain }) => ({ query, chainId: chain?.id })),
@@ -147,18 +156,31 @@ function PortfolioCard() {
   );
   const loading =
     !hydrated ||
-    status === "reconnecting" ||
+    (!demo && connection.status === "reconnecting") ||
     all.some(({ query }) => query.isPending);
-  const valuation = valuePortfolio(snapshots, staked.amounts, priceOf);
+  // The card counts everything held of an asset. The list below it has its stakes apart.
+  const valuation = valuePortfolio(
+    snapshots,
+    stakedAmounts(staked.stakes),
+    priceOf,
+  );
+  const assets = [
+    ...valuePortfolio(snapshots, [], priceOf).holdings,
+    ...stakedHoldings(staked.stakes, priceOf),
+  ].sort(byValue);
   const connected = address && getAddress(address);
   const slices = toSlices(valuation);
   // A token can have a price on one chain and none on the other.
   const uncounted = valuation.holdings.flatMap(({ symbol, usd, chains }) => {
     const missing = chains.filter((chain) => chain.usd === undefined);
     if (missing.length === 0) return [];
-    const networks = missing.map(({ chainId }) => chainName(chainId));
-    return usd === undefined ? symbol : `${symbol} (${networks.join(", ")})`;
+    return usd === undefined
+      ? symbol
+      : `${symbol} (${missing.map(placeOf).join("; ")})`;
   });
+  const own = reads.flatMap(({ query, account }) =>
+    connected && account === connected ? (query.data ?? []) : [],
+  );
   // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
   const ready = snapshots.length > 0;
 
@@ -170,7 +192,10 @@ function PortfolioCard() {
         aria-busy={loading}
       >
         <div className="portfolio-header">
-          <h1 id="portfolio-title">{t("balance")}</h1>
+          <h1 id="portfolio-title">
+            {t("balance")}
+            {demo && <span className="portfolio-demo">{t("demo")}</span>}
+          </h1>
           <strong className="portfolio-balance">
             {ready ? <Balance usd={valuation.total} /> : "—"}
           </strong>
@@ -215,14 +240,16 @@ function PortfolioCard() {
           </p>
         )}
       </section>
+      <Transfers accounts={accounts} connected={connected} own={own} />
       <AssetList
-        assets={valuation.holdings}
+        // Starts over, so nothing typed in one mode is left in the other.
+        key={demo ? "demo" : "live"}
+        assets={assets}
+        stakes={staked.stakes}
         priceOf={priceOf}
         accounts={accounts}
         connected={connected}
-        own={reads.flatMap(({ query, account }) =>
-          connected && account === connected ? (query.data ?? []) : [],
-        )}
+        own={own}
       />
     </>
   );

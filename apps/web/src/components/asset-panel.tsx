@@ -1,51 +1,46 @@
+import type { ReactNode } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { formatAmount, formatShare, formatUsd } from "../lib/format";
 import { denomination } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
-import type { AssetStakes } from "../lib/stake-query";
+import { type Stake, stakeValue } from "../lib/stakes";
 import { tokenColor } from "../lib/token-colors";
-import type { Holding, PriceOf } from "../lib/valuation";
-import { AssetSummary, chainName } from "./asset";
-import { StakesCard } from "./stakes";
+import { assetOf, type Holding, type PriceOf } from "../lib/valuation";
+import { AssetSummary, useTokenPlace } from "./asset";
+import { StakeRow } from "./stakes";
 
-/** A chain has the color of its own coin. */
-const chainColor = (chainId: number) =>
-  tokenColor(portfolioChains.find(({ id }) => id === chainId)?.symbol ?? "");
+/** A chain has the color of its own coin. A copy from the other chain has a paler one. */
+function placeColor(chainId: number, symbol: string) {
+  const color = tokenColor(
+    portfolioChains.find(({ id }) => id === chainId)?.symbol ?? "",
+  );
+  return assetOf(symbol) === symbol
+    ? color
+    : `color-mix(in oklab, ${color} 45%, var(--card))`;
+}
 
-export function AssetPanel({
-  asset,
-  stakes,
-  priceOf,
-  canSend,
-  whyNot,
-  onStakes,
-  onSend,
-  onReceive,
-}: {
-  asset: Holding;
-  /** Missing when the asset can't be staked. */
-  stakes: AssetStakes | undefined;
-  priceOf: PriceOf;
-  canSend: boolean;
-  /** Said when it cannot be sent. */
-  whyNot: MessageKey | undefined;
-  onStakes: () => void;
-  onSend: () => void;
-  onReceive: () => void;
-}) {
+/** An asset, and how it is split between the chains. */
+export function AssetOverview({ asset }: { asset: Holding }) {
   const t = useTranslate();
+  const placeOf = useTokenPlace();
   const inUnits = denomination.use() === "units";
   const { usd: totalUsd, amount: total } = asset;
-  // By value, or by amount when a chain has no price.
+  // By value, or by amount when some of it has no price.
   const byValue =
     totalUsd && asset.chains.every(({ usd }) => usd !== undefined);
-  const chains = asset.chains
-    .map(({ chainId, amount, usd }) => ({
-      chainId,
-      share: byValue ? (usd ?? 0) / totalUsd : total && amount / total,
+  const parts = asset.chains
+    .map((part) => ({
+      key: `${part.chainId} ${part.symbol}`,
+      place: placeOf(part),
+      color: placeColor(part.chainId, part.symbol),
+      share: byValue
+        ? (part.usd ?? 0) / totalUsd
+        : total && part.amount / total,
       text:
-        usd === undefined || inUnits ? formatAmount(amount) : formatUsd(usd),
+        part.usd === undefined || inUnits
+          ? formatAmount(part.amount)
+          : formatUsd(part.usd),
     }))
     .sort((a, b) => b.share - a.share);
 
@@ -54,28 +49,22 @@ export function AssetPanel({
       <div className="asset asset-card">
         <AssetSummary asset={asset} />
       </div>
-      {chains.length > 0 && (
+      {parts.length > 0 && (
         <section className="asset-chains">
           <h3>
             {t("chains")}
-            <span>{chains.length}</span>
+            <span>{new Set(asset.chains.map((one) => one.chainId)).size}</span>
           </h3>
           <div className="asset-bar" aria-hidden="true">
-            {chains.map(({ chainId, share }) => (
-              <span
-                key={chainId}
-                style={{ flexGrow: share, background: chainColor(chainId) }}
-              />
+            {parts.map(({ key, share, color }) => (
+              <span key={key} style={{ flexGrow: share, background: color }} />
             ))}
           </div>
           <ul>
-            {chains.map(({ chainId, share, text }) => (
-              <li key={chainId}>
-                <span
-                  className="asset-dot"
-                  style={{ background: chainColor(chainId) }}
-                />
-                {chainName(chainId)}
+            {parts.map(({ key, place, color, share, text }) => (
+              <li key={key}>
+                <span className="asset-dot" style={{ background: color }} />
+                {place}
                 <span className="asset-share">{formatShare(share)}</span>
                 <span className="asset-chain-value">{text}</span>
               </li>
@@ -83,33 +72,81 @@ export function AssetPanel({
           </ul>
         </section>
       )}
-      {stakes && (
-        <StakesCard
-          symbol={asset.symbol}
-          stakes={stakes}
-          priceOf={priceOf}
-          onOpen={onStakes}
-        />
-      )}
+    </>
+  );
+}
+
+export interface AssetAction {
+  label: MessageKey;
+  /** Missing when it isn't possible now. */
+  onClick: (() => void) | undefined;
+}
+
+/** What can be done with an asset, side by side. */
+export function AssetActions({
+  actions,
+  whyNot,
+}: {
+  actions: AssetAction[];
+  /** Said when one of them isn't possible. */
+  whyNot: MessageKey | undefined;
+}) {
+  const t = useTranslate();
+  const said = whyNot && actions.some(({ onClick }) => !onClick);
+  return (
+    <>
       <div className="asset-actions">
-        <button
-          type="button"
-          className="wallet-action"
-          disabled={!canSend}
-          aria-describedby={!canSend && whyNot ? "send-why-not" : undefined}
-          onClick={onSend}
-        >
-          {t("send")}
-        </button>
-        <button type="button" className="wallet-action" onClick={onReceive}>
-          {t("receive")}
-        </button>
+        {actions.map(({ label, onClick }) => (
+          <button
+            key={label}
+            type="button"
+            className="wallet-action"
+            disabled={!onClick}
+            aria-describedby={said && !onClick ? "asset-why-not" : undefined}
+            onClick={onClick}
+          >
+            {t(label)}
+          </button>
+        ))}
       </div>
-      {!canSend && whyNot && (
-        <p id="send-why-not" className="pairing-hint">
+      {said && (
+        <p id="asset-why-not" className="pairing-hint">
           {t(whyNot)}
         </p>
       )}
+    </>
+  );
+}
+
+/** A token's balance, and what can be done with it. */
+export function AssetPanel({
+  asset,
+  pools,
+  priceOf,
+  children,
+}: {
+  asset: Holding;
+  /** The part of its pool's stake that a Maximus token stands for, on each chain. */
+  pools: Stake[];
+  priceOf: PriceOf;
+  /** Its actions. */
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <AssetOverview asset={asset} />
+      {pools.length > 0 && (
+        <ul className="stakes">
+          {pools.map((stake) => (
+            <StakeRow
+              key={stake.key}
+              stake={stake}
+              usd={stakeValue(stake, priceOf)}
+            />
+          ))}
+        </ul>
+      )}
+      {children}
     </>
   );
 }

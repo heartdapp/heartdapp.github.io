@@ -16,6 +16,8 @@ export interface ChainSnapshot {
 /** An amount of one token on one chain, in whole tokens. */
 export interface ChainAmount {
   chainId: number;
+  /** The token itself, which can be a copy the bridge made of the asset it counts as. */
+  symbol: string;
   amount: number;
   /** Missing when there is no price. */
   usd?: number;
@@ -33,16 +35,18 @@ export type PriceOf = (chainId: number, symbol: string) => number | undefined;
 
 export interface Holding {
   symbol: string;
+  /** Set when these are stakes of the token, which are an asset apart from the token itself. */
+  staked?: boolean;
   /** What it is worth on the chains where it has a price. Missing when none has one. */
   usd?: number;
   /** Whole tokens, added up across chains. */
   amount: number;
-  /** The same total by chain. A token's price can differ between them, or be missing on one. */
+  /** The same total by token and chain. The price can differ between them, or be missing on one. */
   chains: ChainAmount[];
 }
 
 export interface Valuation {
-  /** One for each symbol, however many chains it is on. Largest value first, then those without a price. */
+  /** One for each asset, with its copies on every chain. Largest value first, then those without a price. */
   holdings: Holding[];
   total: number;
 }
@@ -74,6 +78,18 @@ export const poolsOn = (chainId: number): Contract[] =>
 
 export const tokensOn = (chainId: number) =>
   tokenList.tokens.filter((token) => token.chainId === chainId);
+
+// The other chain has a token of its own by these names, so the list calls the bridge's copies "e…" or "p…".
+const originals = new Map(
+  tokenList.tokens.flatMap(({ symbol, tags }) => {
+    const original = symbol.replace(/^[ep](?=[A-Z])/, "");
+    return tags.includes("bridged") && original !== symbol
+      ? [[symbol, original] as const]
+      : [];
+  }),
+);
+/** What a token counts as. A copy the bridge made is the same asset, though its price is its own. */
+export const assetOf = (symbol: string) => originals.get(symbol) ?? symbol;
 
 /** Counts stablecoins as $1, then follows the pools outward from them to price everything else. */
 export function priceTokens({
@@ -129,7 +145,14 @@ export function priceBySymbol(snapshots: ChainSnapshot[]): PriceOf {
     prices.get(`${chainId}_${symbol}`);
 }
 
-/** An asset's balance is what the wallets hold and what they have staked. Its value is always that amount at its price. */
+/** Largest value first, then those without a price. */
+export const byValue = (a: Holding, b: Holding) =>
+  (b.usd ?? -1) - (a.usd ?? -1);
+
+/**
+ * What the wallets hold of each asset, with what they have staked when that is given. Every token in it is
+ * valued at its own price.
+ */
 export function valuePortfolio(
   snapshots: ChainSnapshot[],
   staked: StakedAmount[] = [],
@@ -137,11 +160,18 @@ export function valuePortfolio(
 ): Valuation {
   const bySymbol = new Map<string, Holding>();
   const add = ({ symbol, chainId, amount }: StakedAmount) => {
-    const held = bySymbol.get(symbol) ?? { symbol, amount: 0, chains: [] };
-    bySymbol.set(symbol, held);
-    let here = held.chains.find((chain) => chain.chainId === chainId);
+    const asset = assetOf(symbol);
+    const held = bySymbol.get(asset) ?? {
+      symbol: asset,
+      amount: 0,
+      chains: [],
+    };
+    bySymbol.set(asset, held);
+    let here = held.chains.find(
+      (chain) => chain.chainId === chainId && chain.symbol === symbol,
+    );
     if (!here) {
-      here = { chainId, amount: 0 };
+      here = { chainId, symbol, amount: 0 };
       held.chains.push(here);
     }
     const price = priceOf(chainId, symbol);
@@ -160,9 +190,7 @@ export function valuePortfolio(
       hold(symbol, balances.get(address) ?? 0n, units);
   }
   staked.forEach(add);
-  const holdings = [...bySymbol.values()].sort(
-    (a, b) => (b.usd ?? -1) - (a.usd ?? -1),
-  );
+  const holdings = [...bySymbol.values()].sort(byValue);
   return {
     holdings,
     total: holdings.reduce((sum, { usd = 0 }) => sum + usd, 0),
