@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { cleanPastedAddress } from "../src/components/address-field";
 import { parseEnsName } from "../src/lib/ens";
 import { portfolioAccounts } from "../src/lib/portfolio-query";
 import { parseAddress, parseSavedWallets } from "../src/lib/saved-wallets";
@@ -75,4 +76,14 @@ test("recognizes ENS names", () => {
   ]) {
     expect(parseEnsName(text), text).toBeUndefined();
   }
+});
+
+test("cleans pasted text while keeping arbitrary clipboard contents", () => {
+  expect(cleanPastedAddress(`ethereum:${ADDRESS.toLowerCase()}@1`)).toBe(
+    ADDRESS,
+  );
+  expect(cleanPastedAddress("  vitalik.eth\n")).toBe("vitalik.eth");
+  expect(cleanPastedAddress("  hello\tworld\r\n")).toBe("helloworld");
+  expect(cleanPastedAddress("some clipboard text")).toBe("some clipboard text");
+  expect(cleanPastedAddress(" \n\t ")).toBe("");
 });

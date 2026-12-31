@@ -53,6 +53,7 @@ export const th: Messages = {
   copyLink: "คัดลอกลิงก์",
   copy: "คัดลอก",
   copied: "คัดลอกแล้ว",
+  paste: "วาง",
   tapToCopy: "แตะเพื่อคัดลอก",
   network: "เครือข่าย",
   chooseNetwork: "เลือกเครือข่ายที่รองรับ",

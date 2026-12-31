@@ -55,6 +55,7 @@ export const cs: Messages = {
   copyLink: "Kopírovat odkaz",
   copy: "Kopírovat",
   copied: "Zkopírováno",
+  paste: "Vložit",
   tapToCopy: "Klepnutím zkopírujete",
   network: "Síť",
   chooseNetwork: "Vyberte podporovanou síť",

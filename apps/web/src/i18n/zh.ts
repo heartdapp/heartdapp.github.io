@@ -52,6 +52,7 @@ export const zh: Messages = {
   copyLink: "复制链接",
   copy: "复制",
   copied: "已复制",
+  paste: "粘贴",
   tapToCopy: "点按即可复制",
   network: "网络",
   chooseNetwork: "请选择支持的网络",

@@ -3,7 +3,12 @@ import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { parseEnsName, useEnsLookup } from "../lib/ens";
 import { parseAddress } from "../lib/saved-wallets";
-import { CameraIcon } from "./icons";
+import { CameraIcon, PasteIcon } from "./icons";
+
+/** Cleans text pasted into an address field without dropping non-address text. */
+export function cleanPastedAddress(text: string): string {
+  return parseAddress(text) ?? text.replace(/[\r\n\t]/g, "").trim();
+}
 
 /** Finds the address in a field's text, which may be an ENS name. */
 export function useAddressText(text: string) {
@@ -39,6 +44,17 @@ export function AddressField({
   // needs the spelling check. Once there is an address or a name, both would only get in the way.
   const typing = !parseAddress(text) && !parseEnsName(text.trim());
 
+  const paste = () => {
+    navigator.clipboard?.readText?.().then(
+      (clipboard) => {
+        if (!field.current) return;
+        const pasted = cleanPastedAddress(clipboard);
+        if (pasted) onText(pasted);
+      },
+      () => {}, // The browser refused, so leave the field as it is.
+    );
+  };
+
   return (
     <>
       <div className="field">
@@ -46,15 +62,26 @@ export function AddressField({
           <label className="field-label" htmlFor={id}>
             {label}
           </label>
-          <button
-            type="button"
-            className="field-action field-camera"
-            aria-label={t("scanTitle")}
-            title={t("scanTitle")}
-            onClick={onScan}
-          >
-            <CameraIcon />
-          </button>
+          <div className="field-actions">
+            <button
+              type="button"
+              className="field-action field-icon"
+              aria-label={t("paste")}
+              title={t("paste")}
+              onClick={paste}
+            >
+              <PasteIcon />
+            </button>
+            <button
+              type="button"
+              className="field-action field-icon"
+              aria-label={t("scanTitle")}
+              title={t("scanTitle")}
+              onClick={onScan}
+            >
+              <CameraIcon />
+            </button>
+          </div>
         </div>
         <textarea
           ref={field}

@@ -55,6 +55,7 @@ export const uk: Messages = {
   copyLink: "Копіювати посилання",
   copy: "Копіювати",
   copied: "Скопійовано",
+  paste: "Вставити",
   tapToCopy: "Натисніть, щоб скопіювати",
   network: "Мережа",
   chooseNetwork: "Виберіть підтримувану мережу",

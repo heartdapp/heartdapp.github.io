@@ -55,6 +55,7 @@ export const nl: Messages = {
   copyLink: "Link kopiëren",
   copy: "Kopiëren",
   copied: "Gekopieerd",
+  paste: "Plakken",
   tapToCopy: "Tik om te kopiëren",
   network: "Netwerk",
   chooseNetwork: "Kies een ondersteund netwerk",

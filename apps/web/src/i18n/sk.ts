@@ -54,6 +54,7 @@ export const sk: Messages = {
   copyLink: "Kopírovať odkaz",
   copy: "Kopírovať",
   copied: "Skopírované",
+  paste: "Prilepiť",
   tapToCopy: "Ťuknutím skopírujete",
   network: "Sieť",
   chooseNetwork: "Vyberte podporovanú sieť",

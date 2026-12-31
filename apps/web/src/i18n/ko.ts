@@ -53,6 +53,7 @@ export const ko: Messages = {
   copyLink: "링크 복사",
   copy: "복사",
   copied: "복사됨",
+  paste: "붙여넣기",
   tapToCopy: "탭하여 복사",
   network: "네트워크",
   chooseNetwork: "지원되는 네트워크를 선택하세요",

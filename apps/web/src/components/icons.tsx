@@ -68,6 +68,15 @@ export const CameraIcon = () => (
     <circle cx="12" cy="13" r="3" />
   </Icon>
 );
+export const PasteIcon = () => (
+  <Icon>
+    <rect width="8" height="4" x="8" y="2" rx="1" />
+    <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v1.344" />
+    <path d="M11 14h10" />
+    <path d="m17 18 4-4-4-4" />
+  </Icon>
+);
 export const SystemIcon = () => (
   <Icon>
     <rect width="20" height="14" x="2" y="3" rx="2" />

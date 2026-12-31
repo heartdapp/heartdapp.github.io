@@ -55,6 +55,7 @@ export const el: Messages = {
   copyLink: "Αντιγραφή συνδέσμου",
   copy: "Αντιγραφή",
   copied: "Αντιγράφηκε",
+  paste: "Επικόλληση",
   tapToCopy: "Πατήστε για αντιγραφή",
   network: "Δίκτυο",
   chooseNetwork: "Επιλέξτε ένα υποστηριζόμενο δίκτυο",

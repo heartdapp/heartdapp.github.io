@@ -55,6 +55,7 @@ export const nb: Messages = {
   copyLink: "Kopier lenke",
   copy: "Kopier",
   copied: "Kopiert",
+  paste: "Lim inn",
   tapToCopy: "Trykk for å kopiere",
   network: "Nettverk",
   chooseNetwork: "Velg et støttet nettverk",

@@ -53,6 +53,7 @@ export const hi: Messages = {
   copyLink: "लिंक कॉपी करें",
   copy: "कॉपी करें",
   copied: "कॉपी हो गया",
+  paste: "पेस्ट करें",
   tapToCopy: "कॉपी करने के लिए टैप करें",
   network: "नेटवर्क",
   chooseNetwork: "समर्थित नेटवर्क चुनें",

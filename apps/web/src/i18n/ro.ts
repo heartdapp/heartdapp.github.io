@@ -55,6 +55,7 @@ export const ro: Messages = {
   copyLink: "Copiază linkul",
   copy: "Copiază",
   copied: "Copiat",
+  paste: "Lipește",
   tapToCopy: "Atinge pentru a copia",
   network: "Rețea",
   chooseNetwork: "Alege o rețea compatibilă",

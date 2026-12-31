@@ -56,6 +56,7 @@ export const hr: Messages = {
   copyLink: "Kopiraj poveznicu",
   copy: "Kopiraj",
   copied: "Kopirano",
+  paste: "Zalijepi",
   tapToCopy: "Dodirnite za kopiranje",
   network: "Mreža",
   chooseNetwork: "Odaberite podržanu mrežu",

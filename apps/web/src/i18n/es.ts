@@ -54,6 +54,7 @@ export const es: Messages = {
   copyLink: "Copiar enlace",
   copy: "Copiar",
   copied: "Copiado",
+  paste: "Pegar",
   tapToCopy: "Toca para copiar",
   network: "Red",
   chooseNetwork: "Elige una red compatible",

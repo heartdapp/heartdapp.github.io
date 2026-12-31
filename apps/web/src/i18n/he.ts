@@ -52,6 +52,7 @@ export const he: Messages = {
   copyLink: "העתקת קישור",
   copy: "העתקה",
   copied: "הועתק",
+  paste: "הדבקה",
   tapToCopy: "הקש להעתקה",
   network: "רשת",
   chooseNetwork: "בחר רשת נתמכת",
