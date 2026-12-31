@@ -199,7 +199,6 @@ export function useBridgeTransfers(accounts: Address[]) {
     transfers: followed
       .filter((one) => isListed(one))
       .sort((a, b) => b.transfer.sentAt - a.transfer.sentAt),
-    loading: [...histories, ...statuses].some(({ isPending }) => isPending),
     failed: histories.some(({ isError, data }) => isError && !data),
     retry: () => {
       for (const query of histories) if (query.isError) query.refetch();

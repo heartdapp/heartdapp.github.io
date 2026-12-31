@@ -231,7 +231,6 @@ export const he: Messages = {
   bridgeStranded:
     "הכתובת הזו היא חוזה שלא קיים ב-{network}. אסימונים שיישלחו לשם יאבדו.",
   transfer: "העברה",
-  noTransfers: "אין העברות בתהליך.",
   toNetwork: "אל {network}",
   notArrived: "לא הגיע",
   readyToClaim: "מוכן למשיכה",

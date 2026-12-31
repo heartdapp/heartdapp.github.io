@@ -244,7 +244,6 @@ export const ptBR: Messages = {
   bridgeStranded:
     "Esse endereço é um contrato que não existe na rede {network}. Tokens enviados para lá seriam perdidos.",
   transfer: "Transferência",
-  noTransfers: "Nenhuma transferência em andamento.",
   toNetwork: "Para {network}",
   notArrived: "Não chegou",
   readyToClaim: "Pronto para resgatar",

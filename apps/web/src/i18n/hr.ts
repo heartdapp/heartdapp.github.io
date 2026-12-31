@@ -245,7 +245,6 @@ export const hr: Messages = {
   bridgeStranded:
     "Ta je adresa ugovor koji ne postoji na mreži {network}. Tokeni poslani na tu adresu bili bi izgubljeni.",
   transfer: "Prijenos",
-  noTransfers: "Nema prijenosa u tijeku.",
   toNetwork: "Na {network}",
   notArrived: "Nije stiglo",
   readyToClaim: "Spremno za preuzimanje",

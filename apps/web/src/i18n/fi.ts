@@ -246,7 +246,6 @@ export const fi: Messages = {
   bridgeStranded:
     "Tuo osoite on älysopimus, jota ei ole verkossa {network}. Sinne lähetetyt tokenit menetettäisiin.",
   transfer: "Siirto",
-  noTransfers: "Ei käynnissä olevia siirtoja.",
   toNetwork: "Verkkoon {network}",
   notArrived: "Ei saapunut",
   readyToClaim: "Valmis lunastettavaksi",

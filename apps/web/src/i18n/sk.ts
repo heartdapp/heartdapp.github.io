@@ -244,7 +244,6 @@ export const sk: Messages = {
   bridgeStranded:
     "Táto adresa je kontrakt, ktorý na sieti {network} neexistuje. Tokeny poslané na ňu by sa stratili.",
   transfer: "Prevod",
-  noTransfers: "Neprebiehajú žiadne prevody.",
   toNetwork: "Na sieť {network}",
   notArrived: "Nedorazilo",
   readyToClaim: "Pripravené na vyzdvihnutie",

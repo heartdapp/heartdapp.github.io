@@ -245,7 +245,6 @@ export const ru: Messages = {
   bridgeStranded:
     "Этот адрес — контракт, которого нет в {network}. Отправленные туда токены пропадут.",
   transfer: "Перевод",
-  noTransfers: "Активных переводов нет.",
   toNetwork: "В {network}",
   notArrived: "Не дошёл",
   readyToClaim: "Готово к получению",

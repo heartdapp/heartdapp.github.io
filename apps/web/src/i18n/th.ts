@@ -225,7 +225,6 @@ export const th: Messages = {
   bridgeMax: "บริดจ์รับได้สูงสุด {amount}",
   bridgeStranded: "ที่อยู่นั้นเป็นคอนแทรกต์ที่ไม่ได้อยู่บน {network} โทเคนที่ส่งไปจะหายไป",
   transfer: "การโอน",
-  noTransfers: "ไม่มีรายการโอนที่กำลังดำเนินการ",
   toNetwork: "ไปยัง {network}",
   notArrived: "ส่งไม่ถึง",
   readyToClaim: "พร้อมเคลม",

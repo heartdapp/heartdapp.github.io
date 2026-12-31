@@ -192,7 +192,7 @@ Send reaches any address on either chain, which can be typed, pasted or scanned 
 
 - It carries every listed token both ways, except TEAM from PulseChain, which nobody has sent yet, so Ethereum has no copy of it. What arrives can be a different token. ETH becomes WETH and PLS becomes WPLS. A token that both chains have, such as HEX, becomes a copy that can't be staked there, and only Ethereum's HEX has much of a market on the other side. Sending a copy back returns the original.
 - To PulseChain there is no bridge fee, and the token arrives by itself in about 15 minutes. To Ethereum the fee is 0.3%, and after about 13 minutes someone has to claim the token there and pay for gas in ETH. Fees and limits are read from the bridge.
-- Transfers under way are under Bridge, between the balance and the tokens, until they arrive or are claimed. After that they are part of the balance. One that failed stays for a day. Each step is read from the bridge contracts. The list comes from the bridge's own indexes, so transfers made on other sites show up too. A transfer just sent is kept in local storage until it is indexed.
+- Transfers under way are under Bridge, between the balance and the tokens, until they arrive or are claimed. After that they are part of the balance. One that failed stays for a day. Without any, Bridge is hidden. Each step is read from the bridge contracts. The list comes from the bridge's own indexes, so transfers made on other sites show up too. A transfer just sent is kept in local storage until it is indexed.
 
 ### Demo
 

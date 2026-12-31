@@ -220,7 +220,6 @@ export const zh: Messages = {
   bridgeStranded:
     "该地址是一个合约，在 {network} 上不存在。发送到那里的代币会丢失。",
   transfer: "转账",
-  noTransfers: "没有进行中的转账。",
   toNetwork: "到 {network}",
   notArrived: "未到账",
   readyToClaim: "可以领取",

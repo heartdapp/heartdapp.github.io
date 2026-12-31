@@ -242,7 +242,6 @@ export const nb: Messages = {
   bridgeStranded:
     "Den adressen er en kontrakt som ikke finnes på {network}. Tokens som sendes dit, går tapt.",
   transfer: "Overføring",
-  noTransfers: "Ingen overføringer pågår.",
   toNetwork: "Til {network}",
   notArrived: "Kom ikke frem",
   readyToClaim: "Klar til å hentes",

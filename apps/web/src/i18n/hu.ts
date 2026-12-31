@@ -248,7 +248,6 @@ export const hu: Messages = {
   bridgeStranded:
     "Ez a cím egy okosszerződés, amely nem létezik {network} hálózaton. Az ide küldött tokenek elvesznének.",
   transfer: "Átvitel",
-  noTransfers: "Nincs folyamatban lévő átvitel.",
   toNetwork: "{network} hálózatra",
   notArrived: "Nem érkezett meg",
   readyToClaim: "Igényelhető",

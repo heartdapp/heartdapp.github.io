@@ -222,7 +222,6 @@ export const zhHant: Messages = {
   bridgeStranded:
     "該地址是合約，但並不存在於 {network} 上。傳送到那裡的代幣將會遺失。",
   transfer: "轉帳",
-  noTransfers: "沒有進行中的轉帳。",
   toNetwork: "至 {network}",
   notArrived: "未到帳",
   readyToClaim: "可以領取",

@@ -243,7 +243,6 @@ export const it: Messages = {
   bridgeStranded:
     "Quell'indirizzo è un contratto che non esiste su {network}. I token inviati lì andrebbero persi.",
   transfer: "Trasferimento",
-  noTransfers: "Nessun trasferimento in corso.",
   toNetwork: "Verso {network}",
   notArrived: "Non arrivato",
   readyToClaim: "Pronto da riscattare",

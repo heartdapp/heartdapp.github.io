@@ -236,7 +236,6 @@ export const hi: Messages = {
   bridgeStranded:
     "यह एड्रेस एक कॉन्ट्रैक्ट है जो {network} पर मौजूद नहीं है। वहाँ भेजे गए टोकन खो जाएंगे।",
   transfer: "ट्रांसफ़र",
-  noTransfers: "अभी कोई ट्रांसफ़र नहीं चल रहा है।",
   toNetwork: "{network} पर",
   notArrived: "नहीं पहुँचा",
   readyToClaim: "क्लेम के लिए तैयार",

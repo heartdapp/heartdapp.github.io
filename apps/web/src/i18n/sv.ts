@@ -243,7 +243,6 @@ export const sv: Messages = {
   bridgeStranded:
     "Den adressen är ett kontrakt som inte finns på {network}. Tokens som skickas dit går förlorade.",
   transfer: "Överföring",
-  noTransfers: "Inga pågående överföringar.",
   toNetwork: "Till {network}",
   notArrived: "Kom inte fram",
   readyToClaim: "Redo att hämtas",
