@@ -1,4 +1,6 @@
 ---
+import appleTouchIcon from "../assets/apple-touch-icon.png";
+import icon from "../assets/icon.svg";
 import Header from "../components/header.astro";
 import { Portfolio } from "../components/portfolio";
 import { status } from "../lib/status";
@@ -12,7 +14,8 @@ import { THEME_SCRIPT } from "../lib/theme";
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Heartican" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href={icon.src} />
+    <link rel="apple-touch-icon" href={appleTouchIcon.src} />
     <title>Heartican</title>
     <script is:inline set:html={THEME_SCRIPT} />
   </head>
@@ -56,8 +59,8 @@ import { THEME_SCRIPT } from "../lib/theme";
   main {
     box-sizing: border-box;
     width: 100%;
-    /* As wide as the drawer, plus the space beside it. */
-    max-width: calc(28rem + 2 * 0.75rem);
+    /* The content, plus the space beside it. */
+    max-width: calc(var(--column) + 2 * 0.75rem);
     margin: 0 auto;
     padding: clamp(1rem, 3vw, 2rem) 0.75rem;
   }

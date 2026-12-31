@@ -2,8 +2,6 @@ import type { Messages } from "./en";
 
 export const fr: Messages = {
   walletConnect: "WalletConnect",
-  connectWallet: "Connecter",
-  profile: "Profil",
   menu: "Menu",
   back: "Retour",
   close: "Fermer",

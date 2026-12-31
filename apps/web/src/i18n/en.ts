@@ -1,7 +1,5 @@
 export const en = {
   walletConnect: "WalletConnect",
-  connectWallet: "Connect wallet",
-  profile: "Profile",
   menu: "Menu",
   back: "Back",
   close: "Close",

@@ -2,8 +2,6 @@ import type { Messages } from "./en";
 
 export const ko: Messages = {
   walletConnect: "WalletConnect",
-  connectWallet: "지갑 연결",
-  profile: "프로필",
   menu: "메뉴",
   back: "뒤로",
   close: "닫기",

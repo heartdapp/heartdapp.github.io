@@ -1,10 +1,14 @@
 ---
+import icon from "../assets/icon.svg";
 import "../styles.css";
 import { Wallet } from "./wallet";
 ---
 
 <header>
-  <a class="wordmark" href={import.meta.env.BASE_URL}>Heartican</a>
+  <a class="wordmark" href={import.meta.env.BASE_URL}>
+    <img src={icon.src} alt="" width="32" height="32" />
+    Heartican
+  </a>
   <Wallet client:load />
 </header>
 
@@ -12,37 +16,41 @@ import { Wallet } from "./wallet";
   header {
     position: sticky;
     top: 0;
+    /* Over the portfolio chart and its tooltip, under the drawer. */
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem
-      max(1rem, env(safe-area-inset-left));
+    /* Lines up with the cards below. */
+    width: min(var(--column), calc(100% - 1.5rem));
+    margin-inline: auto;
+    padding-block: 0.75rem;
     background: Canvas;
     border-bottom: 1px solid light-dark(#0000001f, #ffffff1f);
   }
   .wordmark {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
     color: inherit;
     font-size: 1.125rem;
     font-weight: 650;
     text-decoration: none;
   }
   header :global(.connect-button) {
-    display: inline-flex;
-    align-items: center;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
     height: 2.5rem;
-    padding: 0 1rem;
+    padding: 0;
     border: 0;
-    border-radius: 0.75rem;
-    background: CanvasText;
-    color: Canvas;
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    white-space: nowrap;
+    border-radius: 50%;
+    background: var(--surface);
+    color: inherit;
     cursor: pointer;
     transition:
-      opacity 0.15s ease,
+      background-color 0.15s ease,
       transform 0.16s var(--ease-out);
   }
   .wordmark:focus-visible,
@@ -55,7 +63,7 @@ import { Wallet } from "./wallet";
   }
   @media (hover: hover) and (pointer: fine) {
     header :global(.connect-button:hover) {
-      opacity: 0.85;
+      background: light-dark(#e9e9e9, #2a2b2e);
     }
   }
   @media (prefers-reduced-motion: reduce) {
