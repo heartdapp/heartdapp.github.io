@@ -23,8 +23,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
-      - run: bun run test
+      # Runs all the tests, and measures how many lines of the code they run.
+      - run: bun run coverage
       - run: bun run build
+      # The README's coverage badge reads it from Codecov. If the upload fails, the checks still pass.
+      - uses: codecov/codecov-action@v7
+        continue-on-error: true
+        with:
+          files: coverage/lcov.info
+          disable_search: true
 
   # Fails on known high-severity vulnerabilities. The ignored ones are not reachable by visitors:
   # domutils only runs in the build, and zod is only in Reown's window, which never loads.
