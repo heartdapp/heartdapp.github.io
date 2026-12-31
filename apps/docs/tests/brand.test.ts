@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { TOKEN_COLORS } from "../../web/src/lib/token-colors";
 import { groupColors, readPalette, textOn } from "../src/lib/brand";
-import { TOKEN_COLORS } from "../src/lib/token-colors";
 
 const css = readFileSync(
-  new URL("../src/palette.css", import.meta.url),
+  new URL("../../web/src/palette.css", import.meta.url),
+  "utf8",
+);
+const page = readFileSync(
+  new URL("../src/content/docs/brand.mdx", import.meta.url),
   "utf8",
 );
 const { colors, gradients } = readPalette(css);
@@ -18,6 +22,13 @@ describe("the brand page", () => {
     const listed = groupColors(colors).flatMap((group) => group.colors);
     expect(written.length).toBeGreaterThan(20);
     expect(listed.map(({ name }) => name).sort()).toEqual(written.sort());
+  });
+
+  it("shows every group", () => {
+    const shown = [...page.matchAll(/<BrandColors group="(\w+)" \/>/g)];
+    expect(shown.map(([, title]) => title)).toEqual(
+      groupColors(colors).map(({ title }) => title),
+    );
   });
 
   it("has a P3 version for each one that palette.css has", () => {

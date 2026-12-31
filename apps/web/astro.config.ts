@@ -23,6 +23,9 @@ const connectSources = [
   "https://www.walletlink.org",
 ];
 
+/** Its port is set in apps/docs/astro.config.ts. */
+const DOCS_SERVER = "http://localhost:5557";
+
 // The scripts written into the page's head.
 const scriptHashes = [FRAME_SCRIPT, THEME_SCRIPT].map(
   (script) =>
@@ -37,6 +40,21 @@ export default defineConfig({
   output: "static",
   integrations: [react()],
   server: { port: 5555 },
+  // On the site, apps/docs is in /docs. While developing, this sends you to its own server. Passing its pages on
+  // from here doesn't work, because Astro leaves /docs out of the addresses of their scripts and styles.
+  vite: {
+    server: {
+      proxy: {
+        "/docs": {
+          target: DOCS_SERVER,
+          bypass: ({ url }, response) => {
+            const path = url === "/docs" ? "/docs/" : url;
+            response?.writeHead(302, { location: DOCS_SERVER + path }).end();
+          },
+        },
+      },
+    },
+  },
   // It sits over the wallet drawer and takes its clicks.
   devToolbar: { enabled: false },
   // Inlining the CSS saves a render-blocking request.

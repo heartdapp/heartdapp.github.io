@@ -9,11 +9,9 @@ import { THEME_SCRIPT } from "../lib/theme";
 interface Props {
   title: string;
   description: string;
-  /** For content that needs more than a phone's width. The drawer stays as it is. */
-  wide?: boolean;
 }
 
-const { title, description, wide } = Astro.props;
+const { title, description } = Astro.props;
 
 // Browsers that can't show an SVG use this one. A project site's base has no slash at its end.
 const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.ico`;
@@ -55,7 +53,7 @@ const share = {
     <meta name="twitter:card" content="summary_large_image" />
     <script is:inline set:html={THEME_SCRIPT} />
   </head>
-  <body class:list={{ wide }}>
+  <body>
     <Header />
     <main>
       <slot />
@@ -90,8 +88,5 @@ const share = {
     max-width: calc(var(--column) + 2 * 0.75rem);
     margin: 0 auto;
     padding: 0.75rem 0.75rem clamp(1rem, 3vw, 2rem);
-  }
-  .wide > :global(:is(header, main)) {
-    --column: 64rem;
   }
 </style>

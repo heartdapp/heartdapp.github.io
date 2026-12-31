@@ -1,0 +1,26 @@
+{
+  "name": "@heartdapp/docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --force",
+    "build": "astro build --force",
+    "preview": "astro preview",
+    "typecheck": "astro check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.0",
+    "@astrojs/starlight": "0.43.4",
+    "@heartdapp/contracts": "workspace:*",
+    "astro": "7.5.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@heartdapp/tsconfig": "workspace:*",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

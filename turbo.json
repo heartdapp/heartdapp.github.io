@@ -18,20 +18,35 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@heartdapp/docs#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/palette.css",
+        "$TURBO_ROOT$/apps/web/src/lib/token-colors.ts",
+        "$TURBO_ROOT$/apps/web/src/assets/heart.svg"
+      ],
+      "env": ["SITE_URL", "BASE_PATH"],
+      "outputs": ["dist/**"]
+    },
     "typecheck": {
       "dependsOn": ["^build"]
     },
     "test": {
       "dependsOn": ["^build"]
     },
-    "@heartdapp/contracts#test": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md"]
-    },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
+    },
+    "@heartdapp/docs#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/palette.css",
+        "$TURBO_ROOT$/apps/web/src/lib/token-colors.ts"
+      ]
     },
     "audit:rpc": {
       "cache": false,

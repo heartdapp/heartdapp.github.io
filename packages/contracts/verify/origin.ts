@@ -54,7 +54,7 @@ export interface Sources {
 const otherChain = (chainId: ChainId): ChainId => (chainId === 1 ? 369 : 1);
 const keyOf = ({ chainId, address }: Pick<Contract, "chainId" | "address">) =>
   `${chainId}_${address}`;
-/** What has a badge in the README. */
+/** What the docs list as a token. */
 export const isToken = ({ type }: Contract) =>
   type === "erc20" || type === "erc721";
 const isBridged = ({ chainId, address }: Contract) =>

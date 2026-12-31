@@ -1,0 +1,48 @@
+---
+title: Heartdapp
+description: What Heartdapp is, and where to read about each part of it.
+sidebar:
+  label: Overview
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Heartdapp tracks, stakes and bridges HEX on Ethereum and PulseChain. It is a static page that reads both chains itself, straight from the browser: there is no server of its own, and no account to make.
+
+[Open Heartdapp](https://heartdapp.github.io/) and switch to [Demo](app/demo/) at the bottom of its menu to try everything with a made-up wallet. Live is read-only for now.
+
+## Work on it
+
+<CardGrid>
+  <LinkCard
+    title="Run it"
+    href="develop/"
+    description="Install it, start it, and find out what went wrong."
+  />
+  <LinkCard
+    title="Deploy"
+    href="deploy/"
+    description="How a push to main ends up on the site, and what is checked before."
+  />
+  <LinkCard
+    title="Contracts"
+    href="contracts/"
+    description="Every contract the site uses, and whether it is verified."
+  />
+  <LinkCard
+    title="Security"
+    href="security/"
+    description="What the page may contact, and who may frame it."
+  />
+</CardGrid>
+
+## What is in the repository
+
+| Path                     | What it is                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| `apps/web`               | The site, made with Astro and React                                              |
+| `apps/docs`              | These pages, made with [Starlight](https://starlight.astro.build)                |
+| `packages/clear-signing` | [What a wallet can show](packages/clear-signing/) for each transaction, in words |
+| `packages/contracts`     | [Token list, contract index, ABIs and logos](contracts/package/)                 |
+| `packages/smart-rpc`     | [JSON-RPC routing](packages/smart-rpc/) for Ethereum and PulseChain              |
+| `packages/tsconfig`      | Shared TypeScript config                                                         |
