@@ -264,8 +264,6 @@ export const ko: Messages = {
   sendUnconfirmed:
     "네트워크로 보냈지만 아직 확인되지 않았습니다. 다시 시도하기 전에 거래를 확인하세요.",
   demoSent: "데모입니다. 실제 거래는 이루어지지 않았습니다.",
-  mockBalance: "모의 잔액",
-  mockNetwork: "모의 {network}",
   oneStake: "{symbol} 스테이킹",
   started: "시작일",
   term: "기간",

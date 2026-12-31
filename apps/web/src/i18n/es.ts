@@ -272,8 +272,6 @@ export const es: Messages = {
   sendUnconfirmed:
     "Se envió a la red, pero no está confirmado. Revisa la transacción antes de intentarlo de nuevo.",
   demoSent: "Esto es una demo. No se hizo ninguna transacción real.",
-  mockBalance: "Saldo simulado",
-  mockNetwork: "{network} simulada",
   oneStake: "Stake de {symbol}",
   started: "Inicio",
   term: "Plazo",

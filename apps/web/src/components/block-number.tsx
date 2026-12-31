@@ -1,10 +1,9 @@
 import NumberFlow from "@number-flow/react";
 import { useBlockNumber, useConfig } from "wagmi";
-import { useTranslate } from "../i18n";
 import { NetworkProvider } from "../lib/network";
-import { mode } from "../lib/settings";
 import { isMock } from "../mock/config";
 import { chainName } from "./asset";
+import { DemoMark } from "./demo-badge";
 
 /** Often enough to follow both chains, whose blocks come every 10 to 12 seconds. Pauses in a hidden tab. */
 const REFRESH_MS = 3_000;
@@ -47,11 +46,10 @@ export function BlockNumber({ chainId }: { chainId: number }) {
 
 /** A chain's name, which says so when it is a mock one. */
 export function BlockLabel({ chainId }: { chainId: number }) {
-  const t = useTranslate();
-  const network = chainName(chainId) ?? "";
   return (
     <span>
-      {mode.use() === "demo" ? t("mockNetwork", { network }) : network}
+      <DemoMark />
+      {chainName(chainId)}
     </span>
   );
 }

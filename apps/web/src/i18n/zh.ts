@@ -245,8 +245,6 @@ export const zh: Messages = {
   sendFailed: "未能发送。重试前请先查看您的钱包。",
   sendUnconfirmed: "交易已提交到网络，但尚未确认。重试前请先查看该交易。",
   demoSent: "这是演示，没有进行真实交易。",
-  mockBalance: "模拟余额",
-  mockNetwork: "模拟 {network}",
   oneStake: "{symbol} 质押",
   started: "开始日期",
   term: "期限",

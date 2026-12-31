@@ -32,6 +32,7 @@ import {
 import { useTokenPlace } from "./asset";
 import { AssetList } from "./asset-list";
 import { BreakdownScreens } from "./breakdown";
+import { DemoMark } from "./demo-badge";
 import { EdgeGlow } from "./edge-glow";
 import { FloatingDrawer } from "./floating-drawer";
 import { CountUp, RollingNumber } from "./rolling-text";
@@ -265,7 +266,12 @@ function PortfolioCard() {
   // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
   const ready = snapshots.length > 0;
   const splitReady = useSplitReady(ready, loading);
-  const title = t(demo ? "mockBalance" : "balance");
+  const title = (
+    <>
+      <DemoMark />
+      {t("balance")}
+    </>
+  );
   const [breakdown, setBreakdown] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
 

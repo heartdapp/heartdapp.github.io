@@ -12,7 +12,7 @@ export function DrawerScreen({
   onHeight,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   position: "before" | "active" | "after";
   onBack?: () => void;
   /** Called once a screen that was left has finished sliding away. */

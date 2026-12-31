@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslate } from "../i18n";
 import { formatAmount, formatShare, formatUsd } from "../lib/format";
 import { denomination } from "../lib/settings";
@@ -41,7 +42,7 @@ export function BreakdownScreens({
   valuation: { holdings, total },
   uncounted,
 }: {
-  title: string;
+  title: ReactNode;
   valuation: Valuation;
   /** What has no price, and so isn't in the total. */
   uncounted: string[];

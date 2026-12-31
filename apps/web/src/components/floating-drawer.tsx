@@ -104,7 +104,7 @@ export function DrawerScreens<View extends string>({
   children,
 }: {
   screens: ReturnType<typeof useScreens<View>>;
-  titleOf: (screen: View) => string;
+  titleOf: (screen: View) => ReactNode;
   /** Draws a screen's content. */
   children: (screen: View) => ReactNode;
 }) {

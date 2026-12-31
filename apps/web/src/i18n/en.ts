@@ -263,8 +263,6 @@ export const en = {
   sendUnconfirmed:
     "It was sent to the network, but isn't confirmed. Check the transaction before trying again.",
   demoSent: "This is a demo. No real transaction was made.",
-  mockBalance: "Mock balance",
-  mockNetwork: "Mock {network}",
   oneStake: "{symbol} stake",
   started: "Started",
   term: "Term",

@@ -130,7 +130,7 @@ Send works in Demo only, and reaches any address on either chain. Picking the ot
 
 ### Demo
 
-The Demo / Live switch at the bottom of the menu swaps the real chains for a mock Ethereum and a mock PulseChain, and the real wallets for a made-up one. A badge in the header says so, and the page says "Mock" beside the balance and the block numbers. Both chains run in the browser, in a web worker (`apps/web/src/mock/worker.ts`), on [ZEVM](https://www.npmjs.com/package/@evmts/zevm), the engine of [TEVM](https://www.tevm.sh) 2. TEVM's own package isn't used, because its latest release doesn't bundle for browsers and has dependencies with known vulnerabilities.
+The Demo / Live switch at the bottom of the menu swaps the real chains for a mock Ethereum and a mock PulseChain, and the real wallets for a made-up one. A badge in the header says so, and the page says "DEMO" in yellow beside the balance and the block numbers. Both chains run in the browser, in a web worker (`apps/web/src/mock/worker.ts`), on [ZEVM](https://www.npmjs.com/package/@evmts/zevm), the engine of [TEVM](https://www.tevm.sh) 2. TEVM's own package isn't used, because its latest release doesn't bundle for browsers and has dependencies with known vulnerabilities.
 
 **Only Demo can send transactions. Live is read-only**: it shows balances, stakes, prices and transfers, and never asks a wallet to sign or send anything. Everything that sends goes through `apps/web/src/lib/wallet.ts`, which refuses on the real chains, and a test fails if anything goes around it. To let Live send again, set `LIVE_SENDS` there to `true`.
 

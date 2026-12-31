@@ -39,7 +39,8 @@ import { status } from "../lib/status";
   footer {
     padding: 1rem;
     font-size: 0.8125rem;
-    opacity: 0.7;
+    /* Not opacity, which would fade the yellow too. */
+    color: color-mix(in srgb, CanvasText 70%, transparent);
   }
   dl {
     display: grid;

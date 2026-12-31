@@ -278,8 +278,6 @@ export const fr: Messages = {
   sendUnconfirmed:
     "La transaction a été envoyée au réseau, mais n'est pas confirmée. Vérifiez-la avant de réessayer.",
   demoSent: "Ceci est une démo. Aucune vraie transaction n'a eu lieu.",
-  mockBalance: "Solde simulé",
-  mockNetwork: "{network} simulé",
   oneStake: "Stake {symbol}",
   started: "Début",
   term: "Durée",
