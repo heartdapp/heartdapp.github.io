@@ -3,8 +3,7 @@ import { mainnet, pulsechain } from "wagmi/chains";
 import { coinbaseWallet } from "wagmi/connectors/coinbaseWallet";
 import { injected } from "wagmi/connectors/injected";
 import { safe } from "wagmi/connectors/safe";
-import { walletConnect } from "wagmi/connectors/walletConnect";
-import { onDemandWalletConnect } from "./walletconnect";
+import { walletConnect } from "./walletconnect";
 
 const APP_NAME = "Heartdapp";
 
@@ -28,23 +27,17 @@ function walletConnectors() {
     : "https://heartdapp.github.io/";
 
   return [
-    onDemandWalletConnect(
-      walletConnect({
-        projectId,
-        // The drawer draws the QR code, so Reown's own window never loads.
-        showQrModal: false,
-        metadata: {
-          name: APP_NAME,
-          description: APP_NAME,
-          url,
-          icons: [],
-          // Lets the wallet app send people back here after they approve.
-          redirect: { native: url, universal: url },
-        },
-        telemetryEnabled: false,
-        isNewChainsStale: false,
-      }),
-    ),
+    walletConnect({
+      projectId,
+      metadata: {
+        name: APP_NAME,
+        description: APP_NAME,
+        url,
+        icons: [],
+        // Lets the wallet app send people back here after they approve.
+        redirect: { native: url, universal: url },
+      },
+    }),
   ];
 }
 

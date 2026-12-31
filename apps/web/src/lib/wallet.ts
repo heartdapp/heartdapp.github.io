@@ -5,6 +5,29 @@ import { isMock } from "../mock/config";
 /** Turned off, the real chains are only read, and nothing but Demo can send. */
 const LIVE_SENDS: boolean = false;
 
+/** EIP-1193 methods requested when pairing a WalletConnect session. */
+export const WALLETCONNECT_METHODS = [
+  "eth_accounts",
+  "eth_requestAccounts",
+  "eth_sendRawTransaction",
+  "eth_sign",
+  "eth_signTransaction",
+  "eth_signTypedData",
+  "eth_signTypedData_v3",
+  "eth_signTypedData_v4",
+  "eth_sendTransaction",
+  "personal_sign",
+  "wallet_switchEthereumChain",
+  "wallet_addEthereumChain",
+  "wallet_getPermissions",
+  "wallet_requestPermissions",
+  "wallet_watchAsset",
+  "wallet_sendCalls",
+  "wallet_getCapabilities",
+  "wallet_getCallsStatus",
+  "wallet_showCallsStatus",
+] as const;
+
 /** Whether transactions can be sent on these chains. */
 export const canSend = (config: Config) => LIVE_SENDS || isMock(config);
 
