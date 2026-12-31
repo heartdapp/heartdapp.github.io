@@ -4,7 +4,7 @@ import { useTranslate } from "../i18n";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { denomination, language, slippage } from "../lib/settings";
 import { currentTheme, setTheme } from "../lib/theme";
-import { shortAddress } from "./address";
+import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import {
   CoinsIcon,
@@ -43,7 +43,7 @@ function MenuRow({
 }: {
   icon: ReactNode;
   label: string;
-  value?: string;
+  value?: ReactNode;
   onClick: () => void;
 }) {
   return (
@@ -69,7 +69,7 @@ export function MenuPanel({ onOpen }: PanelProps) {
         <MenuRow
           icon={<AddressAvatar address={address} />}
           label={t("disconnect")}
-          value={shortAddress(address)}
+          value={<ShortAddress address={address} />}
           onClick={() => onOpen("account")}
         />
       ) : (

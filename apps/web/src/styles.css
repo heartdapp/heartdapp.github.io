@@ -41,6 +41,12 @@
   white-space: nowrap;
 }
 
+.short-address {
+  font-family: var(--mono);
+  /* Monospace letters are wider. This keeps the room for a wallet's name. */
+  font-size: 0.875em;
+}
+
 :root {
   /* The width of the page's content, and of the drawer. */
   --column: 28rem;
@@ -656,10 +662,11 @@ a.wallet-row:not([href]),
 }
 .account-copy {
   display: flex;
+  align-items: baseline;
   gap: 0.75rem;
   padding: 0.5rem 0.75rem;
 }
-.account-copy span {
+.account-copy > :last-child {
   min-width: 3.25rem;
   opacity: 0.7;
 }
