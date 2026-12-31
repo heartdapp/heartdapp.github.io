@@ -80,6 +80,7 @@ describe("valuePortfolio", () => {
     ]);
     expect(holdings.map(({ symbol }) => symbol)).toEqual(["ETH", "DAI"]);
     expect(holdings[1]?.usd).toBeCloseTo(15, 9);
+    expect(holdings[1]?.amount).toBeCloseTo(15, 9);
     expect(total).toBeCloseTo(2515, 6);
   });
 
@@ -88,13 +89,29 @@ describe("valuePortfolio", () => {
       snapshot(369, 0n, { MAXI: 10n ** 8n }),
     ]);
     expect(holdings).toEqual([]);
-    expect(unpriced).toEqual(["MAXI"]);
+    expect(unpriced).toEqual([{ symbol: "MAXI", chainId: 369, amount: 1 }]);
   });
+});
+
+it("adds up unpriced tokens across wallets, but not across chains", () => {
+  const { unpriced } = valuePortfolio([
+    snapshot(369, 0n, { MAXI: 10n ** 8n }),
+    snapshot(369, 0n, { MAXI: 2n * 10n ** 8n }),
+    snapshot(1, 0n, { MAXI: 5n * 10n ** 8n }),
+  ]);
+  expect(unpriced).toEqual([
+    { symbol: "MAXI", chainId: 369, amount: 3 },
+    { symbol: "MAXI", chainId: 1, amount: 5 },
+  ]);
 });
 
 describe("toSlices", () => {
   const value = (...usd: number[]) => {
-    const holdings = usd.map((amount, i) => ({ symbol: `T${i}`, usd: amount }));
+    const holdings = usd.map((amount, i) => ({
+      symbol: `T${i}`,
+      usd: amount,
+      amount,
+    }));
     const total = usd.reduce((sum, amount) => sum + amount, 0);
     return { holdings, total, unpriced: [] };
   };

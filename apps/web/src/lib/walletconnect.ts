@@ -66,7 +66,7 @@ let wanted = false;
  * Changes two things about wagmi's WalletConnect connector:
  *
  * - It normally starts on every page view and contacts Reown's servers. Here it stays off until
- *   someone opens the wallet drawer or has a saved session.
+ *   someone opens the wallet list or has a saved session.
  * - Its disconnect fails or hangs when offline and keeps the session, so the next connection would skip the
  *   QR code and reuse it. Here the session is deleted anyway.
  */

@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
+import { THEME_SCRIPT } from "./src/lib/theme";
 
 // Servers the page may contact. Reown's tracking server, pulse.walletconnect.org, is left out on
 // purpose: its code reports wallet addresses there, and has no setting to stop it.
@@ -17,6 +19,10 @@ const connectSources = [
   "https://www.walletlink.org",
 ];
 
+const themeScriptHash = createHash("sha256")
+  .update(THEME_SCRIPT)
+  .digest("base64");
+
 // The deploy workflow sets both from the repository's GitHub Pages settings, so
 // project sites (/repo), user sites (/) and custom domains all work.
 export default defineConfig({
@@ -29,7 +35,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // Inlining the CSS saves a render-blocking request.
   build: { inlineStylesheets: "always" },
-  // GitHub Pages cannot set headers, so this becomes a <meta> tag. Astro adds the script hashes.
+  // GitHub Pages cannot set headers, so this becomes a <meta> tag. Astro adds its own scripts' hashes.
   security: {
     csp: {
       directives: [
@@ -41,6 +47,7 @@ export default defineConfig({
         "base-uri 'none'",
         "form-action 'none'",
       ],
+      scriptDirective: { hashes: [`sha256-${themeScriptHash}`] },
       // Vaul adds its styles while running, so they cannot be hashed.
       styleDirective: {
         resources: [

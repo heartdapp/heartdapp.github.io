@@ -1,19 +1,21 @@
 .portfolio {
-  --surface: light-dark(#ffffff, #141517);
   --text-muted: light-dark(#666666, #9c9c9c);
+  /* The height of the bar. */
+  --bar: 1.125rem;
   --other: light-dark(#a9a9ae, #6b6b70);
   box-sizing: border-box;
-  padding: clamp(1.25rem, 4vw, 2.25rem);
-  border: 1px solid light-dark(#0000001a, #ffffff14);
+  padding: 1.25rem;
   border-radius: 1.75rem;
   background: var(--surface);
 }
 .portfolio-header {
   display: flex;
-  align-items: flex-end;
+  /* A long balance gets its own line on a small phone. */
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 1.5rem;
-  margin-bottom: clamp(1.25rem, 4vw, 2.25rem);
+  gap: 0.25rem 1.5rem;
+  margin-bottom: 1.25rem;
 }
 .portfolio-header h1 {
   margin: 0;
@@ -22,18 +24,15 @@
   line-height: 1.2;
 }
 .portfolio-balance {
-  display: grid;
-  margin: 0;
-  text-align: end;
-}
-.portfolio-balance span {
-  color: var(--text-muted);
-  font-size: 0.875rem;
-}
-.portfolio-balance strong {
+  margin-left: auto;
+  font-family: var(--mono);
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.2;
+}
+/* Part of it is still loading. */
+.portfolio[aria-busy="true"] .portfolio-balance {
+  opacity: 0.5;
 }
 .portfolio-chart {
   position: relative;
@@ -41,10 +40,10 @@
 .portfolio-bar {
   display: flex;
   gap: 2px;
-  height: 2.25rem;
+  height: var(--bar);
 }
 .portfolio-bar-empty {
-  border-radius: 1.125rem;
+  border-radius: calc(var(--bar) / 2);
   background: light-dark(#0000000f, #ffffff12);
 }
 .portfolio-segment {
@@ -56,14 +55,14 @@
   cursor: default;
 }
 .portfolio-segment:first-child {
-  border-start-start-radius: 1.125rem;
-  border-end-start-radius: 1.125rem;
+  border-start-start-radius: calc(var(--bar) / 2);
+  border-end-start-radius: calc(var(--bar) / 2);
 }
 /* "Other" always ends the bar. It stays wide enough for the full rounded end, even when it is empty. */
 .portfolio-segment:last-child {
-  min-width: 1.125rem;
-  border-start-end-radius: 1.125rem;
-  border-end-end-radius: 1.125rem;
+  min-width: calc(var(--bar) / 2);
+  border-start-end-radius: calc(var(--bar) / 2);
+  border-end-end-radius: calc(var(--bar) / 2);
 }
 .portfolio-segment:focus-visible {
   outline: 2px solid CanvasText;
@@ -119,6 +118,11 @@
 .portfolio-share,
 .portfolio-note {
   color: var(--text-muted);
+}
+.portfolio-share,
+.portfolio-tooltip strong,
+.portfolio-tooltip-row > :last-child {
+  font-family: var(--mono);
 }
 .portfolio-note {
   margin: 1.25rem 0 0;

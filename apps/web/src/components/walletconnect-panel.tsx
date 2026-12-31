@@ -5,6 +5,7 @@ import metaMaskIcon from "../assets/wallets/metamask.svg?url";
 import rainbowIcon from "../assets/wallets/rainbow.svg?url";
 import robinhoodIcon from "../assets/wallets/robinhood.svg?url";
 import walletConnectIcon from "../assets/wallets/walletconnect.svg?url";
+import { useTranslate } from "../i18n";
 import { isPhone } from "../lib/device";
 import { useCopy } from "../lib/use-copy";
 import { QrCode } from "./qr-code";
@@ -32,11 +33,6 @@ const PHONE_WALLETS = [
     icon: metaMaskIcon,
     link: (uri: string) =>
       `https://metamask.app.link/wc?uri=${encodeURIComponent(uri)}`,
-  },
-  {
-    name: "Another wallet",
-    icon: walletConnectIcon,
-    link: (uri: string) => uri,
   },
 ];
 
@@ -76,16 +72,14 @@ function usePairing(connector: Connector) {
 export function WalletConnectPanel({ connector }: { connector: Connector }) {
   const { uri, failed, retry } = usePairing(connector);
   const [copied, copy] = useCopy();
+  const t = useTranslate();
 
   if (failed) {
     return (
       <div className="pairing-failed" role="alert">
-        <p>
-          That didn't connect. The request was declined, the code expired, or
-          WalletConnect couldn't be reached.
-        </p>
+        <p>{t("pairingFailed")}</p>
         <button type="button" className="wallet-action" onClick={retry}>
-          Try again
+          {t("tryAgain")}
         </button>
       </div>
     );
@@ -95,7 +89,14 @@ export function WalletConnectPanel({ connector }: { connector: Connector }) {
     <>
       {isPhone() ? (
         <ul className="wallet-list" aria-busy={!uri}>
-          {PHONE_WALLETS.map(({ name, icon, link }) => (
+          {[
+            ...PHONE_WALLETS,
+            {
+              name: t("anotherWallet"),
+              icon: walletConnectIcon,
+              link: (code: string) => code,
+            },
+          ].map(({ name, icon, link }) => (
             <li key={name}>
               <a
                 className="wallet-row"
@@ -111,11 +112,9 @@ export function WalletConnectPanel({ connector }: { connector: Connector }) {
       ) : (
         <>
           <div className="qr-tile" aria-busy={!uri}>
-            {uri && <QrCode value={uri} label="WalletConnect QR code" />}
+            {uri && <QrCode value={uri} label={t("qrCode")} />}
           </div>
-          <p className="pairing-hint">
-            Scan with Robinhood, Rainbow, MetaMask or another wallet app.
-          </p>
+          <p className="pairing-hint">{t("scanHint")}</p>
         </>
       )}
       <button
@@ -124,7 +123,7 @@ export function WalletConnectPanel({ connector }: { connector: Connector }) {
         disabled={!uri}
         onClick={() => uri && copy(uri)}
       >
-        <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
+        <span aria-live="polite">{copied ? t("copied") : t("copyLink")}</span>
       </button>
     </>
   );

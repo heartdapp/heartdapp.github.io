@@ -1,24 +1,25 @@
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQueries,
-} from "@tanstack/react-query";
-import { useState, useSyncExternalStore } from "react";
-import { useConfig, useConnection, WagmiContext } from "wagmi";
-import { portfolioChains, readSnapshot } from "../lib/snapshot";
+import NumberFlow from "@number-flow/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { useConnection, WagmiContext } from "wagmi";
+import { useTranslate } from "../i18n";
+import { DOLLARS_FORMAT, formatUsd } from "../lib/format";
+import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
+import { queryClient } from "../lib/query-client";
+import { useSavedWallets } from "../lib/saved-wallets";
+import { denomination, language } from "../lib/settings";
+import { portfolioChains } from "../lib/snapshot";
 import { tokenColor } from "../lib/token-colors";
+import { useHydrated } from "../lib/use-hydrated";
 import { type Slice, toSlices, valuePortfolio } from "../lib/valuation";
 import { config } from "../lib/wagmi";
+import { AssetList } from "./asset-list";
 import "./portfolio.css";
 
-const REFRESH_MS = 60_000;
-
-const dollars = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
+const units = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 3,
 });
-const formatUsd = (usd: number) =>
-  usd > 0 && usd < 0.01 ? "<$0.01" : dollars.format(usd);
 const formatShare = (share: number) => {
   if (share === 0) return "0%";
   return share < 0.001 ? "<0.1%" : `${(share * 100).toFixed(1)}%`;
@@ -28,6 +29,13 @@ const colorOf = (slice: Slice) =>
   slice.includes ? "var(--other)" : tokenColor(slice.symbol);
 
 function Distribution({ slices }: { slices: Slice[] }) {
+  const t = useTranslate();
+  const inUnits = denomination.use() === "units";
+  // "Other" mixes tokens, so its total is always in dollars.
+  const format = ({ usd, amount }: { usd: number; amount?: number }) =>
+    inUnits && amount !== undefined ? units.format(amount) : formatUsd(usd);
+  const nameOf = ({ symbol, includes }: Slice) =>
+    includes ? t("other") : symbol;
   const [active, setActive] = useState<number>();
   const shown = active === undefined ? undefined : slices[active];
   const before = slices
@@ -48,7 +56,7 @@ function Distribution({ slices }: { slices: Slice[] }) {
                 flexGrow: slice.share,
                 background: colorOf(slice),
               }}
-              aria-label={`${slice.symbol}: ${formatUsd(slice.usd)}, ${formatShare(slice.share)}`}
+              aria-label={`${nameOf(slice)}: ${format(slice)}, ${formatShare(slice.share)}`}
               onPointerEnter={() => setActive(index)}
               onPointerLeave={() => setActive(undefined)}
               onFocus={() => setActive(index)}
@@ -62,14 +70,17 @@ function Distribution({ slices }: { slices: Slice[] }) {
             // Shifting by the same percentage keeps the tooltip inside the card at both ends.
             style={{ left: `${middle}%`, translate: `-${middle}% 0` }}
           >
-            <strong>{formatUsd(shown.usd)}</strong>
+            <strong>{format(shown)}</strong>
             <span>
-              {shown.symbol} · {formatShare(shown.share)}
+              {nameOf(shown)} ·{" "}
+              <span className="portfolio-share">
+                {formatShare(shown.share)}
+              </span>
             </span>
-            {shown.includes?.map(({ symbol, usd }) => (
-              <span key={symbol} className="portfolio-tooltip-row">
-                <span>{symbol}</span>
-                <span>{formatUsd(usd)}</span>
+            {shown.includes?.map((holding) => (
+              <span key={holding.symbol} className="portfolio-tooltip-row">
+                <span>{holding.symbol}</span>
+                <span>{format(holding)}</span>
               </span>
             ))}
           </div>
@@ -82,8 +93,12 @@ function Distribution({ slices }: { slices: Slice[] }) {
               className="portfolio-dot"
               style={{ background: colorOf(slice) }}
             />
-            {slice.symbol}
-            <span className="portfolio-share">{formatShare(slice.share)}</span>
+            {nameOf(slice)}
+            <span className="portfolio-share">
+              {inUnits && slice.amount !== undefined
+                ? units.format(slice.amount)
+                : formatShare(slice.share)}
+            </span>
           </li>
         ))}
       </ul>
@@ -91,99 +106,109 @@ function Distribution({ slices }: { slices: Slice[] }) {
   );
 }
 
-const noSubscription = () => () => {};
+/** The total. Its digits roll whenever it changes. */
+function Balance({ usd }: { usd: number }) {
+  const tiny = usd > 0 && usd < 0.01;
+  return (
+    <NumberFlow
+      value={tiny ? 0.01 : usd}
+      prefix={tiny ? "<" : undefined}
+      locales="en-US"
+      format={DOLLARS_FORMAT}
+    />
+  );
+}
 
 function PortfolioCard() {
-  const wagmi = useConfig();
+  const t = useTranslate();
+  const chosen = language.use();
   const { address, status } = useConnection();
-  // The static page has no wallet, so the first client render must match that.
-  const hydrated = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
-  const account = hydrated ? address : undefined;
-  const queries = useQueries({
-    queries: portfolioChains.map((chain) => ({
-      queryKey: ["portfolio", chain.id, account],
-      queryFn: () => {
-        if (!account) throw new Error("No wallet is connected");
-        return readSnapshot(wagmi, chain, account);
-      },
-      enabled: !!account,
-      refetchInterval: REFRESH_MS,
-    })),
-  });
+  const hydrated = useHydrated();
+  const saved = useSavedWallets();
+  const accounts = hydrated ? portfolioAccounts(address, saved) : [];
+  const reads = useSnapshots(accounts);
 
-  const snapshots = queries.flatMap(({ data }) => (data ? [data] : []));
-  const failed = portfolioChains.filter(
-    (_, index) => queries[index]?.isError && !queries[index]?.data,
+  const snapshots = reads.flatMap(({ query }) => query.data ?? []);
+  const failed = portfolioChains.filter(({ id }) =>
+    reads.some(
+      ({ chain, query }) => chain?.id === id && query.isError && !query.data,
+    ),
   );
   const loading =
     !hydrated ||
     status === "reconnecting" ||
-    (!!account && queries.some(({ isPending }) => isPending));
+    reads.some(({ query }) => query.isPending);
   const valuation = valuePortfolio(snapshots);
-  const slices = loading ? [] : toSlices(valuation);
-  const ready = !!account && !loading && snapshots.length > 0;
+  const slices = toSlices(valuation);
+  // Shows what has loaded so far, so adding a wallet rolls the balance on from the last one.
+  const ready = snapshots.length > 0;
 
   return (
-    <section
-      className="portfolio"
-      aria-labelledby="portfolio-title"
-      aria-busy={loading}
-    >
-      <div className="portfolio-header">
-        <h1 id="portfolio-title">Portfolio</h1>
-        <p className="portfolio-balance">
-          <span>Balance</span>
-          <strong>{ready ? formatUsd(valuation.total) : "—"}</strong>
-        </p>
-      </div>
-      {slices.length > 0 ? (
-        <Distribution slices={slices} />
-      ) : (
-        <>
-          <div className="portfolio-bar portfolio-bar-empty" />
+    <>
+      <section
+        className="portfolio"
+        aria-labelledby="portfolio-title"
+        aria-busy={loading}
+      >
+        <div className="portfolio-header">
+          <h1 id="portfolio-title">{t("balance")}</h1>
+          <strong className="portfolio-balance">
+            {ready ? <Balance usd={valuation.total} /> : "—"}
+          </strong>
+        </div>
+        {slices.length > 0 ? (
+          <Distribution slices={slices} />
+        ) : (
+          <>
+            <div className="portfolio-bar portfolio-bar-empty" />
+            <p className="portfolio-note">
+              {loading
+                ? t("loading")
+                : accounts.length === 0
+                  ? t("connectToSee")
+                  : ready &&
+                    (valuation.unpriced.length > 0
+                      ? t("noPrices")
+                      : t("noTokens"))}
+            </p>
+          </>
+        )}
+        {ready && valuation.unpriced.length > 0 && (
           <p className="portfolio-note">
-            {loading
-              ? "Loading…"
-              : !account
-                ? "Connect a wallet to see your assets."
-                : ready &&
-                  (valuation.unpriced.length > 0
-                    ? "None of this wallet's tokens have a price."
-                    : "This wallet holds none of the listed tokens.")}
+            {t("notCounted", {
+              symbols: [
+                ...new Set(valuation.unpriced.map(({ symbol }) => symbol)),
+              ].join(", "),
+            })}
           </p>
-        </>
-      )}
-      {ready && valuation.unpriced.length > 0 && (
-        <p className="portfolio-note">
-          Not counted, no price available: {valuation.unpriced.join(", ")}
-        </p>
-      )}
-      {account && !loading && failed.length > 0 && (
-        <p className="portfolio-note" role="alert">
-          Could not load {failed.map(({ name }) => name).join(" or ")}
-          {snapshots.length > 0 && ", so the balance is incomplete"}.{" "}
-          <button
-            type="button"
-            className="portfolio-retry"
-            onClick={() => {
-              for (const query of queries) if (query.isError) query.refetch();
-            }}
-          >
-            Try again
-          </button>
-        </p>
-      )}
-    </section>
+        )}
+        {!loading && failed.length > 0 && (
+          <p className="portfolio-note" role="alert">
+            {t(snapshots.length > 0 ? "loadFailedPartial" : "loadFailed", {
+              networks: new Intl.ListFormat(chosen, {
+                type: "disjunction",
+              }).format(failed.map(({ name }) => name)),
+            })}{" "}
+            <button
+              type="button"
+              className="portfolio-retry"
+              onClick={() => {
+                for (const { query } of reads)
+                  if (query.isError) query.refetch();
+              }}
+            >
+              {t("tryAgain")}
+            </button>
+          </p>
+        )}
+      </section>
+      <AssetList {...valuation} />
+    </>
   );
 }
 
-/** The portfolio summary. It shares the header's wallet connection through the wagmi config. */
+/** Everything in the connected and saved wallets. It shares the header's wallet connection through the wagmi config. */
 export function Portfolio() {
-  const [queryClient] = useState(() => new QueryClient());
   return (
     // Not WagmiProvider: a second one would reset the connection the header restores.
     <WagmiContext value={config}>

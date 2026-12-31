@@ -16,14 +16,16 @@ export interface ChainSnapshot {
 export interface Holding {
   symbol: string;
   usd: number;
+  /** Whole tokens, added up across chains. */
+  amount: number;
 }
 
 export interface Valuation {
   /** Largest first. A symbol held on both chains counts once. */
   holdings: Holding[];
   total: number;
-  /** Symbols held that no pool in the index can price. */
-  unpriced: string[];
+  /** Tokens held that no pool in the index can price. One chain's version can have a price when the other's has none. */
+  unpriced: { symbol: string; chainId: number; amount: number }[];
 }
 
 const decimals = new Map(
@@ -90,8 +92,8 @@ export function priceTokens({
 }
 
 export function valuePortfolio(snapshots: ChainSnapshot[]): Valuation {
-  const usdBySymbol = new Map<string, number>();
-  const unpriced = new Set<string>();
+  const bySymbol = new Map<string, Holding>();
+  const unpriced = new Map<string, Valuation["unpriced"][number]>();
   for (const snapshot of snapshots) {
     const { chainId, native, balances } = snapshot;
     const prices = priceTokens(snapshot);
@@ -102,12 +104,19 @@ export function valuePortfolio(snapshots: ChainSnapshot[]): Valuation {
       price: number | undefined,
     ) => {
       if (balance === 0n) return;
+      const amount = Number(formatUnits(balance, units));
       if (price === undefined) {
-        unpriced.add(symbol);
+        const key = `${chainId}_${symbol}`;
+        const held = unpriced.get(key)?.amount ?? 0;
+        unpriced.set(key, { symbol, chainId, amount: held + amount });
         return;
       }
-      const usd = Number(formatUnits(balance, units)) * price;
-      usdBySymbol.set(symbol, (usdBySymbol.get(symbol) ?? 0) + usd);
+      const held = bySymbol.get(symbol);
+      bySymbol.set(symbol, {
+        symbol,
+        usd: (held?.usd ?? 0) + amount * price,
+        amount: (held?.amount ?? 0) + amount,
+      });
     };
     add(native.symbol, native.balance, 18, prices.get(native.wrapped));
     for (const token of tokensOn(chainId)) {
@@ -119,18 +128,18 @@ export function valuePortfolio(snapshots: ChainSnapshot[]): Valuation {
       );
     }
   }
-  const holdings = [...usdBySymbol]
-    .map(([symbol, usd]) => ({ symbol, usd }))
-    .sort((a, b) => b.usd - a.usd);
+  const holdings = [...bySymbol.values()].sort((a, b) => b.usd - a.usd);
   return {
     holdings,
     total: holdings.reduce((sum, { usd }) => sum + usd, 0),
-    unpriced: [...unpriced],
+    unpriced: [...unpriced.values()],
   };
 }
 
-export interface Slice extends Holding {
+export interface Slice extends Omit<Holding, "amount"> {
   share: number;
+  /** Missing for "Other", whose tokens cannot be added up. */
+  amount?: number;
   /** The holdings inside "Other". */
   includes?: Holding[];
 }
