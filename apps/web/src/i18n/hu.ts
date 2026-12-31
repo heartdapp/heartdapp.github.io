@@ -6,7 +6,7 @@ export const hu: Messages = {
   back: "Vissza",
   close: "Bezárás",
   connect: "Csatlakozás",
-  add: "Hozzáadás",
+  connectWallet: "Tárca csatlakoztatása",
   disconnect: "Leválasztás",
   wallet: "Tárca",
   language: "Nyelv",
@@ -24,6 +24,7 @@ export const hu: Messages = {
   transaction: "Tranzakció",
   mode: "Mód",
   demo: "Demó",
+  tryDemo: "Demó kipróbálása",
   live: "Éles",
   readOnly:
     "Az éles mód egyelőre csak olvasható. Ha ki szeretnéd próbálni, válts Demó módra a menüben.",

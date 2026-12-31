@@ -6,7 +6,7 @@ export const da: Messages = {
   back: "Tilbage",
   close: "Luk",
   connect: "Tilslut",
-  add: "Tilføj",
+  connectWallet: "Tilslut wallet",
   disconnect: "Afbryd",
   wallet: "Wallet",
   language: "Sprog",
@@ -24,6 +24,7 @@ export const da: Messages = {
   transaction: "Transaktion",
   mode: "Tilstand",
   demo: "Demo",
+  tryDemo: "Prøv demo",
   live: "Live",
   readOnly:
     "Live er skrivebeskyttet indtil videre. Skift til Demo i menuen for at prøve dette.",

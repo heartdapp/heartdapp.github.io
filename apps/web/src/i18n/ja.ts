@@ -6,7 +6,7 @@ export const ja: Messages = {
   back: "戻る",
   close: "閉じる",
   connect: "接続",
-  add: "追加",
+  connectWallet: "ウォレットを接続",
   disconnect: "接続解除",
   wallet: "ウォレット",
   language: "言語",
@@ -24,6 +24,7 @@ export const ja: Messages = {
   transaction: "トランザクション",
   mode: "モード",
   demo: "デモ",
+  tryDemo: "デモを試す",
   live: "ライブ",
   readOnly:
     "現在、ライブモードは閲覧のみです。試すにはメニューからデモに切り替えてください。",

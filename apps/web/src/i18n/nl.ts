@@ -6,7 +6,7 @@ export const nl: Messages = {
   back: "Terug",
   close: "Sluiten",
   connect: "Koppelen",
-  add: "Toevoegen",
+  connectWallet: "Wallet koppelen",
   disconnect: "Ontkoppelen",
   wallet: "Wallet",
   language: "Taal",
@@ -24,6 +24,7 @@ export const nl: Messages = {
   transaction: "Transactie",
   mode: "Modus",
   demo: "Demo",
+  tryDemo: "Demo proberen",
   live: "Live",
   readOnly:
     "Live is voorlopig alleen-lezen. Schakel in het menu over naar Demo om dit te proberen.",

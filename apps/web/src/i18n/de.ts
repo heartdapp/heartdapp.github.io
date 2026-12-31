@@ -6,7 +6,7 @@ export const de: Messages = {
   back: "Zurück",
   close: "Schließen",
   connect: "Verbinden",
-  add: "Hinzufügen",
+  connectWallet: "Wallet verbinden",
   disconnect: "Trennen",
   wallet: "Wallet",
   language: "Sprache",
@@ -24,6 +24,7 @@ export const de: Messages = {
   transaction: "Transaktion",
   mode: "Modus",
   demo: "Demo",
+  tryDemo: "Demo ausprobieren",
   live: "Live",
   readOnly:
     "Live ist vorerst schreibgeschützt. Um das auszuprobieren, wechsle im Menü zu Demo.",

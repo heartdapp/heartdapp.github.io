@@ -6,7 +6,7 @@ export const hr: Messages = {
   back: "Natrag",
   close: "Zatvori",
   connect: "Poveži",
-  add: "Dodaj",
+  connectWallet: "Poveži novčanik",
   disconnect: "Odspoji",
   wallet: "Novčanik",
   language: "Jezik",
@@ -24,6 +24,7 @@ export const hr: Messages = {
   transaction: "Transakcija",
   mode: "Način",
   demo: "Demo",
+  tryDemo: "Isprobaj demo",
   live: "Uživo",
   readOnly:
     "Način Uživo je zasad samo za pregled. Da biste ovo isprobali, prebacite na Demo u izborniku.",

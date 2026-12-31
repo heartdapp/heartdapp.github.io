@@ -6,7 +6,7 @@ export const ro: Messages = {
   back: "Înapoi",
   close: "Închide",
   connect: "Conectează",
-  add: "Adaugă",
+  connectWallet: "Conectează portofel",
   disconnect: "Deconectează",
   wallet: "Portofel",
   language: "Limbă",
@@ -24,6 +24,7 @@ export const ro: Messages = {
   transaction: "Tranzacție",
   mode: "Mod",
   demo: "Demo",
+  tryDemo: "Încearcă demo",
   live: "Live",
   readOnly:
     "Modul Live este doar pentru citire deocamdată. Ca să încerci asta, treci la Demo din meniu.",

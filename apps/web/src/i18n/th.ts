@@ -6,7 +6,7 @@ export const th: Messages = {
   back: "กลับ",
   close: "ปิด",
   connect: "เชื่อมต่อ",
-  add: "เพิ่ม",
+  connectWallet: "เชื่อมต่อกระเป๋าเงิน",
   disconnect: "ตัดการเชื่อมต่อ",
   wallet: "กระเป๋าเงิน",
   language: "ภาษา",
@@ -24,6 +24,7 @@ export const th: Messages = {
   transaction: "ธุรกรรม",
   mode: "โหมด",
   demo: "ทดลอง",
+  tryDemo: "ลองโหมดทดลอง",
   live: "ใช้งานจริง",
   readOnly:
     "โหมดใช้งานจริงยังดูได้อย่างเดียวในตอนนี้ หากต้องการลองใช้ ให้สลับไปโหมดทดลองในเมนู",

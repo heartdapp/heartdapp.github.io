@@ -6,7 +6,7 @@ export const tr: Messages = {
   back: "Geri",
   close: "Kapat",
   connect: "Bağlan",
-  add: "Ekle",
+  connectWallet: "Cüzdan bağla",
   disconnect: "Bağlantıyı kes",
   wallet: "Cüzdan",
   language: "Dil",
@@ -24,6 +24,7 @@ export const tr: Messages = {
   transaction: "İşlem",
   mode: "Mod",
   demo: "Demo",
+  tryDemo: "Demoyu dene",
   live: "Canlı",
   readOnly:
     "Canlı mod şimdilik salt okunur. Bunu denemek için menüden Demo moduna geçin.",

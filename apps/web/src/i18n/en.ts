@@ -4,7 +4,7 @@ export const en = {
   back: "Back",
   close: "Close",
   connect: "Connect",
-  add: "Add",
+  connectWallet: "Connect wallet",
   disconnect: "Disconnect",
   wallet: "Wallet",
   language: "Language",
@@ -22,6 +22,7 @@ export const en = {
   transaction: "Transaction",
   mode: "Mode",
   demo: "Demo",
+  tryDemo: "Try Demo",
   live: "Live",
   readOnly:
     "Live is read-only for now. To try this, switch to Demo in the menu.",

@@ -6,7 +6,7 @@ export const nb: Messages = {
   back: "Tilbake",
   close: "Lukk",
   connect: "Koble til",
-  add: "Legg til",
+  connectWallet: "Koble til lommebok",
   disconnect: "Koble fra",
   wallet: "Lommebok",
   language: "Språk",
@@ -24,6 +24,7 @@ export const nb: Messages = {
   transaction: "Transaksjon",
   mode: "Modus",
   demo: "Demo",
+  tryDemo: "Prøv demo",
   live: "Live",
   readOnly:
     "Live er kun for visning foreløpig. Bytt til Demo i menyen for å prøve dette.",

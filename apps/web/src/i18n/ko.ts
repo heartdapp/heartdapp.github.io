@@ -6,7 +6,7 @@ export const ko: Messages = {
   back: "뒤로",
   close: "닫기",
   connect: "연결",
-  add: "추가",
+  connectWallet: "지갑 연결",
   disconnect: "연결 해제",
   wallet: "지갑",
   language: "언어",
@@ -24,6 +24,7 @@ export const ko: Messages = {
   transaction: "거래",
   mode: "모드",
   demo: "데모",
+  tryDemo: "데모 체험하기",
   live: "실제",
   readOnly:
     "실제 모드는 지금은 읽기 전용입니다. 사용해 보려면 메뉴에서 데모로 전환하세요.",

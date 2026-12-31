@@ -6,7 +6,7 @@ export const fi: Messages = {
   back: "Takaisin",
   close: "Sulje",
   connect: "Yhdistä",
-  add: "Lisää",
+  connectWallet: "Yhdistä lompakko",
   disconnect: "Katkaise yhteys",
   wallet: "Lompakko",
   language: "Kieli",
@@ -24,6 +24,7 @@ export const fi: Messages = {
   transaction: "Tapahtuma",
   mode: "Tila",
   demo: "Demo",
+  tryDemo: "Kokeile demoa",
   live: "Live",
   readOnly:
     "Live-tila on toistaiseksi vain katselukäytössä. Jos haluat kokeilla tätä, vaihda valikosta Demo-tilaan.",
