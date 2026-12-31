@@ -58,11 +58,18 @@ export function MenuDrawer() {
   );
 }
 
-function MenuScreens({ onClose }: { onClose: () => void }) {
+/** The menu's screens, starting from `first`. */
+export function MenuScreens({
+  first = "menu",
+  onClose,
+}: {
+  first?: View;
+  onClose: () => void;
+}) {
   const t = useTranslate();
   const config = useConfig();
   const { address } = useConnection();
-  const screens = useScreens<View>("menu");
+  const screens = useScreens<View>(first);
   const { view, push, back } = screens;
   // The account screen keeps its address while the drawer closes after disconnecting.
   const [account, setAccount] = useState(address);
@@ -116,7 +123,7 @@ function MenuScreens({ onClose }: { onClose: () => void }) {
             text={draftAddress}
             onText={setDraftAddress}
             onScan={() => push("scan")}
-            onDone={back}
+            onDone={first === "addWallet" ? onClose : back}
           />
         );
       case "scan":

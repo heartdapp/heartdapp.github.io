@@ -4,6 +4,7 @@ export const en = {
   back: "Back",
   close: "Close",
   connect: "Connect",
+  add: "Add",
   disconnect: "Disconnect",
   wallet: "Wallet",
   language: "Language",

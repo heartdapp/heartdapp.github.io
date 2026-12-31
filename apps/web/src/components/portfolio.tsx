@@ -15,6 +15,7 @@ import { useHydrated } from "../lib/use-hydrated";
 import { type Slice, toSlices, valuePortfolio } from "../lib/valuation";
 import { config } from "../lib/wagmi";
 import { AssetList } from "./asset-list";
+import { WalletActions } from "./wallet-actions";
 import "./portfolio.css";
 
 const units = new Intl.NumberFormat("en-US", {
@@ -171,6 +172,7 @@ function PortfolioCard() {
             </p>
           </>
         )}
+        <WalletActions shown={!loading && accounts.length === 0} />
         {ready && valuation.unpriced.length > 0 && (
           <p className="portfolio-note">
             {t("notCounted", {
