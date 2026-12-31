@@ -3,7 +3,7 @@ import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { language } from "../lib/settings";
-import { shortAddress } from "./address";
+import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import { CheckIcon } from "./icons";
 import { ReceiveAddress } from "./receive-address";
@@ -44,11 +44,11 @@ export function ReceivePanel({
                   <AddressAvatar address={address} />
                 </span>
                 <span className="row-label">
-                  {name || shortAddress(address)}
+                  {name || <ShortAddress address={address} />}
                 </span>
                 {name && (
                   <span className="menu-row-value">
-                    {shortAddress(address)}
+                    <ShortAddress address={address} />
                   </span>
                 )}
                 {address === chosen && <CheckIcon />}

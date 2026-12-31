@@ -13,7 +13,7 @@ import { useTranslate } from "../i18n";
 import { useNativePrice } from "../lib/portfolio-query";
 import { denomination } from "../lib/settings";
 import { useCopy } from "../lib/use-copy";
-import { shortAddress } from "./address";
+import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import { SegmentedControl } from "./segmented-control";
 
@@ -74,7 +74,7 @@ export function AccountPanel({
           title={address}
           onClick={() => copy(address)}
         >
-          {shortAddress(address)}
+          <ShortAddress address={address} />
           <span aria-live="polite">{copied ? t("copied") : t("copy")}</span>
         </button>
         <span className="account-balance" aria-busy={isPlaceholderData}>

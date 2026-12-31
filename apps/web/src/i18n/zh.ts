@@ -6,6 +6,7 @@ export const zh: Messages = {
   back: "返回",
   close: "关闭",
   connect: "连接",
+  add: "添加",
   disconnect: "断开连接",
   wallet: "钱包",
   language: "语言",

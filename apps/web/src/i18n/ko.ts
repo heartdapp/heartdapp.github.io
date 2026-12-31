@@ -6,6 +6,7 @@ export const ko: Messages = {
   back: "뒤로",
   close: "닫기",
   connect: "연결",
+  add: "추가",
   disconnect: "연결 해제",
   wallet: "지갑",
   language: "언어",

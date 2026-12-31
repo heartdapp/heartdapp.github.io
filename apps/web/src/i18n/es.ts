@@ -6,6 +6,7 @@ export const es: Messages = {
   back: "Atrás",
   close: "Cerrar",
   connect: "Conectar",
+  add: "Agregar",
   disconnect: "Desconectar",
   wallet: "Billetera",
   language: "Idioma",

@@ -1,6 +1,6 @@
 import { useTranslate } from "../i18n";
 import { type SavedWallet, useSavedWallets } from "../lib/saved-wallets";
-import { shortAddress } from "./address";
+import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import { ForwardIcon, WalletsIcon } from "./icons";
 
@@ -32,11 +32,11 @@ export function WalletsPanel({
                   <AddressAvatar address={address} />
                 </span>
                 <span className="row-label">
-                  {name || shortAddress(address)}
+                  {name || <ShortAddress address={address} />}
                 </span>
                 {name && (
                   <span className="menu-row-value">
-                    {shortAddress(address)}
+                    <ShortAddress address={address} />
                   </span>
                 )}
                 <ForwardIcon />
