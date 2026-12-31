@@ -11,10 +11,7 @@ import type { Address, ChainId, Contract } from "../src/index.js";
 
 /** Two operators per chain, so one bad endpoint cannot vouch for a contract. */
 export const rpcUrls: Record<ChainId, [string, string]> = {
-  1: [
-    "https://ethereum-rpc.publicnode.com",
-    "https://mainnet.gateway.tenderly.co",
-  ],
+  1: ["https://ethereum-rpc.publicnode.com", "https://rpc.mevblocker.io"],
   369: ["https://rpc.pulsechain.com", "https://pulsechain-rpc.publicnode.com"],
 };
 

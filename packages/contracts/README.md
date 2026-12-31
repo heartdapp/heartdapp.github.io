@@ -1,11 +1,11 @@
 # @heartican/contracts
 
-Contracts for HEX, Hedron, Icosa, Communis, Maximus and PulseX on Ethereum (1) and PulseChain (369), plus the tokens and pools used to price them.
+Contracts for HEX, Hedron, Icosa, Communis, Maximus, PulseX and the PulseChain bridge on Ethereum (1) and PulseChain (369), plus the tokens and pools used to price them.
 
 | Path                                                        | What it is                                                                                            |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `src/tokens.json`                                           | ERC-20s in the [Uniswap token list](https://github.com/Uniswap/token-lists) format                    |
-| `src/contracts.json`                                        | Every contract: the ERC-20s, NFTs, pools, Diamond Hands and Multicall3                                |
+| `src/contracts.json`                                        | Every contract: the ERC-20s, NFTs, pools, bridge, Diamond Hands and Multicall3                        |
 | `src/abis/`                                                 | ABIs, typed for viem                                                                                  |
 | `blockchains/<chain>/assets/<address>/logo.png`, `logo.svg` | Logos, laid out like [Uniswap/assets](https://github.com/Uniswap/assets) but with lowercase addresses |
 | `blockchains/<chain>/info/logo.png`, `logo.svg`             | ETH and PLS logos                                                                                     |
@@ -29,6 +29,7 @@ getLogoPath(369, hex.address, "svg"); // blockchains/pulsechain/assets/0x2b59…
 - **Addresses are lowercase everywhere.** The token list schema accepts this, although it suggests checksummed addresses. Use viem's `getAddress` to checksum one for display.
 - **Always look up by chain and address.** PulseChain forked Ethereum, so most contracts share an address, but not all: the PLSX address holds an unrelated contract on Ethereum.
 - **Two PulseChain DAIs exist.** The list has DAI bridged from Ethereum (`0xefd7…`), not the forked copy at `0x6b17…`, which has lost its peg.
+- **Bridged tokens are tagged `bridged`.** The bridge holds the original on the other chain. A bridged token often calls itself what a token already there is called, such as HEX, so the list names it eHEX (from Ethereum) or pHEX (from PulseChain). Its on-chain symbol is `symbol` in `contracts.json`.
 - **`logoURI` points at `main` on GitHub**, so a new logo resolves only after it is pushed.
 - **Every logo has a PNG.** COM, WETH, USDC, both DAIs and ETH have no SVG.
 
