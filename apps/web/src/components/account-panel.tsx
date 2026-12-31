@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { type Address as AddressType, formatUnits } from "viem";
 import {
   useBalance,
@@ -9,6 +8,7 @@ import {
   useSwitchChain,
 } from "wagmi";
 import { mainnet } from "wagmi/chains";
+import { useCopy } from "../lib/use-copy";
 import { shortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 
@@ -24,7 +24,7 @@ export function AccountPanel({
   address: AddressType;
   onDisconnect: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
   const chains = useChains();
   const { chainId } = useConnection();
   const { data: ensName } = useEnsName({ chainId: mainnet.id, address });
@@ -41,16 +41,6 @@ export function AccountPanel({
   } = useSwitchChain();
   const { mutate: disconnect } = useDisconnect();
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // The browser refused. The full address is in the button's tooltip.
-    }
-  };
-
   return (
     <>
       <div className="account">
@@ -62,7 +52,7 @@ export function AccountPanel({
           type="button"
           className="account-copy"
           title={address}
-          onClick={copy}
+          onClick={() => copy(address)}
         >
           {shortAddress(address)}
           <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
@@ -95,7 +85,7 @@ export function AccountPanel({
       )}
       <button
         type="button"
-        className="wallet-disconnect"
+        className="wallet-action wallet-disconnect"
         onClick={() => {
           disconnect();
           onDisconnect();

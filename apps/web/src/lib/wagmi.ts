@@ -11,13 +11,6 @@ const APP_NAME = "Heartican";
 // Public by design: it ships in the page. Without it, only installed wallets, Coinbase and Safe work.
 const projectId = import.meta.env.PUBLIC_WALLETCONNECT_PROJECT_ID;
 
-// Reown's IDs for the wallets listed first in its window, from https://walletguide.walletconnect.com.
-const FEATURED_WALLETS = [
-  "8837dd9413b1d9b585ee937d27a816590248386d9dbf59f5cd3422dbbb65683e", // Robinhood
-  "1ae92b26df02f0abca6304df07debccd18262fdf5fe82daa81593582dac9a369", // Rainbow
-  "c57ca95b47569778a828d19178114f4db188b89b763c899ba0be274e97267d96", // MetaMask
-];
-
 const browser = typeof window === "undefined" ? undefined : window;
 
 function walletConnectors() {
@@ -38,16 +31,8 @@ function walletConnectors() {
     onDemandWalletConnect(
       walletConnect({
         projectId,
-        // Opens Reown's window, in the build without email login, swaps or card purchases.
-        showQrModal: true,
-        qrModalOptions: {
-          explorerRecommendedWalletIds: FEATURED_WALLETS,
-          themeMode: browser?.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light",
-          // Setting a font also stops Reown's own from loading.
-          themeVariables: { "--wcm-font-family": "system-ui, sans-serif" },
-        },
+        // The drawer draws the QR code, so Reown's own window never loads.
+        showQrModal: false,
         metadata: {
           name: APP_NAME,
           description: APP_NAME,

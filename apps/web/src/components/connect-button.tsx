@@ -1,31 +1,21 @@
-import { useSyncExternalStore } from "react";
-import { useConnection, useEnsName } from "wagmi";
-import { mainnet } from "wagmi/chains";
-import { Address } from "./address";
+import { type ComponentProps, useSyncExternalStore } from "react";
+import { useConnection } from "wagmi";
 
 const noSubscription = () => () => {};
 
-export function ConnectButton({ onClick }: { onClick: () => void }) {
+export function ConnectButton(props: ComponentProps<"button">) {
   const { address } = useConnection();
-  const { data: ensName } = useEnsName({ chainId: mainnet.id, address });
   // The static page has no wallet, so the first client render must match that.
   const hydrated = useSyncExternalStore(
     noSubscription,
     () => true,
     () => false,
   );
-  const account = hydrated ? address : undefined;
 
   return (
-    <button
-      type="button"
-      className="connect-button"
-      aria-haspopup="dialog"
-      data-connected={account ? "" : undefined}
-      onClick={onClick}
-    >
-      {account ? (
-        <Address address={account} name={ensName ?? undefined} />
+    <button {...props} type="button" className="connect-button">
+      {hydrated && address ? (
+        <span className="profile-label">Profile</span>
       ) : (
         "Connect wallet"
       )}

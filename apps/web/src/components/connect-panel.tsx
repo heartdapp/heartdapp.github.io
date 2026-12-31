@@ -1,5 +1,10 @@
 import { BaseError, UserRejectedRequestError } from "viem";
 import { type Connector, useConnect, useConnectors } from "wagmi";
+import coinbaseIcon from "../assets/wallets/coinbase.svg?url";
+import phantomIcon from "../assets/wallets/phantom.svg?url";
+import walletConnectIcon from "../assets/wallets/walletconnect.svg?url";
+import { isPhone } from "../lib/device";
+import { WalletIcon } from "./wallet-icon";
 
 const LABELS: Record<string, string> = {
   coinbaseWalletSDK: "Coinbase Wallet",
@@ -9,6 +14,20 @@ const LABELS: Record<string, string> = {
 const DETAILS: Record<string, string> = {
   walletConnect: "Robinhood, Rainbow, MetaMask and more",
 };
+
+const ICONS: Record<string, string> = {
+  "app.phantom": phantomIcon,
+  coinbaseWalletSDK: coinbaseIcon,
+  walletConnect: walletConnectIcon,
+};
+
+/** Our own icon, or the one an installed wallet embeds. Never a remote address. */
+function walletIcon({ id, icon }: Connector) {
+  const embedded = icon?.trim();
+  return (
+    ICONS[id] ?? (embedded?.startsWith("data:image/") ? embedded : undefined)
+  );
+}
 
 /** Installed wallets first. The generic browser row shows only for a wallet without its own row. */
 function visibleWallets(connectors: readonly Connector[]) {
@@ -27,8 +46,7 @@ function visibleWallets(connectors: readonly Connector[]) {
  * documented link for opening the page in its own browser, where it is an installed wallet.
  */
 function phantomLink() {
-  const isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-  if (!isPhone || "phantom" in window) return undefined;
+  if (!isPhone() || "phantom" in window) return undefined;
   const { href, origin } = window.location;
   return `https://phantom.app/ul/browse/${encodeURIComponent(href)}?ref=${encodeURIComponent(origin)}`;
 }
@@ -43,17 +61,14 @@ function errorMessage(error: Error) {
   return "That didn't connect. Open your wallet and try again.";
 }
 
-export function ConnectPanel({ onDone }: { onDone: () => void }) {
+export function ConnectPanel({
+  onWalletConnect,
+}: {
+  /** Shows the WalletConnect screen. Gets the row, so focus can return to it. */
+  onWalletConnect: (row: HTMLElement) => void;
+}) {
   const connectors = useConnectors();
-  const {
-    mutate: connect,
-    error,
-    isPending,
-    variables,
-  } = useConnect({
-    // Set here, because this panel is gone by the time the connection finishes.
-    mutation: { onSuccess: onDone },
-  });
+  const { mutate: connect, error, isPending, variables } = useConnect();
   const phantom = phantomLink();
 
   return (
@@ -68,19 +83,15 @@ export function ConnectPanel({ onDone }: { onDone: () => void }) {
                 type="button"
                 className="wallet-row"
                 disabled={waiting}
-                onClick={() => {
-                  connect({ connector });
-                  // Reown's window opens next, and this one would cover it.
-                  if (connector.id === "walletConnect") onDone();
+                onClick={(event) => {
+                  if (connector.id === "walletConnect") {
+                    onWalletConnect(event.currentTarget);
+                  } else {
+                    connect({ connector });
+                  }
                 }}
               >
-                <span className="wallet-icon" aria-hidden="true">
-                  {connector.icon?.startsWith("data:image/") ? (
-                    <img src={connector.icon} alt="" />
-                  ) : (
-                    name.charAt(0)
-                  )}
-                </span>
+                <WalletIcon src={walletIcon(connector)} name={name} />
                 <span>
                   {name}
                   <small>
@@ -96,9 +107,7 @@ export function ConnectPanel({ onDone }: { onDone: () => void }) {
         {phantom && (
           <li>
             <a className="wallet-row" href={phantom}>
-              <span className="wallet-icon" aria-hidden="true">
-                P
-              </span>
+              <WalletIcon src={phantomIcon} name="Phantom" />
               <span>
                 Phantom
                 <small>Opens this page in the Phantom app</small>

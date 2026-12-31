@@ -10,9 +10,8 @@ const connectSources = [
   "https://eth.drpc.org",
   "https://rpc.pulsechain.com",
   "https://pulsechain-rpc.publicnode.com",
-  // WalletConnect's relay, and Reown's wallet list.
+  // WalletConnect's relay.
   "wss://relay.walletconnect.org",
-  "https://api.web3modal.org",
   // Coinbase Wallet's phone app.
   "wss://www.walletlink.org",
   "https://www.walletlink.org",
@@ -26,6 +25,8 @@ export default defineConfig({
   output: "static",
   integrations: [react()],
   server: { port: 5555 },
+  // It sits over the wallet drawer and takes its clicks.
+  devToolbar: { enabled: false },
   // Inlining the CSS saves a render-blocking request.
   build: { inlineStylesheets: "always" },
   // GitHub Pages cannot set headers, so this becomes a <meta> tag. Astro adds the script hashes.
@@ -40,7 +41,7 @@ export default defineConfig({
         "base-uri 'none'",
         "form-action 'none'",
       ],
-      // Reown's window adds its styles while running, so they cannot be hashed.
+      // Vaul adds its styles while running, so they cannot be hashed.
       styleDirective: {
         resources: [
           { resource: "'unsafe-inline'", kind: "element" },

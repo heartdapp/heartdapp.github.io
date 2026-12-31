@@ -28,18 +28,12 @@ import { Wallet } from "./wallet";
     text-decoration: none;
   }
   header :global(.connect-button) {
-    --radius: 0.75rem;
-    --inset: 0.375rem;
-    /* The avatar's corners share a center with the button's. */
-    --avatar-radius: calc(var(--radius) - var(--inset));
-    --avatar-size: calc(2.5rem - 2 * var(--inset));
     display: inline-flex;
     align-items: center;
-    max-width: 60vw;
     height: 2.5rem;
     padding: 0 1rem;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: 0.75rem;
     background: CanvasText;
     color: Canvas;
     font: inherit;
@@ -47,18 +41,26 @@ import { Wallet } from "./wallet";
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-  }
-  header :global(.connect-button[data-connected]) {
-    padding: 0 0.75rem 0 var(--inset);
+    transition:
+      opacity 0.15s ease,
+      transform 0.16s var(--ease-out);
   }
   .wordmark:focus-visible,
   header :global(.connect-button:focus-visible) {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
   }
-  @media (hover: hover) {
+  header :global(.connect-button:active) {
+    transform: scale(0.97);
+  }
+  @media (hover: hover) and (pointer: fine) {
     header :global(.connect-button:hover) {
       opacity: 0.85;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    header :global(.connect-button:active) {
+      transform: none;
     }
   }
 </style>

@@ -3,8 +3,8 @@ import { useEffect } from "react";
 import { useConfig, useConnectionEffect } from "wagmi";
 import {
   findWalletConnect,
-  hasWalletConnectStorage,
-  purgeWalletConnectStorage,
+  forgetWalletConnect,
+  hasSavedWalletConnect,
 } from "../lib/walletconnect";
 
 const PROVIDER_TIMEOUT_MS = 6_000;
@@ -32,7 +32,7 @@ type SessionProvider = {
 export function WalletSession() {
   const config = useConfig();
 
-  useConnectionEffect({ onDisconnect: purgeWalletConnectStorage });
+  useConnectionEffect({ onDisconnect: forgetWalletConnect });
 
   useEffect(() => {
     let disposed = false;
@@ -42,7 +42,7 @@ export function WalletSession() {
     const resume = async () => {
       const connector = findWalletConnect(config);
       // Starting the provider contacts Reown, so do it only for a saved session.
-      if (!connector || !hasWalletConnectStorage()) return;
+      if (!connector || !hasSavedWalletConnect()) return;
 
       // The provider can hang while a phone's network wakes up.
       const provider = (await Promise.race([

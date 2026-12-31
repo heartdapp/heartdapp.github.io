@@ -25,7 +25,7 @@ bun run lint       # `bun run format` fixes what it can
 
 ### Wallets
 
-The connect button lists installed wallets, Coinbase Wallet and WalletConnect, using wagmi. WalletConnect opens [Reown](https://dashboard.walletconnect.com)'s own window, and needs a project ID. Copy `apps/web/.env.example` to `apps/web/.env` and set it there. For the deployed site, set the `WALLETCONNECT_PROJECT_ID` repository variable. Without one, WalletConnect is hidden.
+The connect button lists installed wallets, Coinbase Wallet and WalletConnect, using wagmi. WalletConnect shows its QR code, or links to phone wallets, in the same drawer. It needs a project ID from [Reown](https://dashboard.walletconnect.com). Copy `apps/web/.env.example` to `apps/web/.env` and set it there. For the deployed site, set the `WALLETCONNECT_PROJECT_ID` repository variable. Without one, WalletConnect is hidden.
 
 The page has a content security policy in `apps/web/astro.config.ts`. A new server, such as another RPC endpoint, must be added there or the browser blocks it.
 
