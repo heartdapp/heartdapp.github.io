@@ -8,6 +8,8 @@
   "files": {
     "includes": [
       "**",
+      "!apps/web/mock-chains/*.json",
+      "!apps/web/src/mock/state",
       "!packages/contracts/blockchains",
       "!packages/smart-rpc/src/core",
       "!packages/smart-rpc/src/ethereum",

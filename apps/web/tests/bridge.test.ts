@@ -1,6 +1,4 @@
-import * as abis from "@heartican/contracts/abis";
 import {
-  type Abi,
   type Address,
   concat,
   encodeFunctionData,
@@ -9,13 +7,11 @@ import {
   numberToHex,
   pad,
   parseAbi,
-  toFunctionSignature,
 } from "viem";
 import { describe, expect, it } from "vitest";
 import {
   BRIDGE,
   BRIDGE_ROUTES,
-  bridgeAbis,
   feeOn,
   type HistoryItem,
   isCopied,
@@ -37,24 +33,6 @@ import { tokensOn } from "../src/lib/valuation";
 const WALLET = getAddress(`0x${"a1".repeat(20)}`);
 const OTHER = getAddress(`0x${"b2".repeat(20)}`);
 const HASH = `0x${"12".repeat(32)}` as const;
-
-it.each(Object.entries(bridgeAbis))(
-  "calls %s as it is deployed",
-  (name, abi) => {
-    // Any token that came over the bridge has this one.
-    if (name === "bridgedToken") return;
-    const full = new Map<string, Abi>(Object.entries(abis)).get(`${name}Abi`);
-    const deployed = full?.flatMap((item) =>
-      item.type === "function" || item.type === "event"
-        ? `${item.type} ${toFunctionSignature(item as never)}`
-        : [],
-    );
-    for (const item of abi)
-      expect(deployed).toContain(
-        `${item.type} ${toFunctionSignature(item as never)}`,
-      );
-  },
-);
 
 describe("the bridge's routes", () => {
   it("each lead to a token on the other chain", () => {

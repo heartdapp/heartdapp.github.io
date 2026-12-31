@@ -16,11 +16,12 @@ import {
   useBridgeTransfers,
 } from "../lib/bridge-query";
 import { isDeclined } from "../lib/declined";
-import { demoClaimBridge, isDemoHash } from "../lib/demo";
 import { formatAmount } from "../lib/format";
 import type { ChainId } from "../lib/transfer";
 import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot } from "../lib/valuation";
+import { canSend } from "../lib/wallet";
+import { isMock } from "../mock/config";
 import { ShortAddress } from "./address";
 import { chainName } from "./asset";
 import { DrawerScreens, FloatingDrawer, useScreens } from "./floating-drawer";
@@ -58,12 +59,11 @@ export function TransferPanel({
   onDone?: () => void;
 }) {
   const t = useTranslate();
-  const { chains } = useConfig();
+  const config = useConfig();
   const { data: status, isError, refetch } = useBridgeStatus(transfer);
-  const demo = isDemoHash(transfer.hash);
   const claim = useTransaction(
-    (config, { account }: { chainId: ChainId; account: Address }) =>
-      demo ? demoClaimBridge(transfer) : claimBridge(config, account, transfer),
+    (on, { account }: { chainId: ChainId; account: Address }) =>
+      claimBridge(on, account, transfer),
   );
 
   const { from, to, hash, arrives } = transfer;
@@ -75,8 +75,8 @@ export function TransferPanel({
   const byItself = arrivesByItself(from);
   const stage = status?.stage ?? "sending";
   const done = STEPS_DONE[stage];
-  const explorer = chains.find(({ id }) => id === from)?.blockExplorers?.default
-    .url;
+  const explorer = config.chains.find(({ id }) => id === from)?.blockExplorers
+    ?.default.url;
   const count = (message: "blocksOf" | "signaturesOf") =>
     (status?.stage === "confirming" || status?.stage === "signing") && (
       <RollingText
@@ -179,7 +179,10 @@ export function TransferPanel({
           </button>
         </p>
       )}
-      {stage === "ready" && (
+      {stage === "ready" && !canSend(config) && (
+        <p className="pairing-hint">{t("claimElsewhere")}</p>
+      )}
+      {stage === "ready" && canSend(config) && (
         <>
           <p className="pairing-hint">
             {t(connected ? "claimReady" : "claimConnect")}
@@ -195,7 +198,7 @@ export function TransferPanel({
               )}
             </p>
           )}
-          {connected && !demo && <GasNote chainId={there} own={own} />}
+          {connected && <GasNote chainId={there} own={own} />}
           <button
             type="button"
             className="wallet-action wallet-action-primary"
@@ -212,7 +215,7 @@ export function TransferPanel({
           </button>
         </>
       )}
-      {demo ? (
+      {isMock(config) ? (
         <p className="pairing-hint">{t("demoSent")}</p>
       ) : (
         <a
@@ -241,6 +244,7 @@ function TransferRow({
   onOpen: (row: HTMLButtonElement) => void;
 }) {
   const t = useTranslate();
+  const sends = canSend(useConfig());
   const { from, arrives } = transfer;
   const there = otherChain(from);
   const stage = status?.stage;
@@ -248,7 +252,7 @@ function TransferRow({
     stage === "arrived" ? (
       t("arrived")
     ) : stage === "ready" ? (
-      t("claim")
+      sends && t("claim")
     ) : stage === "failed" ? (
       t("notArrived")
     ) : status ? (
@@ -278,9 +282,11 @@ function TransferRow({
               : t("toNetwork", { network: chainName(there) ?? "" })}
           </small>
         </span>
-        <span className="transfer-state" data-stage={stage}>
-          {state}
-        </span>
+        {state && (
+          <span className="transfer-state" data-stage={stage}>
+            {state}
+          </span>
+        )}
       </button>
     </li>
   );

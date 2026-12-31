@@ -43,6 +43,7 @@ function ActionList({
   rows,
   hint,
   empty,
+  onDone,
 }: {
   account: Address;
   own: ChainSnapshot[];
@@ -50,6 +51,8 @@ function ActionList({
   hint: string;
   /** Said when there are none. */
   empty: MessageKey;
+  /** Leave it out to go back to the list, for what is left of it. */
+  onDone?: () => void;
 }) {
   const t = useTranslate();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
@@ -65,7 +68,7 @@ function ActionList({
         isSuccess={isSuccess}
         error={error}
         done={t(pressed.done)}
-        onDone={reset}
+        onDone={onDone ?? reset}
       >
         <span className="sent-detail">{inTokens(pressed.amount)}</span>
       </TransactionStatus>
@@ -140,9 +143,10 @@ interface PanelProps {
   stakes: OwnStake[];
   own: ChainSnapshot[];
 }
+type OnceProps = PanelProps & { onDone: () => void };
 
 /** Mints the HDRN that HEX stakes have earned. */
-export function MintHedronPanel({ account, stakes, own }: PanelProps) {
+export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
   const { data, isError, refetch } = useMintable(account, stakes);
   if (!data) return <MintsUnread isError={isError} refetch={refetch} />;
@@ -171,12 +175,13 @@ export function MintHedronPanel({ account, stakes, own }: PanelProps) {
       rows={rows.sort(largestFirst)}
       hint={t("mintHint")}
       empty="nothingToMint"
+      onDone={onDone}
     />
   );
 }
 
 /** Mints the COM that HEX stakes can, and stakes it if that is wanted. */
-export function MintCommunisPanel({ account, stakes, own }: PanelProps) {
+export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
   const [staking, setStaking] = useState(false);
   const { data, isError, refetch } = useCommunisMints(account, stakes);
@@ -237,13 +242,14 @@ export function MintCommunisPanel({ account, stakes, own }: PanelProps) {
         rows={rows.sort(largestFirst)}
         hint={t(staking ? "communisStake" : "mintHint")}
         empty="nothingToMint"
+        onDone={onDone}
       />
     </>
   );
 }
 
 /** Claims what staked COM has earned. */
-export function ClaimBonusPanel({ account, stakes, own }: PanelProps) {
+export function ClaimBonusPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
   const rows = stakes.flatMap(
     ({ stake: { key, chainId, earned, staked } }): ActionRow[] =>
@@ -267,6 +273,7 @@ export function ClaimBonusPanel({ account, stakes, own }: PanelProps) {
       rows={rows}
       hint={t("bonusHint")}
       empty="nothingToClaim"
+      onDone={onDone}
     />
   );
 }
@@ -308,7 +315,7 @@ export function ClaimRewardsPanel({
 }
 
 /** Keeps locked tokens in for the pool's next stake. */
-export function ExtendPanel({ account, stakes, own }: PanelProps) {
+export function ExtendPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
   const dateOf = useDate();
   const rows = stakes.flatMap(({ stake, chain }): ActionRow[] => {
@@ -342,6 +349,7 @@ export function ExtendPanel({ account, stakes, own }: PanelProps) {
       rows={rows}
       hint={t("extendHint")}
       empty="nothingToExtend"
+      onDone={onDone}
     />
   );
 }

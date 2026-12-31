@@ -2,16 +2,6 @@ import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { type Address, erc20Abi } from "viem";
 import { type Config, useConfig, useReadContracts } from "wagmi";
 import { readCommunisMints } from "./communis";
-import {
-  demoChainStaking,
-  demoCommunisMints,
-  demoHex,
-  demoLoan,
-  demoMintable,
-  demoStakes,
-  demoSupply,
-  isDemo,
-} from "./demo";
 import { portfolioChains } from "./snapshot";
 import {
   type HexKind,
@@ -39,28 +29,24 @@ import {
   type Stake,
 } from "./stakes";
 import type { ChainId } from "./transfer";
-import { type ChainAmount, type ChainSnapshot, tokensOn } from "./valuation";
+import { type ChainSnapshot, tokensOn, type WalletPart } from "./valuation";
 
 const MINUTE_MS = 60_000;
 
 const stakesQuery = (config: Config, chainId: ChainId, account: Address) =>
   queryOptions({
     queryKey: ["stakes", chainId, account],
-    queryFn: () =>
-      isDemo(account)
-        ? demoStakes(chainId)
-        : readStakes(config, chainId, account),
+    queryFn: () => readStakes(config, chainId, account),
     staleTime: MINUTE_MS,
     refetchInterval: 5 * MINUTE_MS,
     refetchOnWindowFocus: true,
   });
 
 // HEX pays once a day, so this rarely changes.
-const chainStakingQuery = (config: Config, chainId: ChainId, demo: boolean) =>
+const chainStakingQuery = (config: Config, chainId: ChainId) =>
   queryOptions({
-    queryKey: ["staking", chainId, demo],
-    queryFn: () =>
-      demo ? demoChainStaking(chainId) : readChainStaking(config, chainId),
+    queryKey: ["staking", chainId],
+    queryFn: () => readChainStaking(config, chainId),
     staleTime: 10 * MINUTE_MS,
     refetchInterval: 30 * MINUTE_MS,
   });
@@ -82,14 +68,11 @@ function useAccountStakes(accounts: Address[]) {
   }));
 }
 
-function useChainStaking(
-  accounts: Address[],
-  needed: (chainId: number) => boolean,
-) {
+function useChainStaking(needed: (chainId: number) => boolean) {
   const config = useConfig();
   const queries = useQueries({
     queries: portfolioChains.map(({ id }) => ({
-      ...chainStakingQuery(config, id, accounts.some(isDemo)),
+      ...chainStakingQuery(config, id),
       enabled: needed(id),
     })),
   });
@@ -119,62 +102,48 @@ export function useStakes(
           ({ chainId, balances }) => chainId === id && balances.get(address),
         ),
     );
-  const chains = useChainStaking(
-    accounts,
-    (id) => staked(id) || holdsPool(id),
-  ).filter(({ chainId }) => chainId !== undefined && staked(chainId));
+  const chains = useChainStaking((id) => staked(id) || holdsPool(id));
+  const needed = chains.filter(
+    ({ chainId }) => chainId !== undefined && staked(chainId),
+  );
   return {
-    stakes: chains.flatMap(({ query }) =>
+    /** What each chain's stakes earn. Kept after the last one there has ended. */
+    chains: chains.flatMap(({ query }) => query.data ?? []),
+    stakes: needed.flatMap(({ query }) =>
       query.data ? listStakes(onChain(query.data.chainId), query.data) : [],
     ),
-    reads: [...reads, ...chains],
+    reads: [...reads, ...needed],
   };
 }
 
-/** The part of the pools' HEX stakes that a wallet's pool tokens stand for, on each chain. */
-export function usePoolShares(
-  accounts: Address[],
-  symbol: string,
-  held: ChainAmount[],
-): Stake[] {
-  const isPool = POOLS.includes(symbol);
-  const amountOn = (id: number) =>
-    held.find(({ chainId }) => chainId === id)?.amount ?? 0;
-  return useChainStaking(accounts, (id) => isPool && amountOn(id) > 0)
-    .flatMap(({ query, chainId }) =>
-      isPool && query.data && chainId
-        ? (poolShare(symbol, query.data, amountOn(chainId)) ?? [])
+/** The part of the pools' HEX stakes that each wallet's pool tokens stand for, on each chain. */
+export function usePoolShares(symbol: string, parts: WalletPart[]): Stake[] {
+  const pooled = POOLS.includes(symbol)
+    ? parts.flatMap(({ account, held }) =>
+        held.chains
+          // The bridge's copies have no part in the pool on their chain.
+          .filter((one) => one.symbol === symbol && one.amount > 0)
+          .map(({ chainId, amount }) => ({ account, chainId, amount })),
+      )
+    : [];
+  return useChainStaking((id) => pooled.some(({ chainId }) => chainId === id))
+    .flatMap(({ query: { data: chain } }) =>
+      chain
+        ? pooled
+            .filter(({ chainId }) => chainId === chain.chainId)
+            .flatMap(
+              ({ account, amount }) =>
+                poolShare(symbol, chain, account, amount) ?? [],
+            )
         : [],
     )
     .sort(bySoonest);
 }
 
-/** A stake the connected wallet can act on, with what its chain's stakes earn. */
+/** A stake, with what its chain's stakes earn. */
 export interface OwnStake {
   stake: Stake;
   chain: ChainStaking;
-}
-
-/** One wallet's own stakes of a token, the next to end first. */
-export function useOwnStakes(
-  account: Address | undefined,
-  symbol: string,
-): OwnStake[] {
-  const accounts = account ? [account] : [];
-  const reads = useAccountStakes(accounts);
-  const onChain = (id: number) =>
-    reads.flatMap(({ query, chainId }) =>
-      chainId === id ? (query.data ?? []) : [],
-    );
-  return useChainStaking(accounts, (id) => onChain(id).some(hasStakes))
-    .flatMap(({ query: { data: chain } }) =>
-      chain
-        ? listStakes(onChain(chain.chainId), chain)
-            .filter(({ asset }) => asset === symbol)
-            .map((stake) => ({ stake, chain }))
-        : [],
-    )
-    .sort((a, b) => bySoonest(a.stake, b.stake));
 }
 
 /** What one wallet's locks of a token earned and haven't been paid, on each chain. */
@@ -202,7 +171,7 @@ export function useWalletStaking(
     enabled,
   });
   const chain = useQuery({
-    ...chainStakingQuery(config, chainId, isDemo(account)),
+    ...chainStakingQuery(config, chainId),
     enabled,
   });
   return {
@@ -244,9 +213,7 @@ export function useMintable(account: Address | undefined, own: OwnStake[]) {
       for (let from = 0; account && from < ready.length; from += MINT_READS)
         await Promise.all(
           ready.slice(from, from + MINT_READS).map(async (stake) => {
-            const amount = isDemo(account)
-              ? demoMintable(stake)
-              : await readMintable(config, account, stake);
+            const amount = await readMintable(config, account, stake);
             if (amount > 0) amounts.set(stake.key, amount);
           }),
         );
@@ -283,9 +250,7 @@ export function useCommunisMints(
           if (!query.data || stakes.length === 0) return [];
           const { chainId: id, communis } = query.data;
           return [
-            ...(isDemo(account)
-              ? demoCommunisMints(id, stakes)
-              : await readCommunisMints(config, account, id, stakes, communis)),
+            ...(await readCommunisMints(config, account, id, stakes, communis)),
           ];
         }),
       );
@@ -294,29 +259,26 @@ export function useCommunisMints(
   });
 }
 
-/** The HDRN that pays off an HSI's loan. Fails when the wallet has less. */
-export function useLoan(account: Address, stake: HexKind | undefined) {
+/** The HDRN that an HSI's loan takes to pay off, or its next payment. Fails when the wallet has less. */
+export function useLoan(
+  account: Address,
+  stake: HexKind | undefined,
+  part: "pay" | "repay" = "repay",
+) {
   const config = useConfig();
   return useQuery({
-    queryKey: ["mintable", "loan", account, stake?.key],
+    queryKey: ["mintable", "loan", account, stake?.key, part],
     enabled: !!stake?.isLoaned,
     retry: false,
     queryFn: () => {
       if (!stake) throw new Error("No loan");
-      return isDemo(account)
-        ? demoLoan(stake)
-        : readLoan(config, account, stake);
+      return readLoan(config, account, stake, part);
     },
   });
 }
 
 /** What a new HEX stake's shares cost on a chain, and HEX's day there. Each is missing until it is read. */
-export function useHexToday(
-  account: Address,
-  chainId: number,
-  enabled: boolean,
-) {
-  const demo = isDemo(account);
+export function useHexToday(chainId: number, enabled: boolean) {
   const hex = { address: HEX, abi: stakeAbis.hex, chainId } as const;
   const { data } = useReadContracts({
     allowFailure: false,
@@ -324,9 +286,8 @@ export function useHexToday(
       { ...hex, functionName: "globalInfo" },
       { ...hex, functionName: "currentDay" },
     ],
-    query: { enabled: enabled && !demo },
+    query: { enabled },
   });
-  if (demo) return demoHex();
   return {
     shareRate: data?.[0][2],
     today: data && Number(data[1]),
@@ -334,12 +295,7 @@ export function useHexToday(
 }
 
 /** All there is of HDRN or ICSA on a chain, which decides how long Icosa locks a stake. */
-export function useSupply(
-  account: Address,
-  chainId: number,
-  symbol: string,
-): bigint | undefined {
-  const demo = isDemo(account);
+export function useSupply(chainId: number, symbol: string): bigint | undefined {
   const { data } = useReadContracts({
     allowFailure: false,
     contracts: [
@@ -350,7 +306,7 @@ export function useSupply(
         functionName: "totalSupply",
       },
     ],
-    query: { enabled: !demo && ["HDRN", "ICSA"].includes(symbol) },
+    query: { enabled: ["HDRN", "ICSA"].includes(symbol) },
   });
-  return demo ? demoSupply(symbol) : data?.[0];
+  return data?.[0];
 }

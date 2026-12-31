@@ -1,7 +1,5 @@
-import * as abis from "@heartican/contracts/abis";
-import { type Abi, toFunctionSignature } from "viem";
+import { zeroAddress } from "viem";
 import { describe, expect, it } from "vitest";
-import { stakeAbis } from "../src/lib/stake-reads";
 import {
   type AccountStakes,
   type ChainStaking,
@@ -15,6 +13,7 @@ import {
   type LockedStake,
   listStakes,
   mintableHdrn,
+  nextBonusDay,
   nextPeriod,
   type PoolStake,
   poolShare,
@@ -46,6 +45,7 @@ const hexStake = (changes: Partial<HexStake> = {}): HexStake => ({
 });
 
 const none: AccountStakes = {
+  account: zeroAddress,
   chainId: 1,
   hedronDay: 50,
   hex: [],
@@ -68,47 +68,6 @@ const chainOn = (
     noClaims,
   ),
   pools,
-});
-
-describe("ABIs", () => {
-  const outputsOf = (abi: Abi, signature: string) =>
-    abi.flatMap((item) =>
-      item.type === "function" && toFunctionSignature(item) === signature
-        ? [
-            JSON.stringify(
-              item.outputs.map((output) =>
-                "components" in output
-                  ? output.components.map(({ type }) => type)
-                  : output.type,
-              ),
-            ),
-          ]
-        : [],
-    );
-
-  it.each(Object.entries(stakeAbis))(
-    "reads %s as it is deployed",
-    (name, abi) => {
-      const full =
-        new Map<string, Abi>(Object.entries(abis)).get(`${name}Abi`) ?? [];
-      for (const item of abi as Abi) {
-        if (item.type !== "function") continue;
-        const signature = toFunctionSignature(item);
-        expect(outputsOf(full, signature), signature).toEqual(
-          outputsOf(abi, signature),
-        );
-      }
-    },
-  );
-
-  it("locks TEAM the same way as Diamond Hands", () => {
-    for (const item of stakeAbis.diamondHandsClub) {
-      const signature = toFunctionSignature(item);
-      expect(outputsOf(abis.teamAbi, signature), signature).toEqual(
-        outputsOf(stakeAbis.diamondHandsClub, signature),
-      );
-    }
-  });
 });
 
 describe("HEX stakes", () => {
@@ -250,6 +209,16 @@ describe("staked COM", () => {
     expect(communisBonus({ ...com, staked: 4_999n }, 100)).toBe(0n);
     expect(communisBonus({ ...com, needed: 0n }, 100)).toBe(0n);
   });
+
+  it("says when the next one comes", () => {
+    expect(nextBonusDay(com, 99)).toBe(100);
+    // The one that is due now is there to claim, so the next is 91 days on.
+    expect(nextBonusDay(com, 100)).toBe(191);
+    expect(nextBonusDay(com, 190)).toBe(191);
+    expect(nextBonusDay(com, 191)).toBe(282);
+    expect(nextBonusDay({ ...com, staked: 4_999n }, 100)).toBeUndefined();
+    expect(nextBonusDay({ ...com, needed: 0n }, 100)).toBeUndefined();
+  });
 });
 
 const hsi = {
@@ -321,12 +290,19 @@ describe("listStakes", () => {
     expect(hasStakes(wallet)).toBe(true);
   });
 
-  it("tells every stake apart, also between wallets", () => {
+  it("tells every stake apart, and whose it is", () => {
     const wallet = { ...none, hex: [hexStake(), hexStake({ id: 2 })] };
-    const keys = listStakes([wallet, wallet], chainOn(40)).map(
-      ({ key }) => key,
-    );
-    expect(new Set(keys).size).toBe(4);
+    const other = { ...wallet, account: `0x${"1".repeat(40)}` as const };
+    const stakes = listStakes([wallet, other], chainOn(40));
+    expect(new Set(stakes.map(({ key }) => key)).size).toBe(4);
+    expect(stakes.map(({ owner }) => owner)).toEqual([
+      wallet.account,
+      wallet.account,
+      other.account,
+      other.account,
+    ]);
+    // A wallet's stakes have the same keys whether or not others are listed with it.
+    expect(listStakes([other], chainOn(40))).toEqual(stakes.slice(2));
   });
 });
 
@@ -337,13 +313,17 @@ it("counts a pool's token as a share of its stake", () => {
     period: 1,
     reloadEndDay: 0,
   };
-  const share = poolShare("DECI", chainOn(40, { DECI: pool }), 50);
+  const share = poolShare("DECI", chainOn(40, { DECI: pool }), zeroAddress, 50);
   expect(share).toMatchObject({ kind: "pool", staked: { amount: 100 } });
   expect(share?.earned[0]?.amount).toBeCloseTo(3);
-  expect(poolShare("DECI", chainOn(40, { DECI: pool }), 0)).toBeUndefined();
+  expect(
+    poolShare("DECI", chainOn(40, { DECI: pool }), zeroAddress, 0),
+  ).toBeUndefined();
   // Between two stakes there is nothing to share.
   const between = { ...pool, stake: undefined, period: 2 };
-  expect(poolShare("DECI", chainOn(40, { DECI: between }), 30)).toBeUndefined();
+  expect(
+    poolShare("DECI", chainOn(40, { DECI: between }), zeroAddress, 30),
+  ).toBeUndefined();
 });
 
 const prices: Record<string, number> = { HEX: 2, HDRN: 0.5, ICSA: 3, DECI: 4 };

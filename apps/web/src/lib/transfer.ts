@@ -1,12 +1,5 @@
 import { contracts, tokenList } from "@heartican/contracts";
-import {
-  getConnection,
-  sendTransaction,
-  simulateContract,
-  switchChain,
-  waitForTransactionReceipt,
-  writeContract,
-} from "@wagmi/core";
+import { simulateContract, waitForTransactionReceipt } from "@wagmi/core";
 import {
   type Address,
   erc20Abi,
@@ -17,8 +10,10 @@ import {
 } from "viem";
 import type { Config } from "wagmi";
 import type { MessageKey } from "../i18n/en";
+import { whileRunning } from "./running";
 import { portfolioChains } from "./snapshot";
 import { assetOf, type ChainSnapshot, tokensOn } from "./valuation";
+import { sendTransaction, switchTo, writeContract } from "./wallet";
 
 export type ChainId = (typeof portfolioChains)[number]["id"];
 
@@ -137,9 +132,7 @@ export async function sendToken(
       args: [to, value],
     }));
   if (simulated && !simulated.result) throw new Error("Transfer refused");
-  if (getConnection(config).chainId !== chainId) {
-    await switchChain(config, { chainId });
-  }
+  await switchTo(config, chainId);
   return simulated
     ? writeContract(config, simulated.request)
     : sendTransaction(config, { account, chainId, to, value });
@@ -152,14 +145,16 @@ export async function confirmTransaction(
   onHash: (hash: Hash) => void,
 ) {
   let replaced = false;
-  await waitForTransactionReceipt(config, {
-    chainId,
-    hash,
-    onReplaced({ reason, transaction }) {
-      onHash(transaction.hash);
-      // Raising the fee sends the same transfer again under a new hash.
-      replaced = reason !== "repriced";
-    },
-  });
+  await whileRunning(config, () =>
+    waitForTransactionReceipt(config, {
+      chainId,
+      hash,
+      onReplaced({ reason, transaction }) {
+        onHash(transaction.hash);
+        // Raising the fee sends the same transfer again under a new hash.
+        replaced = reason !== "repriced";
+      },
+    }),
+  );
   if (replaced) throw new Error("Transaction replaced");
 }

@@ -1,4 +1,4 @@
-import { type Config, simulateContract, writeContract } from "@wagmi/core";
+import { type Config, simulateContract } from "@wagmi/core";
 import {
   type Abi,
   type Address,
@@ -7,8 +7,9 @@ import {
   type Hash,
   parseAbi,
 } from "viem";
-import { type AllowStep, allow, switchTo } from "./allowance";
+import { type AllowStep, allow, type Taken } from "./allowance";
 import type { CommunisMint } from "./communis";
+import { portfolioChains } from "./snapshot";
 import {
   COMMUNIS,
   HEDRON,
@@ -23,6 +24,7 @@ import {
   type ChainStaking,
   HEDRON_FIRST_DAY,
   type HexStake,
+  type HsiStake,
   hexReturn,
   type LockReward,
   lockOf,
@@ -31,8 +33,9 @@ import {
   sumBySymbol,
 } from "./stakes";
 import type { ChainId } from "./transfer";
+import { switchTo, writeContract } from "./wallet";
 
-/** Only the functions used here. A test compares them with the contracts' full ABIs. */
+/** Only the functions used here. tests/abis.test.ts compares them with the contracts. */
 export const stakeActionAbis = {
   hex: parseAbi([
     "function stakeStart(uint256 newStakedHearts, uint256 newStakedDays)",
@@ -41,11 +44,14 @@ export const stakeActionAbis = {
   hedron: parseAbi([
     "function mintNative(uint256 stakeIndex, uint40 stakeId) returns (uint256)",
     "function mintInstanced(uint256 hsiIndex, address hsiAddress) returns (uint256)",
+    "function loanInstanced(uint256 hsiIndex, address hsiAddress) returns (uint256)",
+    "function loanPayment(uint256 hsiIndex, address hsiAddress) returns (uint256)",
     "function loanPayoff(uint256 hsiIndex, address hsiAddress) returns (uint256)",
   ]),
   hexStakeInstanceManager: parseAbi([
     "function hexStakeStart(uint256 amount, uint256 length) returns (address)",
     "function hexStakeEnd(uint256 hsiIndex, address hsiAddress) returns (uint256)",
+    "function hexStakeTokenize(uint256 hsiIndex, address hsiAddress) returns (uint256)",
     "function hexStakeDetokenize(uint256 tokenId) returns (address)",
   ]),
   icosa: parseAbi([
@@ -56,6 +62,7 @@ export const stakeActionAbis = {
     "function icsaStakeAddCapital(uint256 amount) returns (uint256)",
     "function icsaStakeEnd() returns (uint256, uint256, uint256, uint256, uint256)",
     "function nftStakeEnd(uint256 nftId) returns (uint256)",
+    "function hexStakeSell(uint256 tokenId) returns (uint256)",
   ]),
   communis: parseAbi([
     "function mintStartBonus(uint256 stakeIndex, uint256 stakeID, bool applyRestakeBonus, address referrer, uint256 stakeAmount)",
@@ -76,6 +83,11 @@ export const stakeActionAbis = {
     "function endCompletedStake(uint256 stakeID, uint256 amount)",
     "function extendStake(uint256 stakeID)",
     "function restakeExpiredStake(uint256 stakeID)",
+  ]),
+  /** WETH, and WPLS works the same. */
+  weth: parseAbi([
+    "function deposit() payable",
+    "function withdraw(uint256 wad)",
   ]),
   /** The same for Diamond Hands and TEAM. */
   rewardDistributor: parseAbi([
@@ -281,12 +293,46 @@ export function renewal(
     : undefined;
 }
 
+/** The days of its term that Hedron hasn't paid an HSI for yet. It lends HDRN for them ahead of time. */
+const unpaidDays = ({ stakedDays, mintedDays }: HsiStake) =>
+  Math.max(0, stakedDays - mintedDays);
+
+/** The HDRN that Hedron lends against an HSI. In whole tokens. */
+export const loanOffer = (stake: HsiStake) =>
+  (Number(stake.shares) * unpaidDays(stake)) / 1e9;
+
+/** What Icosa adds for a stake of the longest term. */
+const LONGEST_SALE_BONUS = 110n;
+
+/** The ICSA that Icosa pays for an HSI's NFT, by its contract's rules. In whole tokens. */
+export function salePrice(stake: HsiStake, shareRate: bigint): number {
+  const payout = (stake.shares * BigInt(unpaidDays(stake))) / (shareRate / 10n);
+  const launch = (payout * (1000n + BigInt(stake.launchBonus))) / 1000n;
+  const longest =
+    stake.stakedDays === MAX_STAKE_DAYS
+      ? (payout * LONGEST_SALE_BONUS) / 100n
+      : payout;
+  return Number(launch + longest - payout) / 1e9;
+}
+
 /** Hedron holds these for their owner. As an NFT or behind a loan, they can't be ended or minted for. */
 export type HexKind = Extract<Stake, { kind: "hex" | "hsi" }>;
 export const isHexStake = (stake: Stake): stake is HexKind =>
   stake.kind === "hex" || stake.kind === "hsi";
 export const isFree = (stake: Stake) =>
   isHexStake(stake) && stake.tokenId === undefined && !stake.isLoaned;
+
+/** What can be done with an HSI, besides ending it and minting for it. */
+export type HsiAction =
+  "tokenize" | "unwrap" | "sell" | "borrow" | "pay" | "repay";
+export function hsiActions(stake: Stake): HsiAction[] {
+  if (stake.kind !== "hsi") return [];
+  if (stake.isLoaned) return ["pay", "repay"];
+  const unpaid = unpaidDays(stake.raw) > 0;
+  if (stake.tokenId !== undefined)
+    return unpaid ? ["unwrap", "sell"] : ["unwrap"];
+  return unpaid ? ["tokenize", "borrow"] : ["tokenize"];
+}
 
 export type StakeAction = { chainId: ChainId } & (
   | {
@@ -307,7 +353,9 @@ export type StakeAction = { chainId: ChainId } & (
       amount?: bigint;
     }
   | { type: "renew"; stake: Stake; how: "extend" | "restake" }
-  | { type: "hedron" | "unwrap" | "repay"; stake: HexKind }
+  | { type: "hedron" | HsiAction; stake: HexKind }
+  /** Between ETH or PLS and its token, WETH or WPLS. */
+  | { type: "wrap"; amount: bigint; back?: boolean }
   | {
       type: "communis";
       stake: HexKind;
@@ -324,17 +372,19 @@ interface Call {
   abi: Abi;
   functionName: string;
   args: readonly unknown[];
-  /** A token the contract takes, which its owner has to allow first. */
-  takes?: { token: Address; amount: bigint };
+  /** ETH or PLS that goes with it. */
+  value?: bigint;
+  /** A token or an NFT the contract takes, which its owner has to allow first. */
+  takes?: Taken;
 }
 
 const call = <
   const abi extends Abi,
-  name extends ContractFunctionName<abi, "nonpayable">,
+  name extends ContractFunctionName<abi, "nonpayable" | "payable">,
 >(
   { address, abi }: { address: Address; abi: abi },
   functionName: name,
-  args: ContractFunctionArgs<abi, "nonpayable", name>,
+  args: ContractFunctionArgs<abi, "nonpayable" | "payable", name>,
 ): Call => ({
   address,
   abi,
@@ -384,6 +434,7 @@ function startCall({
 
 /** Whose contract takes the tokens of an action, for the ones that have to be allowed first. */
 export function takerOf(action: StakeAction): string | undefined {
+  if (action.type === "sell") return "Icosa";
   if (action.type !== "stake") return;
   if (action.symbol === "HEX") return action.hsi ? "Hedron" : undefined;
   if (action.symbol === "HDRN") return "Icosa";
@@ -430,6 +481,18 @@ const hsiOnly = (stake: HexKind) => {
   return stake.raw;
 };
 
+const nftOf = (stake: HexKind) => {
+  const { tokenId } = hsiOnly(stake);
+  if (tokenId === undefined) throw new Error("Not an NFT");
+  return tokenId;
+};
+
+const LOAN_CALLS = {
+  borrow: "loanInstanced",
+  pay: "loanPayment",
+  repay: "loanPayoff",
+} as const;
+
 /** The transaction an action is. */
 export function callOf(action: StakeAction, account: Address): Call {
   switch (action.type) {
@@ -449,14 +512,33 @@ export function callOf(action: StakeAction, account: Address): Call {
     }
     case "hedron":
       return hedronCall(action.stake);
+    case "borrow":
+    case "pay":
     case "repay": {
       const { index, address } = hsiOnly(action.stake);
-      return call(hedron, "loanPayoff", [BigInt(index), address]);
+      return call(hedron, LOAN_CALLS[action.type], [BigInt(index), address]);
+    }
+    case "tokenize": {
+      const { index, address } = hsiOnly(action.stake);
+      return call(hsim, "hexStakeTokenize", [BigInt(index), address]);
     }
     case "unwrap":
-      return call(hsim, "hexStakeDetokenize", [
-        hsiOnly(action.stake).tokenId ?? 0n,
-      ]);
+      return call(hsim, "hexStakeDetokenize", [nftOf(action.stake)]);
+    case "sell": {
+      const tokenId = nftOf(action.stake);
+      return {
+        ...call(icosa, "hexStakeSell", [tokenId]),
+        takes: { token: HSIM, tokenId },
+      };
+    }
+    case "wrap": {
+      const coin = portfolioChains.find(({ id }) => id === action.chainId);
+      if (!coin) throw new Error(`No coin on ${action.chainId}`);
+      const wrapped = { address: coin.wrapped, abi: stakeActionAbis.weth };
+      return action.back
+        ? call(wrapped, "withdraw", [action.amount])
+        : { ...call(wrapped, "deposit", []), value: action.amount };
+    }
     case "communis": {
       const { index, id } = action.stake.raw;
       const { bonus, restake } = action.mint;
@@ -505,7 +587,7 @@ const simulate = (
   config: Config,
   account: Address,
   chainId: ChainId,
-  { address, abi, functionName, args }: Call,
+  { address, abi, functionName, args, value }: Call,
 ) =>
   simulateContract(config, {
     account,
@@ -514,6 +596,8 @@ const simulate = (
     abi,
     functionName,
     args,
+    // wagmi's type wants a payable function, which it can't see here.
+    value: value as undefined,
   });
 
 /** Asks Hedron how much HDRN a stake can mint now, bonuses included. */
@@ -531,18 +615,19 @@ export async function readMintable(
   return Number(result) / 1e9;
 }
 
-/** Asks Hedron how much HDRN pays off a loan. Fails when the wallet has less. */
+/** Asks Hedron how much HDRN a loan's next payment or the rest of it is. Fails when the wallet has less. */
 export async function readLoan(
   config: Config,
   account: Address,
   stake: HexKind,
+  type: "pay" | "repay" = "repay",
 ): Promise<number> {
   const { chainId } = stake;
   const { result } = await simulate(
     config,
     account,
     chainId,
-    callOf({ type: "repay", chainId, stake }, account),
+    callOf({ type, chainId, stake }, account),
   );
   return Number(result) / 1e9;
 }

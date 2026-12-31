@@ -1,4 +1,4 @@
-import NumberFlow, { type Format } from "@number-flow/react";
+import NumberFlow from "@number-flow/react";
 import { type Address as AddressType, formatUnits } from "viem";
 import {
   useBalance,
@@ -10,18 +10,13 @@ import {
 } from "wagmi";
 import { mainnet } from "wagmi/chains";
 import { useTranslate } from "../i18n";
+import { COMPACT_FORMAT, DOLLARS_FORMAT } from "../lib/format";
 import { useNativePrice } from "../lib/portfolio-query";
 import { denomination } from "../lib/settings";
 import { useCopy } from "../lib/use-copy";
 import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import { SegmentedControl } from "./segmented-control";
-
-const UNITS_FORMAT: Format = {
-  notation: "compact",
-  maximumFractionDigits: 3,
-};
-const DOLLARS_FORMAT: Format = { style: "currency", currency: "USD" };
 
 export function AccountPanel({
   address,
@@ -92,7 +87,7 @@ export function AccountPanel({
             <NumberFlow
               value={amount}
               locales="en-US"
-              format={UNITS_FORMAT}
+              format={COMPACT_FORMAT}
               suffix={` ${balance?.symbol}`}
             />
           )}

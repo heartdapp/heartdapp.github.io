@@ -19,7 +19,7 @@ import type { ChainId } from "./transfer";
 const ICOSA_STAKE =
   "uint64 stakeStart, uint64 capitalAdded, uint120 stakePoints, bool isActive, uint80 payoutPreCapitalAddIcsa, uint80 payoutPreCapitalAddHdrn, uint80 stakeAmount, uint16 minStakeLength";
 
-/** Only the functions read here. A test compares them with the contracts' full ABIs. */
+/** Only the functions read here. tests/abis.test.ts compares them with the contracts. */
 export const stakeAbis = {
   hex: parseAbi([
     "function currentDay() view returns (uint256)",
@@ -93,14 +93,14 @@ export const HEDRON = tokenAddress("HDRN");
 export const ICOSA = tokenAddress("ICSA");
 export const COMMUNIS = tokenAddress("COM");
 export const HSIM = contract("HEX Stake Instance");
-const WAATSA = contract("We Are All the SA");
+export const WAATSA = contract("We Are All the SA");
 /** Diamond Hands keeps a pool's locked tokens. TEAM keeps its own, in the same way. */
 export const lockContract = (symbol: string) =>
   symbol === "TEAM"
     ? tokenAddress(symbol)
     : contract(`${symbol} Diamond Hands Club`);
 /** Says what a lock earned. */
-const rewardContract = (symbol: string) =>
+export const rewardContract = (symbol: string) =>
   symbol === "TEAM"
     ? tokenAddress(symbol)
     : contract(`${symbol} Reward Bucket`);
@@ -194,11 +194,11 @@ export async function readStakes(
     tokenId?: bigint,
   ): Promise<HsiStake> => {
     const hsi = { chainId, address, abi: stakeAbis.hexStakeInstance } as const;
-    const [stake, [, mintedDays, launchBonus, , , , , isLoaned]] =
-      await Promise.all([
-        readContract(config, { ...hsi, functionName: "stakeDataFetch" }),
-        readContract(config, { ...hsi, functionName: "share" }),
-      ]);
+    const [stake, share] = await Promise.all([
+      readContract(config, { ...hsi, functionName: "stakeDataFetch" }),
+      readContract(config, { ...hsi, functionName: "share" }),
+    ]);
+    const [, mintedDays, launchBonus, startDay, , , payments, isLoaned] = share;
     return {
       id: stake.stakeId,
       index: Number(index),
@@ -212,6 +212,7 @@ export async function readStakes(
       mintedDays,
       launchBonus,
       isLoaned,
+      ...(isLoaned && { loan: { startDay, payments } }),
     };
   };
   const readHsis = async () => {
@@ -437,6 +438,7 @@ export async function readStakes(
   ]);
   const locked = locks.flat();
   return {
+    account,
     chainId,
     hedronDay: Number(day),
     hex: hexStakes,

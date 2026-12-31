@@ -20,6 +20,8 @@ export const en = {
   mode: "Mode",
   demo: "Demo",
   live: "Live",
+  readOnly:
+    "Live is read-only for now. To try this, switch to Demo in the menu.",
   order: "Order",
   market: "Market",
   marketDetail: "Swap instantly at the best available price.",
@@ -77,6 +79,7 @@ export const en = {
   connectToSee: "Connect or add a wallet to see your assets.",
   noPrices: "None of your tokens have a price.",
   noTokens: "Your wallets hold none of the listed tokens.",
+  bridgedTokens: "{count} bridged tokens",
   notCounted: "Not counted, no price available: {symbols}",
   loadFailed: "Could not load {networks}.",
   loadFailedPartial: "Could not load {networks}, so the balance is incomplete.",
@@ -131,9 +134,6 @@ export const en = {
   keep: "Keep",
   stakeCopies:
     "This wallet's part came over the bridge, so it can't be staked.",
-  stakesConnect:
-    "To end, mint or claim, connect the wallet that holds these stakes.",
-  stakesNone: "The connected wallet has none of these stakes.",
   mintHint: "Each stake is minted in its own transaction.",
   rewardHint:
     "Each reward is claimed in its own transaction. Rewards don't expire.",
@@ -241,6 +241,8 @@ export const en = {
   claimReady:
     "It's ready. Claiming it is one more transaction, on Ethereum. There is no deadline.",
   claimConnect: "It's ready. To claim it, connect a wallet.",
+  claimElsewhere:
+    "It's ready. Live is read-only for now, so claim it on bridge.pulsechain.com. There is no deadline.",
   stepSent: "Sent from {network}",
   stepConfirmed: "Confirmed on {network}",
   stepSigned: "Signed by the bridge",
@@ -261,6 +263,49 @@ export const en = {
   sendUnconfirmed:
     "It was sent to the network, but isn't confirmed. Check the transaction before trying again.",
   demoSent: "This is a demo. No real transaction was made.",
+  mockBalance: "Mock balance",
+  mockNetwork: "Mock {network}",
+  oneStake: "{symbol} stake",
+  started: "Started",
+  term: "Term",
+  daysServed: "{served} of {days} days",
+  stakeId: "Stake ID",
+  hedronMinted: "Hedron minted",
+  lastAdded: "Last added to",
+  pool: "Pool",
+  bonusNeeds: "Needed for a bonus",
+  nextBonus: "Next bonus",
+  poolStake: "The pool's stake",
+  poolPart: "Your part",
+  poolHolds: "The pool holds this stake, so you can't end it yourself.",
+  previewOnly: "This is a preview. To do it, connect {wallet}.",
+  tokenize: "Turn into an NFT",
+  tokenizeNote:
+    "Hedron makes an NFT that stands for this stake. Whoever holds the NFT owns the stake. You can unwrap it at any time.",
+  tokenized: "It's an NFT now",
+  borrow: "Borrow Hedron",
+  borrowNote:
+    "Hedron lends you all the HDRN this stake hasn't minted yet, for its whole term. Until you pay it back with interest, you can't end the stake or mint its Hedron. A payment is due every 30 days.",
+  borrowed: "Borrowed",
+  pay: "Make a payment",
+  payNote: "This is the next payment on the loan.",
+  paymentMade: "Payment made",
+  loanDeadline:
+    "Without another payment, anyone can take this stake from {date}.",
+  loanOverdue:
+    "The payments are more than 90 days behind, so anyone can take this stake now.",
+  sell: "Sell to Icosa",
+  sellNote:
+    "Icosa keeps the stake and all the HEX in it, for good. This can't be undone.",
+  sold: "Sold",
+  youGet: "You get",
+  youPay: "You pay",
+  youGiveUp: "You give up",
+  wrap: "Wrap",
+  unwrapToken: "Unwrap",
+  wrapNote:
+    "{wrapped} is {symbol} as a token, and always worth the same. You can change it back at any time.",
+  wrapped: "Wrapped",
   viewTransaction: "View transaction",
   done: "Done",
 };

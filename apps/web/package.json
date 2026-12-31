@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "mock:build": "bun mock-chains/build.ts",
     "preview": "astro preview",
     "typecheck": "astro check",
     "test": "vitest run"
@@ -13,6 +14,7 @@
   "dependencies": {
     "@astrojs/react": "7.1.11",
     "@coinbase/wallet-sdk": "4.4.0",
+    "@evmts/zevm": "0.2.0",
     "@heartican/contracts": "workspace:*",
     "@number-flow/react": "0.6.2",
     "@safe-global/safe-apps-provider": "0.18.6",

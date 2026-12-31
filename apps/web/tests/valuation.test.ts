@@ -244,11 +244,11 @@ describe("toSlices", () => {
     return { holdings, total };
   };
 
-  it("keeps six assets and groups the rest", () => {
+  it("keeps five assets and groups the rest", () => {
     const slices = toSlices(value(30, 20, 15, 10, 10, 5, 6, 4));
-    expect(slices).toHaveLength(7);
-    expect(slices[6]).toMatchObject({ symbol: "Other", usd: 10, share: 0.1 });
-    expect(slices[6]?.includes).toHaveLength(2);
+    expect(slices).toHaveLength(6);
+    expect(slices[5]).toMatchObject({ symbol: "Other", usd: 15, share: 0.15 });
+    expect(slices[5]?.includes).toHaveLength(3);
     expect(slices.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
   });
 

@@ -14,14 +14,14 @@ import {
 } from "./valuation";
 
 const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
-const multicallAbi = parseAbi([
+export const multicallAbi = parseAbi([
   "function getEthBalance(address) view returns (uint256)",
 ]);
-const pairAbi = parseAbi([
+export const pairAbi = parseAbi([
   "function getReserves() view returns (uint112, uint112, uint32)",
 ]);
 // 9mm's fee is a uint32, where Uniswap's is a uint8.
-const v3Abi = parseAbi([
+export const v3Abi = parseAbi([
   "function slot0() view returns (uint160, int24, uint16, uint16, uint16, uint32, bool)",
 ]);
 

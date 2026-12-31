@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Hash } from "viem";
 import { type Config, useConfig } from "wagmi";
-import { confirmDemo, isDemoHash } from "./demo";
 import { type ChainId, confirmTransaction } from "./transfer";
+import { checkCanSend } from "./wallet";
 
 /** Sends one transaction from the connected wallet, then follows it until it is in a block. */
 export function useTransaction<Request extends { chainId: ChainId }>(
@@ -16,10 +16,10 @@ export function useTransaction<Request extends { chainId: ChainId }>(
   const [sent, setSent] = useState<{ request: Request; hash: Hash }>();
   const { mutate, isPending, isSuccess, error, reset } = useMutation({
     mutationFn: async (request: Request) => {
+      checkCanSend(config);
       const hash = await send(config, request);
       setSent({ request, hash });
       onSent?.(request, hash);
-      if (isDemoHash(hash)) return confirmDemo(hash);
       await confirmTransaction(
         config,
         { chainId: request.chainId, hash },

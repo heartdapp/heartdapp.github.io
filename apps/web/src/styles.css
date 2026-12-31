@@ -76,7 +76,7 @@
   --initial-transform: calc(100% + var(--gap));
   position: fixed;
   inset: auto 0 calc(var(--gap) + var(--keyboard, 0px));
-  z-index: 11;
+  z-index: 12;
   width: min(var(--column), calc(100vw - 1.5rem));
   margin-inline: auto;
   padding-top: var(--inset);

@@ -22,6 +22,8 @@ export interface HsiStake extends HexStake {
   mintedDays: number;
   launchBonus: number;
   isLoaned: boolean;
+  /** The Hedron day its loan started, and how many of its payments are made. */
+  loan?: { startDay: number; payments: number };
 }
 
 export interface IcosaStake {
@@ -72,6 +74,7 @@ export interface CommunisStake {
 
 /** Everything one wallet has staked on one chain. */
 export interface AccountStakes {
+  account: Address;
   chainId: ChainId;
   hedronDay: number;
   hex: HexStake[];
@@ -120,6 +123,8 @@ export type StakeSource =
 interface StakeDetails {
   /** The same for as long as the stake exists. */
   key: string;
+  /** The wallet it belongs to. */
+  owner: Address;
   /** What was staked. */
   asset: string;
   chainId: ChainId;
@@ -288,6 +293,16 @@ export function mintableHdrn(stake: HsiStake, hexDay: number): number {
   return stake.launchBonus > 0 ? (hdrn * (10 + stake.launchBonus)) / 10 : hdrn;
 }
 
+const LOAN_PAYMENT_DAYS = 30;
+const LOAN_DEFAULT_DAYS = 90;
+/** The HEX day from which anyone can take a loaned HSI, unless more is paid before then. */
+export const loanDeadline = ({ loan }: HsiStake) =>
+  loan &&
+  HEDRON_FIRST_DAY +
+    loan.startDay +
+    loan.payments * LOAN_PAYMENT_DAYS +
+    LOAN_DEFAULT_DAYS;
+
 /** The pool period that tokens locked now serve. Those are odd. */
 export const nextPeriod = (period: number) =>
   period % 2 === 1 ? period + 2 : period + 1;
@@ -346,6 +361,16 @@ export function communisBonus(
   return (staked * BigInt(due)) / 80n;
 }
 
+/** The HEX day staked COM earns its next bonus. Missing while it earns none. */
+export function nextBonusDay(
+  { staked, needed, bonusDay }: CommunisStake,
+  hexDay: number,
+): number | undefined {
+  if (needed === 0n || staked < needed) return;
+  const due = Math.floor((hexDay - bonusDay) / BONUS_EVERY_DAYS) + 1;
+  return bonusDay + Math.max(0, due) * BONUS_EVERY_DAYS;
+}
+
 /** Adds up amounts of the same token. */
 export function sumBySymbol(amounts: StakeAmount[]): StakeAmount[] {
   const totals = new Map<string, number>();
@@ -375,16 +400,18 @@ export function listStakes(
     };
   };
 
-  wallets.forEach((wallet, index) => {
-    const { hedronDay, hex, hsis, icosa, locked, rewards, communis } = wallet;
+  for (const wallet of wallets) {
+    const { account, hedronDay, hex, hsis, icosa, locked, rewards, communis } =
+      wallet;
     const add = (
       name: string | number | bigint | undefined,
-      stake: Omit<StakeDetails, "key" | "chainId"> & StakeSource,
+      stake: Omit<StakeDetails, "key" | "owner" | "chainId"> & StakeSource,
     ) =>
       stakes.push({
         ...stake,
+        owner: account,
         chainId,
-        key: [chainId, index, stake.kind, stake.asset, name].join(" "),
+        key: [chainId, account, stake.kind, stake.asset, name].join(" "),
       });
 
     for (const raw of hex) add(raw.id, { kind: "hex", raw, ...hexStake(raw) });
@@ -471,15 +498,16 @@ export function listStakes(
         ]),
         status: "free",
       });
-  });
+  }
 
   return stakes;
 }
 
-/** A pool token's share of its pool's HEX stake, or nothing between two of them. `balance` is in whole tokens. */
+/** What a wallet's pool tokens are of their pool's HEX stake, or nothing between two of them. `balance` is in whole tokens. */
 export function poolShare(
   symbol: string,
   chain: ChainStaking,
+  owner: Address,
   balance: number,
 ): Stake | undefined {
   const pool = chain.pools[symbol];
@@ -487,7 +515,8 @@ export function poolShare(
   const share = (balance * 1e8) / Number(pool.supply);
   const { staked, interest, latePenalty } = hexReturn(pool.stake, chain);
   return {
-    key: `${chain.chainId} pool ${symbol}`,
+    key: `${chain.chainId} ${owner} pool ${symbol}`,
+    owner,
     kind: "pool",
     raw: pool.stake,
     asset: symbol,
