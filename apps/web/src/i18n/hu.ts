@@ -55,6 +55,7 @@ export const hu: Messages = {
   copyLink: "Link másolása",
   copy: "Másolás",
   copied: "Másolva",
+  paste: "Beillesztés",
   tapToCopy: "Koppints a másoláshoz",
   network: "Hálózat",
   chooseNetwork: "Válassz támogatott hálózatot",

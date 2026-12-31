@@ -54,6 +54,7 @@ export const ptBR: Messages = {
   copyLink: "Copiar link",
   copy: "Copiar",
   copied: "Copiado",
+  paste: "Colar",
   tapToCopy: "Toque para copiar",
   network: "Rede",
   chooseNetwork: "Escolha uma rede compatível",

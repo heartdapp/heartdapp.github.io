@@ -51,6 +51,7 @@ export const zhHant: Messages = {
   copyLink: "複製連結",
   copy: "複製",
   copied: "已複製",
+  paste: "貼上",
   tapToCopy: "點一下即可複製",
   network: "網路",
   chooseNetwork: "選擇支援的網路",

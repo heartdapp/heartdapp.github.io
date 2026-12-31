@@ -55,6 +55,7 @@ export const ja: Messages = {
   copyLink: "リンクをコピー",
   copy: "コピー",
   copied: "コピー済み",
+  paste: "貼り付け",
   tapToCopy: "タップしてコピー",
   network: "ネットワーク",
   chooseNetwork: "対応ネットワークを選択",

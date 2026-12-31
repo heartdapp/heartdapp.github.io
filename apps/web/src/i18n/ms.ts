@@ -54,6 +54,7 @@ export const ms: Messages = {
   copyLink: "Salin pautan",
   copy: "Salin",
   copied: "Disalin",
+  paste: "Tampal",
   tapToCopy: "Ketik untuk salin",
   network: "Rangkaian",
   chooseNetwork: "Pilih rangkaian yang disokong",

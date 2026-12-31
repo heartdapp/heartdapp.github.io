@@ -55,6 +55,7 @@ export const fi: Messages = {
   copyLink: "Kopioi linkki",
   copy: "Kopioi",
   copied: "Kopioitu",
+  paste: "Liitä",
   tapToCopy: "Kopioi napauttamalla",
   network: "Verkko",
   chooseNetwork: "Valitse tuettu verkko",

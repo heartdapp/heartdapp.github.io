@@ -53,6 +53,7 @@ export const da: Messages = {
   copyLink: "Kopiér link",
   copy: "Kopiér",
   copied: "Kopieret",
+  paste: "Sæt ind",
   tapToCopy: "Tryk for at kopiere",
   network: "Netværk",
   chooseNetwork: "Vælg et understøttet netværk",

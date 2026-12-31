@@ -50,6 +50,7 @@ export const en = {
   copyLink: "Copy link",
   copy: "Copy",
   copied: "Copied",
+  paste: "Paste",
   tapToCopy: "Tap to copy",
   network: "Network",
   chooseNetwork: "Choose a supported network",

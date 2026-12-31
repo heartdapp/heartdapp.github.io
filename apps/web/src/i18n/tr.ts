@@ -54,6 +54,7 @@ export const tr: Messages = {
   copyLink: "Bağlantıyı kopyala",
   copy: "Kopyala",
   copied: "Kopyalandı",
+  paste: "Yapıştır",
   tapToCopy: "Kopyalamak için dokunun",
   network: "Ağ",
   chooseNetwork: "Desteklenen bir ağ seçin",

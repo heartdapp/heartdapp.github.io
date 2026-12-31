@@ -55,6 +55,7 @@ export const ru: Messages = {
   copyLink: "Копировать ссылку",
   copy: "Копировать",
   copied: "Скопировано",
+  paste: "Вставить",
   tapToCopy: "Нажмите, чтобы скопировать",
   network: "Сеть",
   chooseNetwork: "Выберите поддерживаемую сеть",

@@ -54,6 +54,7 @@ export const sv: Messages = {
   copyLink: "Kopiera länk",
   copy: "Kopiera",
   copied: "Kopierat",
+  paste: "Klistra in",
   tapToCopy: "Tryck för att kopiera",
   network: "Nätverk",
   chooseNetwork: "Välj ett nätverk som stöds",

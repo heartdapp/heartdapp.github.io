@@ -53,6 +53,7 @@ export const vi: Messages = {
   copyLink: "Sao chép liên kết",
   copy: "Sao chép",
   copied: "Đã sao chép",
+  paste: "Dán",
   tapToCopy: "Chạm để sao chép",
   network: "Mạng",
   chooseNetwork: "Chọn một mạng được hỗ trợ",

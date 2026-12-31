@@ -53,6 +53,7 @@ export const ar: Messages = {
   copyLink: "نسخ الرابط",
   copy: "نسخ",
   copied: "تم النسخ",
+  paste: "لصق",
   tapToCopy: "اضغط للنسخ",
   network: "الشبكة",
   chooseNetwork: "اختر شبكة مدعومة",

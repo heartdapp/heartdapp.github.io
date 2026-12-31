@@ -55,6 +55,7 @@ export const ca: Messages = {
   copyLink: "Copia l'enllaç",
   copy: "Copia",
   copied: "Copiat",
+  paste: "Enganxa",
   tapToCopy: "Toca per copiar",
   network: "Xarxa",
   chooseNetwork: "Tria una xarxa compatible",
