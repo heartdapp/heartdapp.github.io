@@ -223,4 +223,61 @@ describe("requestLogs auto-range sizing and dynamic bisection", () => {
     await expect(requestLogs(dummy, null as unknown as Record<string, unknown>)).rejects.toThrow(/filter must be an object/);
     await expect(requestLogs(dummy, { blockHash: "0xabc" }, null as unknown as Record<string, never>)).resolves.toEqual([]);
   });
+
+  test("G2B-3: 50-chunk requestLogs and 64-item requestBatch succeed under default 2-way race without OperationBudgetExceededError", async () => {
+    const fetchFn = async (_input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const body = JSON.parse(String(init?.body)) as Wire;
+      if (body.method === "eth_chainId") return Response.json({ jsonrpc: "2.0", id: body.id, result: "0x1" });
+      if (body.method === "eth_getLogs") {
+        const filter = body.params[0] as { fromBlock: string };
+        return Response.json({ jsonrpc: "2.0", id: body.id, result: [{ blockNumber: filter.fromBlock }] });
+      }
+      return Response.json({ jsonrpc: "2.0", id: body.id, result: "0x1" });
+    };
+
+    // 1) requestLogs across 50 chunks on a 2-endpoint racing pool with explicit maxRequests: 64
+    const pool = ethereum({
+      endpoints: ["https://a.example", "https://b.example"],
+      fetchFn,
+      verifyIdentity: false,
+      headLag: false,
+      race: true,
+      cache: false,
+      operationBudget: { maxRequests: 64 },
+    });
+    try {
+      const logs = await requestLogs(pool, { fromBlock: "0x1", toBlock: `0x${(50_000).toString(16)}` });
+      expect(logs).toHaveLength(50);
+
+      // 2) Direct pool.requestBatch of 64 distinct idempotent requests with explicit maxRequests: 64 under 2-way race
+      const batch64 = Array.from({ length: 64 }, (_, i) => ({
+        method: "eth_getBalance",
+        params: [`0x${(i + 1).toString(16).padStart(40, "0")}`, "latest"],
+      }));
+      const settled64 = await pool.requestBatch(batch64);
+      expect(settled64.every((item) => item.status === "fulfilled")).toBe(true);
+    } finally {
+      pool.close();
+    }
+
+    // 3) Direct pool.requestBatch of 80 distinct items with omitted operationBudget scales cleanly
+    const scaledPool = ethereum({
+      endpoints: ["https://a.example", "https://b.example"],
+      fetchFn,
+      verifyIdentity: false,
+      headLag: false,
+      race: true,
+      cache: false,
+    });
+    try {
+      const batch80 = Array.from({ length: 80 }, (_, i) => ({
+        method: "eth_getBalance",
+        params: [`0x${(i + 1).toString(16).padStart(40, "0")}`, "latest"],
+      }));
+      const settled80 = await scaledPool.requestBatch(batch80);
+      expect(settled80.every((item) => item.status === "fulfilled")).toBe(true);
+    } finally {
+      scaledPool.close();
+    }
+  });
 });

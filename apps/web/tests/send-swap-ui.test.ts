@@ -1,0 +1,1292 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Address, Hash } from "viem";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mainnet } from "wagmi/chains";
+import type {
+  BridgeRoute,
+  BridgeStatus,
+  BridgeTransfer,
+} from "../src/lib/bridge";
+import type { FollowedTransfer } from "../src/lib/bridge-query";
+import { DEMO_ACCOUNT } from "../src/lib/demo";
+import { pulsechain } from "../src/lib/gas";
+import { slippage } from "../src/lib/settings";
+import { portfolioChains } from "../src/lib/snapshot";
+import type { SwapQuote } from "../src/lib/swap";
+import type { TokenBalance } from "../src/lib/transfer";
+import type { ChainSnapshot } from "../src/lib/valuation";
+import { createMockConfig } from "../src/mock/config";
+
+const wagmiMocks = vi.hoisted(() => ({
+  config: undefined as unknown,
+  fees: undefined as { maxFeePerGas?: bigint } | undefined,
+}));
+
+const bridgeQueryMocks = vi.hoisted(() => ({
+  terms: {
+    data: undefined as { min: bigint; max: bigint; fee: bigint } | undefined,
+    isError: false,
+    refetch: vi.fn(),
+  },
+  stranded: {
+    data: false as boolean | undefined,
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  },
+  strandedArgs: [] as Array<[unknown, unknown]>,
+  status: {
+    data: undefined as BridgeStatus | undefined,
+    isError: false,
+    refetch: vi.fn(),
+  },
+  transfers: {
+    transfers: [] as FollowedTransfer[],
+    failed: false,
+    retry: vi.fn(),
+  },
+  rememberSent: vi.fn(),
+}));
+
+const swapQueryMocks = vi.hoisted(() => ({
+  quoted: {
+    data: undefined as SwapQuote | null | undefined,
+    isError: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    refetch: vi.fn(),
+  },
+}));
+
+const transactionMocks = vi.hoisted(() => ({
+  state: {
+    mutate: vi.fn(),
+    isPending: false,
+    isSuccess: false,
+    error: null as Error | null,
+    sent: undefined as { request: unknown; hash: Hash } | undefined,
+    reset: vi.fn(),
+  },
+  sendFn: undefined as
+    | ((
+        config: unknown,
+        request: unknown,
+        signal: AbortSignal,
+      ) => Promise<Hash>)
+    | undefined,
+  onSentFn: undefined as
+    | ((request: unknown, hash: Hash, replaced?: Hash) => void)
+    | undefined,
+}));
+
+const amountMocks = vi.hoisted(() => ({
+  resetKeys: [] as Array<string | undefined>,
+  value: 0n,
+  text: "0",
+  inDollars: false,
+  setExact: vi.fn(),
+  clear: vi.fn(),
+  onText: vi.fn(),
+  onKey: vi.fn(),
+  onFlip: vi.fn(),
+}));
+
+const addressFieldMocks = vi.hoisted(() => ({
+  address: undefined as Address | undefined,
+  ensName: undefined as string | undefined,
+  lookup: {
+    pending: false,
+    address: undefined as Address | undefined,
+    problem: undefined as "ensFailed" | "ensNotFound" | undefined,
+  },
+}));
+
+const sendActionMock = vi.hoisted(() => vi.fn());
+const sendTokenMock = vi.hoisted(() => vi.fn());
+const sendBridgeMock = vi.hoisted(() => vi.fn());
+const sendSwapMock = vi.hoisted(() => vi.fn());
+const claimBridgeMock = vi.hoisted(() => vi.fn());
+
+vi.mock("wagmi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("wagmi")>();
+  return {
+    ...actual,
+    useConfig: () => wagmiMocks.config,
+    useEstimateFeesPerGas: () => ({ data: wagmiMocks.fees }),
+    useEnsAddress: () => ({
+      data: undefined,
+      isError: false,
+      isPending: false,
+      isFetching: false,
+    }),
+  };
+});
+
+vi.mock("../src/lib/bridge-query", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/lib/bridge-query")>();
+  return {
+    ...actual,
+    rememberSent: (...args: unknown[]) =>
+      bridgeQueryMocks.rememberSent(...args),
+    useBridgeTerms: () => bridgeQueryMocks.terms,
+    useStranded: (from: unknown, to: unknown) => {
+      bridgeQueryMocks.strandedArgs.push([from, to]);
+      return bridgeQueryMocks.stranded;
+    },
+    useBridgeStatus: () => bridgeQueryMocks.status,
+    useBridgeTransfers: () => bridgeQueryMocks.transfers,
+  };
+});
+
+vi.mock("../src/lib/swap-query", () => ({
+  useSwapQuote: () => swapQueryMocks.quoted,
+}));
+
+vi.mock("../src/lib/use-transaction", () => ({
+  useTransaction: (
+    send: (
+      config: unknown,
+      request: unknown,
+      signal: AbortSignal,
+    ) => Promise<Hash>,
+    onSent?: (request: unknown, hash: Hash, replaced?: Hash) => void,
+  ) => {
+    transactionMocks.sendFn = send;
+    transactionMocks.onSentFn = onSent;
+    return transactionMocks.state;
+  },
+}));
+
+vi.mock("../src/lib/use-amount", () => ({
+  useAmount: (_isLocked: boolean, _onChange: () => void, resetKey?: string) => {
+    amountMocks.resetKeys.push(resetKey);
+    return {
+      field: { current: null },
+      clear: amountMocks.clear,
+      setExact: amountMocks.setExact,
+      of: ({ price }: { decimals: number; price: number | undefined }) => ({
+        inDollars: amountMocks.inDollars && price !== undefined,
+        value: amountMocks.value,
+        text: amountMocks.text,
+        onText: amountMocks.onText,
+        onKey: amountMocks.onKey,
+        onFlip: amountMocks.onFlip,
+      }),
+    };
+  },
+}));
+
+vi.mock("../src/components/address-field", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/components/address-field")>();
+  return {
+    ...actual,
+    useAddressText: (text: string) => {
+      const resolved = actual.useAddressText(text);
+      if (addressFieldMocks.lookup.problem || addressFieldMocks.address) {
+        return {
+          address: addressFieldMocks.address,
+          ensName: addressFieldMocks.ensName,
+          lookup: addressFieldMocks.lookup,
+        };
+      }
+      return resolved;
+    },
+  };
+});
+
+vi.mock("../src/lib/stake-actions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/lib/stake-actions")>();
+  return {
+    ...actual,
+    sendAction: (...args: unknown[]) => sendActionMock(...args),
+  };
+});
+
+vi.mock("../src/lib/transfer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/transfer")>();
+  return {
+    ...actual,
+    sendToken: (...args: unknown[]) => sendTokenMock(...args),
+  };
+});
+
+vi.mock("../src/lib/bridge", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/bridge")>();
+  return {
+    ...actual,
+    sendBridge: (...args: unknown[]) => sendBridgeMock(...args),
+    claimBridge: (...args: unknown[]) => claimBridgeMock(...args),
+  };
+});
+
+vi.mock("../src/lib/swap", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/swap")>();
+  return {
+    ...actual,
+    sendSwap: (...args: unknown[]) => sendSwapMock(...args),
+  };
+});
+
+vi.mock("../src/components/floating-drawer", () => ({
+  FloatingDrawer: ({ children }: { children: unknown }) => children,
+  DrawerScreens: ({ children }: { children: (s: string) => unknown }) =>
+    children("transfer"),
+  useScreens: () => ({ path: ["transfer"], push: vi.fn(), back: vi.fn() }),
+}));
+
+import {
+  bigNumberFormat,
+  SendAmount,
+  SendParty,
+} from "../src/components/send-card";
+import {
+  ChainOption,
+  nextFromTarget,
+  SendFromPanel,
+  SendToPanel,
+} from "../src/components/send-options";
+import { formatBridgeLimit, SendPanel } from "../src/components/send-panel";
+import {
+  commitSlippage,
+  resolveTypedSlippage,
+  SlippagePanel,
+} from "../src/components/slippage-panel";
+import { SwapPanel } from "../src/components/swap-panel";
+import { TransactionStatus } from "../src/components/transaction-status";
+import {
+  progressShare,
+  reconcileTransfer,
+  TransferPanel,
+  Transfers,
+} from "../src/components/transfers";
+import { WrapPanel } from "../src/components/wrap-panel";
+
+const ACCOUNT = "0x1111111111111111111111111111111111111111" as Address;
+const RECIPIENT = "0x2222222222222222222222222222222222222222" as Address;
+const HASH_A = `0x${"aa".repeat(32)}` as Hash;
+const HASH_B = `0x${"bb".repeat(32)}` as Hash;
+const CLAIM_HASH = `0x${"cc".repeat(32)}` as Hash;
+
+const nothing = async () => null;
+const mockConfig = createMockConfig(DEMO_ACCOUNT, { 1: nothing, 369: nothing });
+const liveConfig = {
+  chains: [mainnet, pulsechain],
+  connectors: [],
+};
+
+const ETH_BALANCE: TokenBalance = {
+  chainId: 1,
+  symbol: "ETH",
+  decimals: 18,
+  balance: 10n ** 18n,
+};
+const PLS_PLSX_BALANCE: TokenBalance = {
+  chainId: 369,
+  symbol: "PLSX",
+  token: "0x95b303987a60c71504d99aa1bf13b96077868606",
+  decimals: 18,
+  balance: 10_000n * 10n ** 18n,
+};
+const ETH_HEX_BALANCE: TokenBalance = {
+  chainId: 1,
+  symbol: "HEX",
+  token: "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+  decimals: 8,
+  balance: 10_000n * 10n ** 8n,
+};
+const PLS_HEX_BALANCE: TokenBalance = {
+  chainId: 369,
+  symbol: "HEX",
+  token: "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+  decimals: 8,
+  balance: 10_000n * 10n ** 8n,
+};
+const ETH_TEAM_BALANCE: TokenBalance = {
+  chainId: 1,
+  symbol: "TEAM",
+  token: "0xb7c9e99da8a857ce576a830a9c19312114d9de02",
+  decimals: 8,
+  balance: 1_000n * 10n ** 8n,
+};
+const PLS_TEAM_BALANCE: TokenBalance = {
+  chainId: 369,
+  symbol: "TEAM",
+  token: "0xb7c9e99da8a857ce576a830a9c19312114d9de02",
+  decimals: 8,
+  balance: 1_000n * 10n ** 8n,
+};
+
+const OWN: ChainSnapshot[] = [
+  {
+    chainId: 1,
+    native: {
+      symbol: "ETH",
+      wrapped: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      balance: 10n ** 18n,
+    },
+    balances: new Map([
+      ["0x2b591e99afe9f32eaa6214f7b7629768c40eeb39", 10_000n * 10n ** 8n],
+      ["0x3819f64f282bf135d62168c1e513280daf905e06", 10_000n * 10n ** 9n],
+      ["0x43026269e013f6e448e95462f784284c04793c83", 10_000n * 10n ** 9n],
+    ]),
+    pools: new Map(),
+  },
+  {
+    chainId: 369,
+    native: {
+      symbol: "PLS",
+      wrapped: "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+      balance: 100_000n * 10n ** 18n,
+    },
+    balances: new Map([
+      ["0x2b591e99afe9f32eaa6214f7b7629768c40eeb39", 10_000n * 10n ** 8n],
+      ["0x95b303987a60c71504d99aa1bf13b96077868606", 10_000n * 10n ** 18n],
+    ]),
+    pools: new Map(),
+  },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  wagmiMocks.config = mockConfig;
+  wagmiMocks.fees = { maxFeePerGas: 10n ** 9n };
+  bridgeQueryMocks.terms = {
+    data: undefined,
+    isError: false,
+    refetch: vi.fn(),
+  };
+  bridgeQueryMocks.stranded = {
+    data: false,
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  };
+  bridgeQueryMocks.strandedArgs = [];
+  bridgeQueryMocks.status = {
+    data: undefined,
+    isError: false,
+    refetch: vi.fn(),
+  };
+  bridgeQueryMocks.transfers = { transfers: [], failed: false, retry: vi.fn() };
+  swapQueryMocks.quoted = {
+    data: undefined,
+    isError: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    refetch: vi.fn(),
+  };
+  transactionMocks.state = {
+    mutate: vi.fn(),
+    isPending: false,
+    isSuccess: false,
+    error: null,
+    sent: undefined,
+    reset: vi.fn(),
+  };
+  transactionMocks.sendFn = undefined;
+  transactionMocks.onSentFn = undefined;
+  amountMocks.resetKeys = [];
+  amountMocks.value = 0n;
+  amountMocks.text = "0";
+  amountMocks.inDollars = false;
+  addressFieldMocks.address = undefined;
+  addressFieldMocks.ensName = undefined;
+  addressFieldMocks.lookup = {
+    pending: false,
+    address: undefined,
+    problem: undefined,
+  };
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("send-card (M05, M56, M73b, G2-6)", () => {
+  it("M05: clamps minimumFractionDigits so Intl.NumberFormat never throws RangeError", () => {
+    const usdFormat = bigNumberFormat("0.123456", true);
+    expect(usdFormat.minimumFractionDigits).toBe(2);
+    expect(usdFormat.maximumFractionDigits).toBe(2);
+    expect(() =>
+      new Intl.NumberFormat("en-US", usdFormat).format(0.123456),
+    ).not.toThrow();
+
+    const tokenFormat = bigNumberFormat("0.1234567899", false);
+    expect(tokenFormat.minimumFractionDigits).toBe(8);
+    expect(tokenFormat.maximumFractionDigits).toBe(8);
+    expect(() =>
+      new Intl.NumberFormat("en-US", tokenFormat).format(0.1234567899),
+    ).not.toThrow();
+
+    expect(() =>
+      renderToStaticMarkup(
+        createElement(SendAmount, {
+          text: "0.12345",
+          tokens: 1,
+          usd: 0.12,
+          symbol: "HEX",
+          inDollars: true,
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it("G2-6: renders a non-interactive span when onFlip is omitted, and a flip button when provided", () => {
+    const staticHtml = renderToStaticMarkup(
+      createElement(SendAmount, {
+        text: "100",
+        tokens: 100,
+        usd: 12.34,
+        symbol: "HDRN",
+        inDollars: false,
+      }),
+    );
+    expect(staticHtml).toContain('<span class="send-pill">');
+    expect(staticHtml).not.toContain('<button type="button" class="send-pill"');
+    expect(staticHtml).not.toContain("Switch between dollars and units");
+
+    const interactiveHtml = renderToStaticMarkup(
+      createElement(SendAmount, {
+        text: "100",
+        tokens: 100,
+        usd: 12.34,
+        symbol: "HDRN",
+        inDollars: false,
+        onFlip: vi.fn(),
+      }),
+    );
+    expect(interactiveHtml).toContain(
+      '<button type="button" class="send-pill"',
+    );
+    expect(interactiveHtml).toContain("Switch between dollars and units");
+  });
+
+  it("M56: passes chainId to tokenInfo in SendParty and ChainOption for unprefixed bridged copies", () => {
+    const ethPlsx = renderToStaticMarkup(
+      createElement(SendParty, {
+        address: ACCOUNT,
+        chainId: 1,
+        symbol: "PLSX",
+      }),
+    );
+    expect(ethPlsx).toContain("PulseX from PulseChain");
+
+    const plsUsdc = renderToStaticMarkup(
+      createElement(SendParty, {
+        address: ACCOUNT,
+        chainId: 369,
+        symbol: "USDC",
+      }),
+    );
+    expect(plsUsdc).toContain("USD Coin from Ethereum");
+
+    const optionHtml = renderToStaticMarkup(
+      createElement(ChainOption, {
+        chainId: 1,
+        symbol: "INC",
+        chosen: false,
+        onChoose: vi.fn(),
+      }),
+    );
+    expect(optionHtml).toContain("Incentive from PulseChain");
+  });
+
+  it("M73b: defaults inputMode to decimal when custom keypad media query is inactive", () => {
+    const html = renderToStaticMarkup(
+      createElement(SendAmount, {
+        text: "1",
+        tokens: 1,
+        usd: 1,
+        symbol: "USDC",
+        inDollars: false,
+        onText: vi.fn(),
+      }),
+    );
+    expect(html).toContain('inputMode="decimal"');
+    expect(html).not.toContain('inputMode="none"');
+  });
+});
+
+describe("send-options (G2-5, M47a, M56, M61, M70)", () => {
+  it("G2-5: flips destination chain on bridge From switch and disables unbridgeable tokens", () => {
+    // Switching From to PulseChain HEX while bridging to 369 flips target to 1 (stays Bridge)
+    expect(nextFromTarget(true, PLS_HEX_BALANCE, 369)).toEqual({
+      allowed: true,
+      to: 1,
+    });
+    // Switching From to Ethereum HEX while bridging to 369 keeps target 369
+    expect(nextFromTarget(true, ETH_HEX_BALANCE, 369)).toEqual({
+      allowed: true,
+      to: 369,
+    });
+    // Unbridgeable PulseChain TEAM is rejected in Bridge mode
+    expect(nextFromTarget(true, PLS_TEAM_BALANCE, 369)).toEqual({
+      allowed: false,
+      to: 369,
+    });
+    // Same-chain Send mode allows any balance with to=undefined
+    expect(nextFromTarget(false, PLS_TEAM_BALANCE, undefined)).toEqual({
+      allowed: true,
+      to: undefined,
+    });
+
+    const html = renderToStaticMarkup(
+      createElement(SendFromPanel, {
+        sendable: [ETH_TEAM_BALANCE, PLS_TEAM_BALANCE],
+        draft: { recipient: "", from: ETH_TEAM_BALANCE, to: 369 },
+        onDraft: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(html).toContain("disabled");
+    expect(html).toContain("The bridge doesn&#x27;t carry this.");
+  });
+
+  it("M61 & M56 & M70: validates explicit @chainId payment URIs, surfaces ensFailed, and uses isRenamedCopy", () => {
+    // Unreachable @1 URI on PulseChain TEAM (cannot bridge out)
+    const unreachableHtml = renderToStaticMarkup(
+      createElement(SendToPanel, {
+        from: ACCOUNT,
+        sendable: [PLS_TEAM_BALANCE],
+        draft: {
+          recipient: `ethereum:${RECIPIENT}@1`,
+          from: PLS_TEAM_BALANCE,
+        },
+        onDraft: vi.fn(),
+        onScan: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(unreachableHtml).toContain("The bridge doesn&#x27;t carry this.");
+
+    // M70: lookup.problem ("ensFailed") renders alert even if stale address were present
+    addressFieldMocks.address = RECIPIENT;
+    addressFieldMocks.lookup = {
+      pending: false,
+      address: RECIPIENT,
+      problem: "ensFailed",
+    };
+    const ensErrHtml = renderToStaticMarkup(
+      createElement(SendToPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        draft: { recipient: "alice.eth", from: ETH_HEX_BALANCE },
+        onDraft: vi.fn(),
+        onScan: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(ensErrHtml).toContain("The name couldn&#x27;t be looked up.");
+    addressFieldMocks.address = undefined;
+    addressFieldMocks.lookup = {
+      pending: false,
+      address: undefined,
+      problem: undefined,
+    };
+
+    // Unprefixed bridged copy (PulseChain PLSX -> Ethereum PLSX) must NOT say "different token from the PLSX on Ethereum"
+    const plsxHtml = renderToStaticMarkup(
+      createElement(SendToPanel, {
+        from: ACCOUNT,
+        sendable: [PLS_PLSX_BALANCE],
+        draft: { recipient: RECIPIENT, from: PLS_PLSX_BALANCE, to: 1 },
+        onDraft: vi.fn(),
+        onScan: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(plsxHtml).not.toContain("a different token from the PLSX");
+
+    // Renamed copy (PulseChain HEX -> Ethereum pHEX) DOES show bridgeCopy
+    const hexHtml = renderToStaticMarkup(
+      createElement(SendToPanel, {
+        from: ACCOUNT,
+        sendable: [PLS_HEX_BALANCE],
+        draft: { recipient: RECIPIENT, from: PLS_HEX_BALANCE, to: 1 },
+        onDraft: vi.fn(),
+        onScan: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(hexHtml).toContain(
+      "It arrives as pHEX, a different token from the HEX on Ethereum.",
+    );
+  });
+});
+
+describe("send-panel (M02, M06, M09, M10a, M15, M20b, M47b/c, M56, M70, G2-6, G2-7)", () => {
+  it("M47b: rounds bridgeMin up (ceil, no <0.0001) and bridgeMax down (floor)", () => {
+    expect(formatBridgeLimit(1000_00400000n, 8, "en-US", "ceil")).toBe(
+      "1,000.01",
+    );
+    expect(
+      formatBridgeLimit(1000n * 10n ** 18n + 1n, 18, "en-US", "ceil"),
+    ).toBe("1,000.01");
+    expect(formatBridgeLimit(1000_00000000n, 8, "en-US", "ceil")).toBe("1,000");
+    expect(formatBridgeLimit(5000_006000n, 6, "en-US", "floor")).toBe("5,000");
+    expect(formatBridgeLimit(5000_019000n, 6, "en-US", "floor")).toBe(
+      "5,000.01",
+    );
+    expect(formatBridgeLimit(50_000_000_000_000n, 18, "en-US", "ceil")).toBe(
+      "0.00005",
+    );
+    expect(formatBridgeLimit(1n, 18, "en-US", "ceil")).toBe("0.00000001");
+  });
+
+  it("M06 & M09 & M20b: passes resetKey to useAmount, forwards signal, and gates rememberSent on !isMock", async () => {
+    renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(amountMocks.resetKeys).toEqual(["1:HEX"]);
+
+    const controller = new AbortController();
+    sendTokenMock.mockResolvedValue(HASH_A);
+    await transactionMocks.sendFn?.(
+      mockConfig,
+      {
+        chainId: 1,
+        transfer: {
+          from: ACCOUNT,
+          to: RECIPIENT,
+          value: 100n,
+          held: ETH_HEX_BALANCE,
+        },
+      },
+      controller.signal,
+    );
+    expect(sendTokenMock).toHaveBeenCalledWith(
+      mockConfig,
+      expect.objectContaining({ from: ACCOUNT, to: RECIPIENT, value: 100n }),
+      controller.signal,
+    );
+
+    // M20b: even with non-demo ACCOUNT on mockConfig, rememberSent is NOT called
+    const route: BridgeRoute = {
+      from: 1,
+      symbol: "HEX",
+      arrives: "eHEX",
+      by: "approval",
+      token: "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      tokenAcross: "0x57fde0a71132198bbec939b98976997af8a0e0e0",
+      bridge: "0x1715a3e4a142d8b698131108995174f37aeba10d",
+    };
+    transactionMocks.onSentFn?.(
+      {
+        chainId: 1,
+        transfer: {
+          from: ACCOUNT,
+          to: RECIPIENT,
+          value: 100n,
+          held: ETH_HEX_BALANCE,
+        },
+        bridged: { route, amount: 1, sentAt: 1000 },
+      },
+      HASH_A,
+    );
+    expect(bridgeQueryMocks.rememberSent).not.toHaveBeenCalled();
+
+    // On live config, rememberSent IS called
+    wagmiMocks.config = liveConfig;
+    renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    transactionMocks.onSentFn?.(
+      {
+        chainId: 1,
+        transfer: {
+          from: ACCOUNT,
+          to: RECIPIENT,
+          value: 100n,
+          held: ETH_HEX_BALANCE,
+        },
+        bridged: { route, amount: 1, sentAt: 1000 },
+      },
+      HASH_A,
+    );
+    expect(bridgeQueryMocks.rememberSent).toHaveBeenCalledTimes(1);
+  });
+
+  it("M10a & M47c & G2-7: enforces native max gas reserve, handles 0n maxFeePerGas, and disables Test when unspendable", () => {
+    // M10a: value === balance when gas reserve makes max < balance
+    amountMocks.value = 10n ** 18n;
+    wagmiMocks.fees = { maxFeePerGas: 10n ** 11n };
+    const overMaxHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_BALANCE],
+        own: OWN,
+        priceOf: () => 2000,
+        draft: { recipient: RECIPIENT, from: ETH_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(overMaxHtml).toContain("Not enough ETH");
+
+    // M47c: maxFeePerGas === 0n keeps Max and Test enabled
+    amountMocks.value = 0n;
+    wagmiMocks.fees = { maxFeePerGas: 0n };
+    const zeroGasHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_BALANCE],
+        own: OWN,
+        priceOf: () => 2000,
+        draft: { recipient: RECIPIENT, from: ETH_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(zeroGasHtml).not.toMatch(/disabled=""[^>]*>Max<\/button>/);
+    expect(zeroGasHtml).not.toMatch(/disabled=""[^>]*>[^<]*Test<\/button>/);
+
+    // G2-7: Test is disabled when bridge terms are not yet loaded
+    bridgeQueryMocks.terms = {
+      data: undefined,
+      isError: false,
+      refetch: vi.fn(),
+    };
+    const loadingBridgeHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE, to: 369 },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(loadingBridgeHtml).toMatch(
+      /<button type="button" class="send-pill" disabled="">.*Test<\/button>/,
+    );
+  });
+
+  it("M15 & M70: fails closed on useStranded error during bridge and checks Ethereum code on same-chain PulseChain sends", () => {
+    amountMocks.value = 1_000n * 10n ** 8n;
+    bridgeQueryMocks.terms = {
+      data: { min: 100n * 10n ** 8n, max: 100_000n * 10n ** 8n, fee: 0n },
+      isError: false,
+      refetch: vi.fn(),
+    };
+    bridgeQueryMocks.stranded = {
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch: vi.fn(),
+    };
+    const bridgeErrHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE, to: 369 },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(bridgeErrHtml).toContain("Couldn&#x27;t check the bridge");
+    expect(bridgeErrHtml).toContain("Try again");
+    expect(bridgeErrHtml).toContain(
+      'class="wallet-action send-submit" disabled=""',
+    );
+
+    // M70: same-chain PulseChain send checks otherChain(369) === 1
+    bridgeQueryMocks.strandedArgs = [];
+    bridgeQueryMocks.stranded = {
+      data: true,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+    const pulseStrandedHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [PLS_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: PLS_HEX_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(bridgeQueryMocks.strandedArgs).toEqual([[1, RECIPIENT]]);
+    expect(pulseStrandedHtml).toContain(
+      "That address is a contract that isn&#x27;t on PulseChain.",
+    );
+    expect(pulseStrandedHtml).toContain(
+      'class="wallet-action send-submit" disabled=""',
+    );
+  });
+
+  it("M56 & M02: never borrows PulseChain USD price for unpriced Ethereum PLSX and surfaces bridge confirmation errors", () => {
+    amountMocks.value = 100n * 10n ** 18n;
+    bridgeQueryMocks.terms = {
+      data: { min: 1n, max: 10n ** 24n, fee: 0n },
+      isError: false,
+      refetch: vi.fn(),
+    };
+    const html = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [PLS_PLSX_BALANCE],
+        own: OWN,
+        priceOf: (chainId, symbol) =>
+          chainId === 369 && symbol === "PLSX" ? 0.0001 : undefined,
+        draft: { recipient: RECIPIENT, from: PLS_PLSX_BALANCE, to: 1 },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    // Only the From card has a USD flip button; the To card has no USD equivalent
+    const pillMatches = html.match(/class="send-pill"/g) ?? [];
+    // Test + Max + From flip + To clock = 4 pills (no 5th USD pill on To card)
+    expect(pillMatches.length).toBe(4);
+    expect(html).not.toContain("a different token from the PLSX");
+
+    // M02: replaced bridge tx error renders TransactionStatus instead of swallowing error
+    const route: BridgeRoute = {
+      from: 369,
+      symbol: "PLSX",
+      arrives: "PLSX",
+      by: "approval",
+      token: "0x95b303987a60c71504d99aa1bf13b96077868606",
+      tokenAcross: "0x4ac4aa1a32049c9646d12e8511859b4986d64a6c",
+      bridge: "0x4fd0aaa7506f3d9cb8274bdb946ec42a1b8751ef",
+    };
+    transactionMocks.state = {
+      ...transactionMocks.state,
+      sent: {
+        hash: HASH_A,
+        request: {
+          chainId: 369,
+          transfer: {
+            from: ACCOUNT,
+            to: RECIPIENT,
+            value: 100n * 10n ** 18n,
+            held: PLS_PLSX_BALANCE,
+          },
+          bridged: { route, amount: 100, sentAt: 1000 },
+        },
+      },
+      error: new Error("Transaction replaced"),
+    };
+    const replacedHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [PLS_PLSX_BALANCE],
+        own: OWN,
+        priceOf: () => undefined,
+        draft: { recipient: RECIPIENT, from: PLS_PLSX_BALANCE, to: 1 },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(replacedHtml).toContain("isn&#x27;t confirmed");
+  });
+});
+
+describe("swap-panel & wrap-panel (M06, M09, M23, M47c, G2-6)", () => {
+  const sampleQuote: SwapQuote = {
+    chainId: 1,
+    from: ETH_BALANCE,
+    to: ETH_HEX_BALANCE,
+    amountIn: 10n ** 17n,
+    amountOut: 10_000n * 10n ** 8n,
+    fee: 0.003,
+    impact: 0.001,
+    hops: [],
+    exchange: {
+      name: "Uniswap",
+      chainId: 1,
+      router: "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45",
+      v2Style: "uniswap",
+      pairFee: 3000,
+    },
+  };
+
+  it("M06 & M23 & M47c: blocks Swap submission on stale error/fetching quotes, shows retry banner, and handles 0n gas", async () => {
+    amountMocks.value = 10n ** 17n;
+    wagmiMocks.fees = { maxFeePerGas: 0n };
+    swapQueryMocks.quoted = {
+      data: sampleQuote,
+      isError: true,
+      isFetching: false,
+      isPlaceholderData: false,
+      refetch: vi.fn(),
+    };
+    const errorHtml = renderToStaticMarkup(
+      createElement(SwapPanel, {
+        account: ACCOUNT,
+        own: OWN,
+        priceOf: () => 2000,
+        draft: { from: ETH_BALANCE, to: "HEX" },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onSlippage: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(amountMocks.resetKeys).toEqual(["1:ETH"]);
+    expect(errorHtml).toContain("Couldn&#x27;t get a price");
+    expect(errorHtml).toContain("Try again");
+    expect(errorHtml).not.toContain("You get at least");
+    expect(errorHtml).toContain(
+      'class="wallet-action send-submit" disabled=""',
+    );
+    expect(errorHtml).not.toMatch(/disabled=""[^>]*>Max<\/button>/);
+
+    // Fetching stale quote also blocks submit
+    swapQueryMocks.quoted = {
+      data: sampleQuote,
+      isError: false,
+      isFetching: true,
+      isPlaceholderData: false,
+      refetch: vi.fn(),
+    };
+    const fetchingHtml = renderToStaticMarkup(
+      createElement(SwapPanel, {
+        account: ACCOUNT,
+        own: OWN,
+        priceOf: () => 2000,
+        draft: { from: ETH_BALANCE, to: "HEX" },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onSlippage: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(fetchingHtml).toContain("Finding the best price…");
+    expect(fetchingHtml).toContain(
+      'class="wallet-action send-submit" disabled=""',
+    );
+
+    // M09 & M23: sendSwap receives slippage, maxImpact, and AbortSignal
+    const controller = new AbortController();
+    sendSwapMock.mockResolvedValue(HASH_A);
+    await transactionMocks.sendFn?.(
+      mockConfig,
+      {
+        chainId: 1,
+        quote: sampleQuote,
+        minimum: 9_000n * 10n ** 8n,
+        slippage: "0.5",
+      },
+      controller.signal,
+    );
+    expect(sendSwapMock).toHaveBeenCalledWith(
+      mockConfig,
+      ACCOUNT,
+      {
+        quote: sampleQuote,
+        minimum: 9_000n * 10n ** 8n,
+        slippage: "0.5",
+        maxImpact: 0.5,
+      },
+      expect.any(Function),
+      controller.signal,
+    );
+  });
+
+  it("G2-6: SwapPanel renders non-interactive To pill when From token is unpriced (pHDRN -> HDRN)", () => {
+    const html = renderToStaticMarkup(
+      createElement(SwapPanel, {
+        account: ACCOUNT,
+        own: OWN,
+        priceOf: (chainId, symbol) =>
+          chainId === 1 && symbol === "HDRN" ? 0.00001 : undefined,
+        draft: { from: { chainId: 1, symbol: "pHDRN" }, to: "HDRN" },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onSlippage: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(html).toContain('<span class="send-pill">');
+    expect(html).not.toContain("Switch between dollars and units");
+  });
+
+  it("M09 & M47c: WrapPanel enables Max on 0n gas and forwards AbortSignal to sendAction", async () => {
+    wagmiMocks.fees = { maxFeePerGas: 0n };
+    const ethChain = portfolioChains[0];
+    if (!ethChain) throw new Error("Missing Ethereum portfolio chain");
+    const html = renderToStaticMarkup(
+      createElement(WrapPanel, {
+        account: ACCOUNT,
+        chain: ethChain,
+        first: "wrap",
+        own: OWN,
+        priceOf: () => 2000,
+        onDone: vi.fn(),
+      }),
+    );
+    expect(html).not.toMatch(/disabled=""[^>]*>Max<\/button>/);
+
+    const controller = new AbortController();
+    sendActionMock.mockResolvedValue(HASH_A);
+    await transactionMocks.sendFn?.(
+      mockConfig,
+      { type: "wrap", chainId: 1, amount: 100n, back: false },
+      controller.signal,
+    );
+    expect(sendActionMock).toHaveBeenCalledWith(
+      mockConfig,
+      ACCOUNT,
+      { type: "wrap", chainId: 1, amount: 100n, back: false },
+      undefined,
+      controller.signal,
+    );
+  });
+});
+
+describe("transfers & transaction-status (M09, M42a/b, M48a/b/c/d, M73b)", () => {
+  const baseTransfer: BridgeTransfer = {
+    key: HASH_A,
+    hash: HASH_A,
+    from: 369,
+    symbol: "HEX",
+    arrives: "pHEX",
+    amount: 500,
+    to: RECIPIENT,
+    sentAt: 1_700_000_000_000,
+  };
+
+  it("M48c: progressShare guards against needed <= 0 and clamps to [0, 1]", () => {
+    expect(progressShare(0, 0)).toBe(0);
+    expect(progressShare(5, 0)).toBe(0);
+    expect(progressShare(-2, 5)).toBe(0);
+    expect(progressShare(9, 5)).toBe(1);
+    expect(progressShare(2, 5)).toBe(0.4);
+  });
+
+  it("M48b: reconcileTransfer updates hash when a pending bridge transfer is repriced", () => {
+    const repriced: FollowedTransfer = {
+      transfer: {
+        ...baseTransfer,
+        account: ACCOUNT,
+        key: HASH_B,
+        hash: HASH_B,
+      },
+      status: { stage: "confirming", done: 10, needed: 65 },
+    };
+    expect(reconcileTransfer(baseTransfer, [repriced]).hash).toBe(HASH_B);
+    expect(reconcileTransfer(baseTransfer, []).hash).toBe(HASH_A);
+  });
+
+  it("M48a: terminal failed and unsent stages use data-state=failed, no aria-current, and no Claim label", () => {
+    bridgeQueryMocks.status = {
+      data: { stage: "failed" },
+      isError: false,
+      refetch: vi.fn(),
+    };
+    const failedHtml = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        transfer: baseTransfer,
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(failedHtml).toContain('data-state="failed"');
+    expect(failedHtml).not.toContain('data-state="now"');
+    expect(failedHtml).not.toContain("aria-current");
+    expect(failedHtml).not.toContain("Claim on Ethereum");
+    expect(failedHtml).toContain("Didn&#x27;t arrive");
+
+    bridgeQueryMocks.status = {
+      data: { stage: "unsent" },
+      isError: false,
+      refetch: vi.fn(),
+    };
+    const unsentHtml = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        transfer: baseTransfer,
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(unsentHtml).toContain('data-state="failed"');
+    expect(unsentHtml).not.toContain('data-state="now"');
+    expect(unsentHtml).not.toContain("aria-current");
+  });
+
+  it("M09 & M42a & M42b: forwards signal to claimBridge, disables claim on isSuccess, and links to destination claim tx", async () => {
+    bridgeQueryMocks.status = {
+      data: { stage: "ready" },
+      isError: false,
+      refetch: vi.fn(),
+    };
+    transactionMocks.state = {
+      ...transactionMocks.state,
+      isSuccess: true,
+      sent: { hash: CLAIM_HASH, request: { chainId: 1, account: ACCOUNT } },
+    };
+    wagmiMocks.config = mockConfig;
+    const claimedHtml = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        transfer: baseTransfer,
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(claimedHtml).toContain("disabled");
+    expect(claimedHtml).toContain("Claimed on Ethereum");
+
+    // M09: forwards signal to claimBridge
+    const controller = new AbortController();
+    claimBridgeMock.mockResolvedValue(CLAIM_HASH);
+    await transactionMocks.sendFn?.(
+      mockConfig,
+      { chainId: 1, account: ACCOUNT },
+      controller.signal,
+    );
+    expect(claimBridgeMock).toHaveBeenCalledWith(
+      mockConfig,
+      ACCOUNT,
+      baseTransfer,
+      controller.signal,
+    );
+
+    // M42b: on live config with claim.sent, explorer links to Ethereum + CLAIM_HASH (not PulseScan + HASH_A)
+    wagmiMocks.config = liveConfig;
+    const liveClaimHtml = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        transfer: baseTransfer,
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(liveClaimHtml).toContain(`https://etherscan.io/tx/${CLAIM_HASH}`);
+    expect(liveClaimHtml).not.toContain(HASH_A);
+  });
+
+  it("M48d & M73b: omits explorer link when chain has no explorer and sets --index on TransferRow", () => {
+    wagmiMocks.config = { chains: [{ id: 1 }, { id: 369 }], connectors: [] };
+    const statusProps: Parameters<typeof TransactionStatus>[0] = {
+      chainId: 1,
+      hash: HASH_A,
+      isSuccess: true,
+      error: null,
+      done: "Sent",
+      onDone: vi.fn(),
+      children: "1 ETH",
+    };
+    const statusHtml = renderToStaticMarkup(
+      createElement(TransactionStatus, statusProps),
+    );
+    expect(statusHtml).not.toContain("undefined/tx");
+    expect(statusHtml).not.toContain("View transaction");
+
+    const panelHtml = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        transfer: baseTransfer,
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(panelHtml).not.toContain("undefined/tx");
+
+    wagmiMocks.config = mockConfig;
+    bridgeQueryMocks.transfers = {
+      transfers: [
+        {
+          transfer: { ...baseTransfer, account: ACCOUNT },
+          status: { stage: "confirming", done: 1, needed: 65 },
+        },
+      ],
+      failed: false,
+      retry: vi.fn(),
+    };
+    const listHtml = renderToStaticMarkup(
+      createElement(Transfers, {
+        accounts: [ACCOUNT],
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(listHtml).toContain("--index:0");
+  });
+});
+
+describe("slippage-panel (M13a)", () => {
+  it("does not persist incomplete trailing-dot or empty edits and syncs external saved updates", () => {
+    // Deleting "0.5" -> "0." must NOT write "0" to storage
+    expect(commitSlippage("0.", "0.5")).toEqual({
+      base: "0.5",
+      typed: "0.",
+    });
+    expect(commitSlippage("1.", "1")).toEqual({
+      base: "1",
+      typed: "1.",
+    });
+    expect(commitSlippage("", "0.5")).toEqual({
+      base: "0.5",
+      typed: "",
+    });
+
+    // Complete valid numbers save normalized value while keeping typed precision (e.g. "1.0")
+    expect(commitSlippage("0.3", "0.5")).toEqual({
+      base: "0.3",
+      typed: "0.3",
+      save: "0.3",
+    });
+    expect(commitSlippage("1.0", "1")).toEqual({
+      base: "1",
+      typed: "1.0",
+      save: "1",
+    });
+
+    // External saved updates immediately replace stale typed values
+    expect(resolveTypedSlippage({ base: "0.5", typed: "0.5" }, "1")).toBe("1");
+    expect(resolveTypedSlippage({ base: "0.5", typed: "0." }, "1")).toBe("1");
+    expect(resolveTypedSlippage({ base: "0.5", typed: "0." }, "0.5")).toBe(
+      "0.",
+    );
+
+    slippage.set("1");
+    const html = renderToStaticMarkup(createElement(SlippagePanel));
+    expect(html).toContain('aria-pressed="true"');
+    slippage.set("0.5");
+  });
+});

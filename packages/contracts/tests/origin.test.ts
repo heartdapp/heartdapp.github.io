@@ -1,4 +1,11 @@
+import type { Abi, Hex } from "viem";
 import { describe, expect, it } from "vitest";
+import {
+  bridgedTokenAbi,
+  foreignOmnibridgeAbi,
+  teamAbi,
+  usdcAbi,
+} from "../src/abis/index.js";
 import {
   type Address,
   type ChainId,
@@ -7,11 +14,29 @@ import {
   getToken,
 } from "../src/index.js";
 import {
+  abiOf,
+  checkOrigin,
+  type OriginCheckData,
+  type Report,
+} from "../verify/cli.js";
+import { WrongChainError } from "../verify/onchain.js";
+import {
+  assertSafeUrl,
   compareOrigin,
   findOrigins,
+  isPrivateIp,
+  keyOf,
   type Links,
+  LinksDisagreementError,
+  pageMentionsAddress,
   parseList,
+  questionsOf,
+  readLinks,
+  readLinksFrom,
+  readPage,
+  relevantMissingSources,
   type Sources,
+  UnsafeUrlError,
 } from "../verify/origin.js";
 
 const find = (chainId: ChainId, name: string) => {
@@ -142,8 +167,8 @@ describe("findOrigins", () => {
     const copies = new Map([
       [
         copy.address,
-        { original: hexOnPulse.address, bridge: bridge.address },
-      ] as const,
+        [{ original: hexOnPulse.address, bridge: bridge.address }],
+      ],
     ]);
     const list = [copy, bridge, homeBridge, hexOnPulse];
     const partners = new Map([[homeBridge.address, bridge.address]]);
@@ -175,29 +200,115 @@ describe("findOrigins", () => {
       }),
     ).toEqual([]);
   });
+
+  it("requires word/hex boundaries when matching addresses on listedOn pages (M95)", () => {
+    const { listedOn = "" } = poly;
+    expect(pageMentionsAddress(`"${poly.address}"`, poly.address)).toBe(true);
+    // Embedded inside a longer hex string or identifier must NOT match.
+    expect(pageMentionsAddress(`${poly.address}dead`, poly.address)).toBe(
+      false,
+    );
+    expect(pageMentionsAddress(`abc${poly.address}`, poly.address)).toBe(false);
+    expect(
+      confirmed([poly], {
+        pages: new Map([[listedOn, `prefix_${poly.address}_suffix`]]),
+      }),
+    ).toEqual([]);
+  });
+
+  it("confirms pinned canonical spenders and rejects substituted look-alikes (M95)", () => {
+    const router = find(1, "Uniswap Swap Router");
+    expect(confirmed([router], {})).toEqual(keys(router));
+    // Attacker replaces router with a look-alike at another address or changed codeHash.
+    const fakeRouter: Contract = {
+      ...router,
+      address: "0x000000000000000000000000000000000000dead",
+    };
+    expect(confirmed([fakeRouter], {})).toEqual([]);
+    const alteredCode: Contract = {
+      ...router,
+      codeHash: `0x${"9".repeat(64)}`,
+    };
+    expect(confirmed([alteredCode], {})).toEqual([]);
+  });
 });
 
 describe("compareOrigin", () => {
+  const confirmedMap = (...list: Contract[]) =>
+    new Map(list.map((c) => [keyOf(c), "confirmed"] as const));
+
   it("wants every token confirmed", () => {
-    expect(compareOrigin(hex, "on CoinGecko's list", linksOf())).toEqual([]);
-    expect(compareOrigin(hex, undefined, linksOf())).toEqual([
+    expect(
+      compareOrigin(hex, "on CoinGecko's list", linksOf(), confirmedMap(hex)),
+    ).toEqual([]);
+    expect(compareOrigin(hex, undefined, linksOf(), new Map())).toEqual([
       "nothing confirms that it is the project's own",
     ]);
   });
 
-  it("compares a copy with the bridge's record", () => {
-    const record = (original: Address) =>
+  it("compares a copy with the confirmed bridge's record", () => {
+    const record = (original: Address, byBridge: Address = bridge.address) =>
       linksOf({
-        copies: new Map([[copy.address, { original, bridge: bridge.address }]]),
+        copies: new Map([[copy.address, [{ original, bridge: byBridge }]]]),
       });
     const by = "the bridge's copy";
-    expect(compareOrigin(copy, by, record(hexOnPulse.address))).toEqual([]);
+    const hedronOnPulse = find(369, "Hedron");
     expect(
-      compareOrigin(copy, by, record(find(369, "Hedron").address)),
+      compareOrigin(
+        copy,
+        by,
+        record(hexOnPulse.address),
+        confirmedMap(bridge, hexOnPulse, copy),
+      ),
+    ).toEqual([]);
+    expect(
+      compareOrigin(
+        copy,
+        by,
+        record(hedronOnPulse.address),
+        confirmedMap(bridge, hedronOnPulse, copy),
+      ),
     ).toEqual(["the bridge says it is a copy of Hedron"]);
-    expect(compareOrigin(copy, by, linksOf())).toEqual([
-      "the bridge has no record of it",
-    ]);
+    expect(
+      compareOrigin(copy, by, linksOf(), confirmedMap(bridge, hexOnPulse)),
+    ).toEqual(["the bridge has no record of it"]);
+  });
+
+  it("rejects bridge records from an unconfirmed bridge and conflicting multi-bridge records (G3-7, M96)", () => {
+    const evilBridge = "0x000000000000000000000000000000000000badd" as Address;
+    const by = "on CoinGecko's list";
+    const evilLinks = linksOf({
+      copies: new Map([
+        [copy.address, [{ original: hexOnPulse.address, bridge: evilBridge }]],
+      ]),
+    });
+    // evilBridge is NOT in confirmed origins!
+    expect(
+      compareOrigin(copy, by, evilLinks, confirmedMap(hexOnPulse, copy)),
+    ).toEqual(["no confirmed bridge has a record of it"]);
+
+    // Two confirmed bridges disagreeing on original must be flagged instead of silently overwritten.
+    const plsBridge = find(1, "PulseChain Bridge PLS");
+    const hedronOnPulse = find(369, "Hedron");
+    const conflictLinks = linksOf({
+      copies: new Map([
+        [
+          copy.address,
+          [
+            { original: hexOnPulse.address, bridge: bridge.address },
+            { original: hedronOnPulse.address, bridge: plsBridge.address },
+          ],
+        ],
+      ]),
+    });
+    expect(
+      compareOrigin(
+        copy,
+        by,
+        conflictLinks,
+        confirmedMap(bridge, plsBridge, hexOnPulse, hedronOnPulse, copy),
+      )[0],
+    ).toMatch(/bridges disagree on the original/);
   });
 });
 
@@ -210,8 +321,231 @@ describe("parseList", () => {
     expect([...parseList(1, { tokens })]).toEqual([["0xabcd", "HEX"]]);
   });
 
-  it("does not mistake a broken answer for an empty list", () => {
+  it("does not mistake a broken answer or empty chain subset for a valid list (M95)", () => {
     expect(() => parseList(1, {})).toThrow("unexpected answer");
     expect(() => parseList(1, { tokens: [] })).toThrow("unexpected answer");
+    expect(() =>
+      parseList(1, {
+        tokens: [{ chainId: 10, address: "0xEF01", symbol: "OP" }],
+      }),
+    ).toThrow(/no tokens for chain 1/);
+  });
+
+  it("skips individual malformed elements instead of crashing the whole list (M95)", () => {
+    const tokens = [
+      null,
+      { chainId: 1, address: null, symbol: "BAD" },
+      { chainId: 1, address: "not-hex", symbol: "BAD2" },
+      { chainId: 1, address: "0xABCD", symbol: "hex" },
+    ];
+    expect([...parseList(1, { tokens })]).toEqual([["0xabcd", "HEX"]]);
+  });
+});
+
+describe("origin security and two-operator invariants (M91, M95, M96, G3-7)", () => {
+  it("filters administrative and mutable role getters out of questionsOf (G3-7)", () => {
+    expect(questionsOf(usdcAbi as Abi, ["HEX"])).toEqual([]);
+    expect(
+      questionsOf(bridgedTokenAbi as Abi, ["HEX"]).map((q) => q.item.name),
+    ).toEqual(["bridgeContract"]);
+    expect(
+      questionsOf(foreignOmnibridgeAbi as Abi, ["HEX"]).map((q) => q.item.name),
+    ).toEqual(["bridgeContract"]);
+    const teamQuestions = new Set(
+      questionsOf(teamAbi as Abi, ["BASE"]).map((q) => q.item.name),
+    );
+    expect(teamQuestions.has("ESCROW_ADDRESS")).toBe(false);
+    expect(teamQuestions.has("MYSTERY_BOX_ADDRESS")).toBe(false);
+    expect(teamQuestions.has("STAKE_REWARD_DISTRIBUTION_ADDRESS")).toBe(true);
+    expect(teamQuestions.has("getPoolAddresses")).toBe(true);
+  });
+
+  it("matches uppercase hex bytecode and preserves multi-bridge copies in readLinksFrom (G3-7, M96)", async () => {
+    const plsBridge = find(1, "PulseChain Bridge PLS");
+    const mockClient = {
+      multicall: async ({
+        contracts: calls,
+      }: {
+        contracts: { functionName: string }[];
+      }) => {
+        if (calls[0]?.functionName === "nativeTokenAddress") {
+          return calls.map(() => ({ result: hexOnPulse.address }));
+        }
+        return calls.map(() => ({ result: undefined }));
+      },
+      getCode: async ({ address }: { address: Address }) =>
+        address === team.address
+          ? (`0x6080${poly.address.slice(2).toUpperCase()}00` as Hex)
+          : ("0x6000" as Hex),
+    };
+    const links = await readLinksFrom(
+      mockClient as unknown as Parameters<typeof readLinksFrom>[0],
+      [team, poly, bridge, plsBridge, copy],
+      abiOf,
+    );
+    // Uppercase hex bytecode in `team` must still link to `poly`.
+    expect(links.names.get(team.address)?.has(poly.address)).toBe(true);
+    // Both bridges' records for `copy` must be retained (no silent overwrite).
+    expect(links.copies.get(copy.address)).toEqual([
+      { original: hexOnPulse.address, bridge: bridge.address },
+      { original: hexOnPulse.address, bridge: plsBridge.address },
+    ]);
+  });
+
+  it("queries both RPC operators in readLinks, validates getChainId, and fails on disagreement (M91)", async () => {
+    const mkClient = (chainId: number, namedAddress?: Address) => ({
+      getChainId: async () => chainId,
+      multicall: async ({ contracts: calls }: { contracts: unknown[] }) =>
+        calls.map(() => ({ result: undefined })),
+      getCode: async () =>
+        namedAddress
+          ? (`0x6080${namedAddress.slice(2)}00` as Hex)
+          : ("0x6000" as Hex),
+    });
+
+    // Wrong chainId on 2nd operator throws WrongChainError.
+    await expect(
+      readLinks(1, [hex, team], abiOf, [
+        mkClient(1),
+        mkClient(369),
+      ] as unknown as Parameters<typeof readLinks>[3]),
+    ).rejects.toThrow(WrongChainError);
+
+    // Disagreement between operator 1 and operator 2 throws LinksDisagreementError.
+    await expect(
+      readLinks(1, [hex, team], abiOf, [
+        mkClient(1, team.address),
+        mkClient(1),
+      ] as unknown as Parameters<typeof readLinks>[3]),
+    ).rejects.toThrow(LinksDisagreementError);
+
+    // Agreement succeeds.
+    const agreed = await readLinks(1, [hex, team], abiOf, [
+      mkClient(1, team.address),
+      mkClient(1, team.address),
+    ] as unknown as Parameters<typeof readLinks>[3]);
+    expect(agreed.names.get(hex.address)?.has(team.address)).toBe(true);
+  });
+
+  it("never marks CoinGecko-listed bridged tokens ok when links failed, and scopes missing per source (M91, M95)", () => {
+    const fakeToken: Contract = {
+      ...hex,
+      address: "0x000000000000000000000000000000000000beef",
+      name: "Fake Token",
+    };
+    const fakeSpender: Contract = {
+      ...find(1, "Uniswap Swap Router"),
+      address: "0x000000000000000000000000000000000000cafe",
+      name: "Fake Router",
+    };
+
+    // Case 1: poly.maximus.cash is down, CoinGecko + links succeeded -> fakeToken & fakeSpender STILL FAIL!
+    const allList = [hex, poly, fakeToken, fakeSpender];
+    const sources1: Sources = {
+      listed: { 1: listed([hex, "HEX"]), 369: new Map() },
+      pages: new Map(),
+      links: { 1: linksOf(), 369: linksOf() },
+    };
+    const found1 = findOrigins(allList, sources1);
+    const polyPage = poly.listedOn ?? "";
+    const data1: OriginCheckData = {
+      origins: found1,
+      sources: sources1,
+      missing: {
+        pages: new Map([[polyPage, "poly.maximus.cash: HTTP 503"]]),
+        listed: {},
+        links: {},
+      },
+      hardPageErrors: new Map(),
+      hardChainErrors: {},
+    };
+    const reports1: Report[] = allList.map(() => ({
+      problems: [],
+      unchecked: [],
+      explorers: [],
+    }));
+    checkOrigin(1, allList, reports1, data1, allList);
+    // poly is unchecked (its listedOn page failed), NOT failed.
+    expect(reports1[1]?.unchecked).toEqual(["poly.maximus.cash: HTTP 503"]);
+    expect(reports1[1]?.problems).toEqual([]);
+    // fakeToken and fakeSpender are NOT masked by poly.maximus.cash outage -> HARD FAIL!
+    expect(reports1[2]?.unchecked).toEqual([]);
+    expect(reports1[2]?.problems).toEqual([
+      "nothing confirms that it is the project's own",
+    ]);
+    expect(reports1[3]?.unchecked).toEqual([]);
+    expect(reports1[3]?.problems).toEqual([
+      "nothing confirms that it is the project's own",
+    ]);
+
+    // Case 2: Bridged token confirmed by CoinGecko while links[1] failed -> MUST be unchecked, NEVER ok!
+    const sources2: Sources = {
+      listed: { 1: listed([copy, "HEX"]) },
+      pages: new Map(),
+      links: {},
+    };
+    const found2 = findOrigins([copy], sources2);
+    expect(found2.get(keyOf(copy))).toBe("on CoinGecko's list");
+    const missing2 = {
+      pages: new Map<string, string>(),
+      listed: {},
+      links: { 1: "what ethereum contracts name: timeout" },
+    };
+    expect(
+      relevantMissingSources(copy, [copy], sources2, found2, missing2),
+    ).toEqual(["what ethereum contracts name: timeout"]);
+    const reports2: Report[] = [{ problems: [], unchecked: [], explorers: [] }];
+    checkOrigin(
+      1,
+      [copy],
+      reports2,
+      {
+        origins: found2,
+        sources: sources2,
+        missing: missing2,
+        hardPageErrors: new Map(),
+        hardChainErrors: {},
+      },
+      [copy],
+    );
+    expect(reports2[0]?.unchecked).toEqual([
+      "what ethereum contracts name: timeout",
+    ]);
+  });
+
+  it("blocks non-HTTPS, private/SSRF IPs, redirects, and oversized bodies in readPage (M95)", async () => {
+    expect(isPrivateIp("127.0.0.1")).toBe(true);
+    expect(isPrivateIp("169.254.169.254")).toBe(true);
+    expect(isPrivateIp("10.0.0.1")).toBe(true);
+    expect(isPrivateIp("::1")).toBe(true);
+    expect(isPrivateIp("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateIp("93.184.216.34")).toBe(false);
+
+    await expect(assertSafeUrl("http://poly.maximus.cash")).rejects.toThrow(
+      UnsafeUrlError,
+    );
+    await expect(
+      assertSafeUrl("https://169.254.169.254/latest"),
+    ).rejects.toThrow(UnsafeUrlError);
+    await expect(assertSafeUrl("https://localhost/token")).rejects.toThrow(
+      UnsafeUrlError,
+    );
+    await expect(
+      assertSafeUrl("https://evil.example", async () => [
+        { address: "10.0.0.5" },
+      ]),
+    ).rejects.toThrow(UnsafeUrlError);
+
+    // Redirects must be refused (redirect: "manual").
+    const redirectFetch = (async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "http://169.254.169.254/latest" },
+      })) as unknown as typeof fetch;
+    await expect(
+      readPage("https://poly.maximus.cash", redirectFetch, async () => [
+        { address: "93.184.216.34" },
+      ]),
+    ).rejects.toThrow(UnsafeUrlError);
   });
 });

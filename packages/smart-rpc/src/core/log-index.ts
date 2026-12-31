@@ -323,6 +323,17 @@ export class LogIndex {
     this.#answers.clear();
   }
 
+  /** Normalize a complete response without storing it, reusing shared-answer parses across coalesced callers. */
+  complete(result: unknown, from: number, to: number, key: string, filter: LogFilter): LogValue[] | undefined {
+    const answer = typeof result === "object" && result !== null && this.#answers.has(result) ? result : undefined;
+    const known = answer && this.#answers.get(answer);
+    const shared = known && known.key === key && known.from === from && known.to === to ? known : undefined;
+    const incoming = shared?.incoming ?? parseLogs(result, from, to, this.#config.copyResults, filter);
+    if (!incoming) return undefined;
+    if (answer && !shared) this.#answers.set(answer, { key, from, to, incoming, entry: undefined });
+    return selectLogs(incoming, from, to, this.#config.copyResults);
+  }
+
   /** Evict least-recently-used indexes until both supplied shared-cache allowances are met. */
   trim(maxEntries: number, maxBytes: number): void {
     while (this.#entries.size > maxEntries || this.#bytes > maxBytes) {

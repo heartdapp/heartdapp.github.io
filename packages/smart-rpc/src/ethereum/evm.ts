@@ -250,7 +250,10 @@ export function createEvmTransport(
         retryAfter: connection.retryAfter,
         supports: allows,
         ...(caps !== undefined
-          ? { supportsRequest: (request: { method: string; params?: unknown }): boolean => supportsEvmRequest(caps, request) }
+          ? {
+              supportsRequest: (request: { method: string; params?: unknown; pinned?: boolean | undefined }): boolean =>
+                supportsEvmRequest(caps, request),
+            }
           : {}),
       };
     }),

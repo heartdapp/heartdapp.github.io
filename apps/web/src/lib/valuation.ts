@@ -1,9 +1,9 @@
 import { type Contract, contracts, tokenList } from "@heartdapp/contracts";
 import { type Address, formatUnits } from "viem";
 
-/** What a pool says about its price: Uniswap V3's square root price, or the reserves of a V2 pair. */
+/** What a pool says about its price: Uniswap V3's square root price (and active liquidity), or the reserves of a V2 pair. */
 export type PoolState =
-  { sqrtPriceX96: bigint } | { reserves: [bigint, bigint] };
+  { sqrtPriceX96: bigint; liquidity?: bigint } | { reserves: [bigint, bigint] };
 
 /** Token balances and pool states by lowercase address, all read at one block. */
 export interface ChainSnapshot {
@@ -11,6 +11,8 @@ export interface ChainSnapshot {
   native: { symbol: string; wrapped: string; balance: bigint };
   balances: ReadonlyMap<string, bigint>;
   pools: ReadonlyMap<string, PoolState>;
+  /** When this snapshot was read (ms since epoch), used to prefer fresher prices across wallets. */
+  updatedAt?: number;
 }
 
 /** An amount of one token on one chain, in whole tokens. */
@@ -59,10 +61,13 @@ export interface Valuation {
 
 const decimals = new Map(
   tokenList.tokens.map((token) => [
-    `${token.chainId}_${token.address}`,
+    `${token.chainId}_${token.address.toLowerCase()}`,
     token.decimals,
   ]),
 );
+
+/** Minimum raw V2 reserve on each side (matching Uniswap V2's MINIMUM_LIQUIDITY) to ignore dust pools. */
+const MIN_V2_RESERVE = 1_000n;
 
 /** token1 per token0, in whole tokens. */
 function poolPrice(
@@ -71,8 +76,16 @@ function poolPrice(
   decimals1: number,
 ): number {
   if ("sqrtPriceX96" in state) {
+    if (state.sqrtPriceX96 <= 0n) return 0;
+    if (state.liquidity !== undefined && state.liquidity <= 0n) return 0;
     const root = Number(state.sqrtPriceX96) / 2 ** 96;
     return root * root * 10 ** (decimals0 - decimals1);
+  }
+  if (
+    state.reserves[0] < MIN_V2_RESERVE ||
+    state.reserves[1] < MIN_V2_RESERVE
+  ) {
+    return 0;
   }
   const reserve0 = Number(formatUnits(state.reserves[0], decimals0));
   const reserve1 = Number(formatUnits(state.reserves[1], decimals1));
@@ -87,6 +100,19 @@ export const poolsOn = (chainId: number): Contract[] =>
 
 export const tokensOn = (chainId: number) =>
   tokenList.tokens.filter((token) => token.chainId === chainId);
+
+const bridgedTokens = new Set(
+  tokenList.tokens.flatMap(({ chainId, symbol, tags }) =>
+    tags.includes("bridged") ? [`${chainId}_${symbol}`] : [],
+  ),
+);
+
+/**
+ * Whether a token on a chain is a bridged copy — both `e`/`p`-prefixed copies and unprefixed copies
+ * (such as Ethereum WPLS/PLSX/INC and PulseChain DAI/USDC/WETH).
+ */
+export const isBridged = (chainId: number, symbol: string): boolean =>
+  bridgedTokens.has(`${chainId}_${symbol}`);
 
 // The other chain has a token of its own by these names, so the list calls the bridge's copies "e…" or "p…".
 const originals = new Map(
@@ -112,33 +138,49 @@ export function priceTokens({
   for (let found = true; found; ) {
     found = false;
     for (const pool of poolsOn(chainId)) {
-      const state = pools.get(pool.address);
+      const state =
+        pools.get(pool.address) ?? pools.get(pool.address.toLowerCase());
       if (!state || !pool.tokens) continue;
       const [token0, token1] = pool.tokens;
-      const price = poolPrice(
-        state,
-        decimals.get(`${chainId}_${token0}`) ?? 18,
-        decimals.get(`${chainId}_${token1}`) ?? 18,
-      );
+      const decimals0 = decimals.get(`${chainId}_${token0.toLowerCase()}`);
+      const decimals1 = decimals.get(`${chainId}_${token1.toLowerCase()}`);
+      if (decimals0 === undefined || decimals1 === undefined) continue;
+      const price = poolPrice(state, decimals0, decimals1);
       if (!Number.isFinite(price) || price <= 0) continue;
       const usd0 = prices.get(token0);
       const usd1 = prices.get(token1);
       if (usd0 === undefined && usd1 !== undefined) {
-        prices.set(token0, usd1 * price);
-        found = true;
+        const derived = usd1 * price;
+        if (Number.isFinite(derived) && derived > 0) {
+          prices.set(token0, derived);
+          found = true;
+        }
       } else if (usd1 === undefined && usd0 !== undefined) {
-        prices.set(token1, usd0 / price);
-        found = true;
+        const derived = usd0 / price;
+        if (Number.isFinite(derived) && derived > 0) {
+          prices.set(token1, derived);
+          found = true;
+        }
       }
     }
   }
   return prices;
 }
 
-/** What tokens trade for. */
+/** What tokens trade for. Prefers the freshest snapshot per chain (and earlier snapshots on tie). */
 export function priceBySymbol(snapshots: ChainSnapshot[]): PriceOf {
   const prices = new Map<string, number>();
-  const chains = new Map(snapshots.map((one) => [one.chainId, one]));
+  const chains = new Map<number, ChainSnapshot>();
+  for (const one of snapshots) {
+    const current = chains.get(one.chainId);
+    if (!current) {
+      chains.set(one.chainId, one);
+      continue;
+    }
+    const nextAt = one.updatedAt ?? -1;
+    const currentAt = current.updatedAt ?? -1;
+    if (nextAt > currentAt) chains.set(one.chainId, one);
+  }
   for (const [chainId, snapshot] of chains) {
     const byAddress = priceTokens(snapshot);
     const { native } = snapshot;
@@ -169,6 +211,7 @@ export function valuePortfolio(
 ): Valuation {
   const bySymbol = new Map<string, Holding>();
   const add = ({ symbol, chainId, amount }: StakedAmount) => {
+    if (!Number.isFinite(amount) || amount <= 0) return;
     const asset = assetOf(symbol);
     const held = bySymbol.get(asset) ?? {
       symbol: asset,
@@ -184,14 +227,19 @@ export function valuePortfolio(
       held.chains.push(here);
     }
     const price = priceOf(chainId, symbol);
+    const validPrice =
+      price !== undefined && Number.isFinite(price) && price > 0
+        ? price
+        : undefined;
     for (const total of [held, here]) {
-      total.amount += amount;
-      if (price !== undefined) total.usd = (total.usd ?? 0) + amount * price;
+      total.amount = Math.max(0, total.amount + amount);
+      if (validPrice !== undefined)
+        total.usd = Math.max(0, (total.usd ?? 0) + amount * validPrice);
     }
   };
   for (const { chainId, native, balances } of snapshots) {
     const hold = (symbol: string, balance: bigint, units: number) => {
-      if (balance === 0n) return;
+      if (balance <= 0n) return;
       add({ symbol, chainId, amount: Number(formatUnits(balance, units)) });
     };
     hold(native.symbol, native.balance, 18);
@@ -199,10 +247,27 @@ export function valuePortfolio(
       hold(symbol, balances.get(address) ?? 0n, units);
   }
   staked.forEach(add);
-  const holdings = [...bySymbol.values()].sort(byValue);
+  const holdings = [...bySymbol.values()]
+    .map((held) => ({
+      ...held,
+      amount: Math.max(0, held.amount),
+      usd: held.usd === undefined ? undefined : Math.max(0, held.usd),
+      chains: held.chains
+        .filter((chain) => chain.amount > 0)
+        .map((chain) => ({
+          ...chain,
+          amount: Math.max(0, chain.amount),
+          usd: chain.usd === undefined ? undefined : Math.max(0, chain.usd),
+        })),
+    }))
+    .filter((held) => held.amount > 0 && held.chains.length > 0)
+    .sort(byValue);
   return {
     holdings,
-    total: holdings.reduce((sum, { usd = 0 }) => sum + usd, 0),
+    total: Math.max(
+      0,
+      holdings.reduce((sum, { usd = 0 }) => sum + usd, 0),
+    ),
   };
 }
 

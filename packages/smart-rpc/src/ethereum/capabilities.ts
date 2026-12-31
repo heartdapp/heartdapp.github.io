@@ -47,11 +47,12 @@ const TAGS: ReadonlySet<string> = /* @__PURE__ */ new Set(["latest", "pending", 
 /** Test request selectors without rewriting finality, historical state, or extension fields. */
 export function supportsEvmRequest(
   capabilities: EthereumEndpointCapabilities | undefined,
-  request: { method: string; params?: unknown },
+  request: { method: string; params?: unknown; pinned?: boolean | undefined },
 ): boolean {
   if (typeof request !== "object" || request === null || typeof request.method !== "string") return false;
   if (!capabilities) return true;
   const { method } = request;
+  const pinned = request.pinned === true;
   if (capabilities.debug === false && method.startsWith("debug_")) return false;
   if (capabilities.trace === false && method.startsWith("trace_")) return false;
   if (capabilities.subscriptions === false && (method === "eth_subscribe" || method === "eth_unsubscribe")) return false;
@@ -60,14 +61,14 @@ export function supportsEvmRequest(
   const blockSlot = stateSlot ?? BLOCK_SLOTS.get(method);
   if (blockSlot !== undefined) {
     const selector: unknown = params[blockSlot] ?? (stateSlot !== undefined ? "latest" : undefined);
-    if (!supportsSelector(capabilities, selector, stateSlot !== undefined)) return false;
+    if (!supportsSelector(capabilities, selector, stateSlot !== undefined, pinned)) return false;
   }
   if (method !== "eth_getLogs") return true;
   const filter: unknown = params[0];
   if (!isRecord(filter)) return true; // Let the server report malformed parameters.
   if (capabilities.maxLogTopics !== undefined && Array.isArray(filter.topics) && filter.topics.length > capabilities.maxLogTopics) return false;
   if (filter.blockHash !== undefined) return true;
-  if (!supportsSelector(capabilities, filter.fromBlock ?? "latest", false) || !supportsSelector(capabilities, filter.toBlock ?? "latest", false)) return false;
+  if (!supportsSelector(capabilities, filter.fromBlock ?? "latest", false, pinned) || !supportsSelector(capabilities, filter.toBlock ?? "latest", false, pinned)) return false;
   if (capabilities.maxLogBlockRange === undefined) return true;
   const fromNum = parseQuantity(filter.fromBlock);
   const toNum = parseQuantity(filter.toBlock);
@@ -81,20 +82,33 @@ export function supportsEvmRequest(
   return to - from + 1n <= BigInt(capabilities.maxLogBlockRange);
 }
 
-function supportsSelector(capabilities: EthereumEndpointCapabilities, selector: unknown, state: boolean): boolean {
+function supportsSelector(
+  capabilities: EthereumEndpointCapabilities,
+  selector: unknown,
+  state: boolean,
+  pinned: boolean,
+): boolean {
   if (isRecord(selector)) {
     if (selector.blockHash !== undefined && state && capabilities.archive === false) return false;
-    return selector.blockNumber === undefined || supportsScalarSelector(capabilities, selector.blockNumber, state);
+    return selector.blockNumber === undefined || supportsScalarSelector(capabilities, selector.blockNumber, state, pinned);
   }
-  return supportsScalarSelector(capabilities, selector, state);
+  return supportsScalarSelector(capabilities, selector, state, pinned);
 }
 
-function supportsScalarSelector(capabilities: EthereumEndpointCapabilities, selector: unknown, state: boolean): boolean {
+function supportsScalarSelector(
+  capabilities: EthereumEndpointCapabilities,
+  selector: unknown,
+  state: boolean,
+  pinned: boolean,
+): boolean {
   if (typeof selector === "string" && TAGS.has(selector)) {
     if (state && selector === "earliest" && capabilities.archive === false) return false;
     return capabilities.blockTags === undefined || capabilities.blockTags.includes(selector as EvmBlockTag);
   }
-  return !(state && capabilities.archive === false && isHexQuantity(selector));
+  if (state && capabilities.archive === false && isHexQuantity(selector)) {
+    return pinned && capabilities.pinning === true;
+  }
+  return true;
 }
 
 function isHexQuantity(value: unknown): value is string {

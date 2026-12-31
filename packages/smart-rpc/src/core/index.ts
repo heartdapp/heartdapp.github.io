@@ -142,6 +142,7 @@ export type { EndpointSnapshot, RpcEvent } from "./events.js";
 export {
   DEFAULT_PIN_FRESH_MS,
   isHeadSensitiveRead,
+  isStatePinMethod,
   LatestPin,
   pinParams,
   resolvePin,

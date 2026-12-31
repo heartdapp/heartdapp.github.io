@@ -29,6 +29,7 @@ import {
 } from "../src/lib/stake-actions";
 import {
   HEX,
+  lockContract,
   readChainStaking,
   readStakes,
   stakeAbis,
@@ -58,6 +59,7 @@ import {
 import { sendToken, type TokenBalance, tokensIn } from "../src/lib/transfer";
 import { type PriceOf, priceBySymbol, tokensOn } from "../src/lib/valuation";
 import { signBridge } from "../src/mock/bridge";
+import { slotOf } from "../src/mock/chain";
 import { storeDay } from "../src/mock/days";
 import { readMockHistory } from "../src/mock/history";
 import type { ChainId, Lab } from "./lab";
@@ -118,11 +120,15 @@ export const PARTS = [1, 369, "bridge", "swaps"] as const;
 const SOLD_OUT = ["1 Uniswap V3 MAXI to USDC", "1 swap TEAM for USDC"];
 class NoPrice extends Error {}
 
+/** Default V3 probe headroom matching shipped snapshots (covers the full ~$20k Demo wallet). */
+const DEFAULT_V3_PROBE_USD = 25_000;
+
 export async function tryEverything(
   part: (typeof PARTS)[number],
   labs: Labs,
   config: Config,
   say: (text: string) => void = () => {},
+  { v3ProbeUsd = DEFAULT_V3_PROBE_USD }: { v3ProbeUsd?: number } = {},
 ): Promise<string[]> {
   const problems: string[] = [];
   let tried = 0;
@@ -325,6 +331,23 @@ export async function tryEverything(
       chainId,
     );
     say(`${chainId}${note}: ${stakes.length} stakes`);
+    for (const symbol of ["DECI", "LUCKY", "TRIO", "BASE"] as const) {
+      const recorded = await lab.read(
+        lockContract(symbol),
+        BigInt(slotOf(ME, 6n)),
+      );
+      const sum = stakes.reduce(
+        (total, one) =>
+          one.kind === "locked" && one.asset === symbol
+            ? total + one.raw.amount
+            : total,
+        0n,
+      );
+      if (recorded !== sum)
+        problems.push(
+          `${chainId}${note} ${symbol} USER_AMOUNT_STAKED (${recorded}) !== sum of locks (${sum})`,
+        );
+    }
     for (const stake of stakes) await tryStake(lab, stake, staking, stakes);
 
     const mints = await readCommunisMints(
@@ -586,7 +609,7 @@ export async function tryEverything(
                 await pays(
                   price
                     ? parseUnits(
-                        (25_000 / price).toFixed(held.decimals),
+                        (v3ProbeUsd / price).toFixed(held.decimals),
                         held.decimals,
                       )
                     : held.balance * 4n,

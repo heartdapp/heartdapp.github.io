@@ -1,7 +1,9 @@
 import {
+  type Address,
   createPublicClient,
   createWalletClient,
   custom,
+  encodePacked,
   type Hex,
   keccak256,
   parseAbi,
@@ -17,6 +19,8 @@ export const validatorAbi = parseAbi([
   "function requiredSignatures() view returns (uint256)",
   "function numAffirmationsSigned(bytes32 _hash) view returns (uint256)",
   "function numMessagesSigned(bytes32 _message) view returns (uint256)",
+  "function affirmationsSigned(bytes32 _hash) view returns (bool)",
+  "function messagesSigned(bytes32 _message) view returns (bool)",
 ]);
 /** The bridge sets the top bit once there are enough. */
 const ENOUGH = 1n << 255n;
@@ -36,14 +40,33 @@ export async function signBridge(
   const wallet = createWalletClient({ transport });
   const amb = { address: BRIDGE[369].messages, abi: validatorAbi } as const;
   const toPulse = from === 1;
+  const messageHash = keccak256(message.data);
   const signed = await client.readContract({
     ...amb,
     functionName: toPulse ? "numAffirmationsSigned" : "numMessagesSigned",
-    args: [keccak256(message.data)],
+    args: [messageHash],
   });
   if (signed & ENOUGH) return false;
-  const account = MOCK_VALIDATORS[Number(signed)];
-  if (!account) return false;
+  let account: Address | undefined;
+  for (const validator of MOCK_VALIDATORS) {
+    const hashSender = keccak256(
+      encodePacked(["address", "bytes32"], [validator, messageHash]),
+    );
+    const alreadySigned = await client.readContract({
+      ...amb,
+      functionName: toPulse ? "affirmationsSigned" : "messagesSigned",
+      args: [hashSender],
+    });
+    if (!alreadySigned) {
+      account = validator;
+      break;
+    }
+  }
+  if (!account) {
+    throw new Error(
+      `All ${MOCK_VALIDATORS.length} mock validators have signed without reaching required signatures`,
+    );
+  }
   const options = { ...amb, account, chain: null } as const;
   if (toPulse)
     return wallet.writeContract({

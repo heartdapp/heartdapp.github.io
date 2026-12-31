@@ -208,7 +208,7 @@ describe("hotMinReads", () => {
 describe("maxRefreshesPerTick", () => {
   test("caps background refreshes launched per round and drains remaining keys on later rounds", async () => {
     const fake = fakeSource((method, params) => {
-      if (method === "eth_getLogs") return { result: [log(fake.state.head ?? 101, 0)], block: undefined };
+      if (method === "eth_getLogs") return { result: [log(fake.state.head ?? 101, 0)], block: fake.state.head ?? 101 };
       return { result: params, block: fake.state.head };
     });
     const cache = sourced({ refreshInterval: false, maxRefreshesPerTick: 2, maxStaleBlocks: 0, hotMinReads: 1 }, fake);
@@ -219,7 +219,7 @@ describe("maxRefreshesPerTick", () => {
     }
     const logFilter = { address: ADDRESS, fromBlock: "0x60", toBlock: "latest" };
     const logMiss = missed(cache, "eth_getLogs", [logFilter]);
-    expect(logMiss.fetch?.complete([log(98, 0)])).toEqual([log(98, 0)]);
+    expect(logMiss.fetch?.complete([log(98, 0)], 100)).toEqual([log(98, 0)]);
     expect(cache.stats().hotKeys).toBe(4);
 
     fake.state.head = 101;
@@ -387,7 +387,7 @@ describe("cold-start tick and redundant probe suppression", () => {
     const filter = { address: ADDRESS, fromBlock: "0x60", toBlock: "0x64" };
     const miss = missed(cache, "eth_getLogs", [filter]);
     expect(vi.getTimerCount()).toBe(0);
-    expect(miss.fetch?.complete([log(98, 0)])).toEqual([log(98, 0)]);
+    expect(miss.fetch?.complete([log(98, 0)], 100)).toEqual([log(98, 0)]);
     expect(vi.getTimerCount()).toBe(1);
     cache.close();
   });

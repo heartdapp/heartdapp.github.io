@@ -68,7 +68,7 @@ import {
   type EndpointTransport,
   type RpcPriority,
 } from "./priority.js";
-import { nonNegativeHead, toHexQuantity } from "./quantity.js";
+import { nonNegativeHead, parseQuantity, toHexQuantity } from "./quantity.js";
 import { type LateRacer, pickRacers, raceCalls, resolveRace } from "./race.js";
 import { backoffMs } from "./retry.js";
 import { resolveScoreConfig } from "./score.js";
@@ -100,7 +100,7 @@ interface BuiltEndpoint {
   call: EndpointCall;
   batchProbe: boolean;
   supports: (method: string) => boolean;
-  supportsRequest: ((request: { method: string; params?: unknown }) => boolean) | undefined;
+  supportsRequest: ((request: { method: string; params?: unknown; pinned?: boolean | undefined }) => boolean) | undefined;
   pinning: boolean;
   providerGroup: string | undefined;
   providerBudget: BudgetConfig | undefined;
@@ -212,6 +212,7 @@ function spanClass(fromBlock: unknown, toBlock: unknown): string {
 export interface PoolPinSupport {
   createPin(value: boolean | PinLatestOptions, source: PinSource, probeMethod: string): LatestPin;
   isHeadSensitiveRead(method: string, params: unknown): boolean;
+  isStatePinMethod?: ((method: string) => boolean) | undefined;
 }
 
 /**
@@ -545,6 +546,7 @@ function buildPool(
     const endpoint = byId.get(id);
     return endpoint !== undefined && servableEndpoint(endpoint, method);
   };
+  const requiresPinning = pinSupport?.isStatePinMethod ?? (() => false);
   const pin = headLag.enabled && pinSupport
     ? pinSupport.createPin(
         policy.pin ?? false,
@@ -553,12 +555,43 @@ function buildPool(
           maxLag: headLag.pinMaxLag,
           servable: (id: string, method: string): boolean => {
             const endpoint = byId.get(id);
-            return endpoint !== undefined && endpoint.pinning && servableEndpoint(endpoint, method);
+            return (
+              endpoint !== undefined &&
+              (!requiresPinning(method) || endpoint.pinning) &&
+              servableEndpoint(endpoint, method)
+            );
           },
         },
         policy.probeMethod,
       )
     : undefined;
+  const logRangeTo = (method: string, params: unknown): number | null => {
+    if (method !== "eth_getLogs" || !Array.isArray(params) || params.length !== 1) return null;
+    const filter: unknown = params[0];
+    if (typeof filter !== "object" || filter === null || Array.isArray(filter)) return null;
+    if ("blockHash" in filter && filter.blockHash !== undefined && filter.blockHash !== null) return null;
+    return parseQuantity((filter as { toBlock?: unknown }).toBlock);
+  };
+  const holdersAtLeast = (method: string, minBlock: number): { block: number; holders: Set<string> } | undefined => {
+    if (!headLag.enabled) return undefined;
+    const holders = new Set<string>();
+    let minHolderHead = Number.POSITIVE_INFINITY;
+    board.forEachHead(Number.POSITIVE_INFINITY, (id, head, _ageMs, trusted) => {
+      if (!trusted || head < minBlock || !servable(id, method)) return;
+      holders.add(id);
+      if (head < minHolderHead) minHolderHead = head;
+    });
+    return holders.size > 0 ? { block: minHolderHead, holders } : undefined;
+  };
+  const knownLaggingFor = (method: string, minBlock: number): Set<string> | undefined => {
+    if (!headLag.enabled) return undefined;
+    let lagging: Set<string> | undefined;
+    board.forEachHead(Number.POSITIVE_INFINITY, (id, head, _ageMs, trusted) => {
+      if (!trusted || head >= minBlock || !servable(id, method)) return;
+      (lagging ??= new Set()).add(id);
+    });
+    return lagging;
+  };
   const coalesceWait = timeout + Math.min(timeout, INFLIGHT_GRACE_MS);
   const coalescer = new Coalescer(coalesceWait, now);
   const routeCacheRead = (
@@ -570,22 +603,62 @@ function buildPool(
     batchOperation: (() => Operation) | undefined,
     background: boolean,
     priority?: RpcPriority,
+    claimLead?: () => void,
   ): Promise<{ result: unknown; block: number | undefined }> => {
     const original = pin?.pinTop(method, originalParams) ?? { params: originalParams, holders: undefined, block: undefined };
     if (pinRequired && original.block === undefined) return Promise.reject(new EndpointCapabilityError(method));
     const pinned = pin?.pinTop(method, params) ?? { params, holders: undefined, block: undefined };
     const sentParams = pinRequired ? params : pinned.params;
-    const holders = pinRequired ? original.holders : pinned.holders;
-    const block = pinRequired ? original.block : pinned.block;
+    const wasPinned = !pinRequired && pinned.block !== undefined && pinned.params !== params;
+    const requestView = wasPinned ? { method, params: sentParams, pinned: true } : { method, params: sentParams };
+    const requestedLogTo = logRangeTo(method, sentParams);
+    let holders = pinRequired ? original.holders : pinned.holders;
+    let block = pinRequired ? original.block : pinned.block;
+    if (requestedLogTo !== null) {
+      if (pinRequired) {
+        if (original.block === undefined || original.block < requestedLogTo) {
+          return Promise.reject(new EndpointCapabilityError(method));
+        }
+        const proven = holdersAtLeast(method, requestedLogTo);
+        if (!proven) return Promise.reject(new EndpointCapabilityError(method));
+        holders = proven.holders;
+        block = proven.block;
+      } else {
+        const proven = holdersAtLeast(method, requestedLogTo);
+        if (
+          proven !== undefined &&
+          built.some((endpoint) =>
+            proven.holders.has(endpoint.id) &&
+            supports(endpoint, method) &&
+            (!endpoint.supportsRequest || endpoint.supportsRequest(requestView)),
+          )
+        ) {
+          holders = proven.holders;
+          block = proven.block;
+        } else {
+          block = undefined;
+          const lagging = knownLaggingFor(method, requestedLogTo);
+          if (
+            lagging !== undefined &&
+            built.some((endpoint) =>
+              !lagging.has(endpoint.id) &&
+              supports(endpoint, method) &&
+              (!endpoint.supportsRequest || endpoint.supportsRequest(requestView)),
+            )
+          ) {
+            holders = new Set(built.filter((endpoint) => !lagging.has(endpoint.id)).map((endpoint) => endpoint.id));
+          }
+        }
+      }
+    }
     const barred = new Set(barredFrom(holders));
-    const requestView = { method, params: sentParams };
     for (const endpoint of built) {
       if (endpoint.supportsRequest && !endpoint.supportsRequest(requestView)) barred.add(endpoint.id);
     }
     if (!built.some((endpoint) => !barred.has(endpoint.id) && supports(endpoint, method))) {
       return Promise.reject(new EndpointCapabilityError(method));
     }
-    return sendShared(method, sentParams, parent, true, false, barred, batchOperation, background, priority).then(
+    return sendShared(method, sentParams, parent, true, false, barred, batchOperation, background, priority, undefined, claimLead).then(
       (result) => ({ result, block }),
     );
   };
@@ -601,6 +674,9 @@ function buildPool(
     ? new ReadCache(cacheConfig, policy.cachePolicy, {
         now,
         head: (method: string) => newestHead(method),
+        pinnedHead: (method: string) =>
+          pin?.target(method, { top: true, fresh: false })?.block ??
+          (headLag.enabled ? board.newestHead((id) => servable(id, method))?.block : undefined),
         held: (method: string) => heldHead(method),
         active: () => activity.active(),
         probe: () => probeBest(),
@@ -784,7 +860,7 @@ function buildPool(
     const operation = parent ? operations.get(parent) : /* v8 ignore next -- @preserve send always receives a registered signal */ undefined;
     if (ready && !breaker.isOpen(ready.id) && budgets.has(ready.id, method) && byId.get(ready.id)?.gate.verified === true) {
       // A background verification that starts here belongs to this operation. Reserve its lead read.
-      if (operation && operation.remaining > 1 && (target.providerGroup === undefined || spare(endpoint.id, policy.identityMethod))) {
+      if (operation && operation.speculativeRemaining > 1 && (target.providerGroup === undefined || spare(endpoint.id, policy.identityMethod))) {
         void checkChain(target, operation);
       }
       return ready;
@@ -824,7 +900,7 @@ function buildPool(
             /* v8 ignore next -- @preserve settling clears the cold-verify timer first */
             if (settled) return;
             if (
-              (/* v8 ignore next -- @preserve send always receives a registered signal */ operation?.remaining ?? 3) <= 2 ||
+              (/* v8 ignore next -- @preserve send always receives a registered signal */ operation?.speculativeRemaining ?? 3) <= 2 ||
               !budgets.has(backup.id, policy.identityMethod) ||
               (backup.providerGroup !== undefined && !spare(backup.id, policy.identityMethod))
             ) {
@@ -897,7 +973,7 @@ function buildPool(
     priority: RpcPriority,
     operation: Operation | undefined,
   ): BuiltEndpoint | undefined => {
-    if ((/* v8 ignore next -- @preserve send always receives a registered signal */ operation?.remaining ?? 3) <= 2) return undefined;
+    if ((/* v8 ignore next -- @preserve send always receives a registered signal */ operation?.speculativeRemaining ?? 3) <= 2) return undefined;
     const skip = new Set(exclude);
     skip.add(primaryId);
     const candidate = pickFromBoard(method, skip, "best", priority);
@@ -1219,20 +1295,20 @@ function buildPool(
     // the last provider token shared by its URLs.
     const lead = start(endpoint, method, params, parent, background ? "refresh" : "foreground");
     let primary: Inflight = lead;
-    if (race && operation && operation.remaining > 0) {
+    if (race && operation && operation.speculativeRemaining > 0) {
       const raced = hasListeners ? [endpoint.url] : undefined;
       let slots = raceRivals;
       let late: LateRacer[] | undefined;
       const rivals = pickRivals(method, exclude, priority, (candidate) => {
         const target = byId.get(candidate.id)!;
         // Reuse verification already started by pickVerified, even with just one attempt left.
-        if (!target.gate.pending && (operation.remaining < 2 || !spare(target.id, policy.identityMethod))) return;
+        if (!target.gate.pending && (operation.speculativeRemaining < 2 || !spare(target.id, policy.identityMethod))) return;
         const ready = checkChain(target, operation);
         (late ??= []).push({
           ready,
           start: () => {
             // A hedge may have claimed this endpoint or another batch item may have spent the budget.
-            if (slots === 0 || closed || parent?.aborted || operation.remaining === 0 || exclude.has(target.id) ||
+            if (slots === 0 || closed || parent?.aborted || operation.speculativeRemaining <= 0 || exclude.has(target.id) ||
                 !servableEndpoint(target, method) || !spare(target.id, method) || board.lagging(target.id)) return;
             exclude.add(target.id);
             const call = start(candidate, method, params, parent, "foreground");
@@ -1247,7 +1323,7 @@ function buildPool(
       });
       const started = [lead];
       for (const rival of rivals) {
-        if (!spare(rival.id, method) || operation.remaining === 0) continue;
+        if (!spare(rival.id, method) || operation.speculativeRemaining <= 0) continue;
         started.push(start(rival, method, params, parent, "foreground"));
         slots -= 1;
         raced?.push(rival.url);
@@ -1268,7 +1344,7 @@ function buildPool(
     const wait = board.hedgeDelay(endpoint.id, method, hedge.minDelay, hedge.multiplier);
     return raceHedge(primary, wait, (active) => {
       const next = pickFromBoard(method, exclude, "best", priority);
-      if ((/* v8 ignore next -- @preserve send always receives a registered signal */ operation?.remaining ?? 1) === 0 || !next || breaker.isOpen(next.id) || !spare(next.id, method) || board.lagging(next.id)) {
+      if ((/* v8 ignore next -- @preserve send always receives a registered signal */ operation?.speculativeRemaining ?? 1) <= 0 || !next || breaker.isOpen(next.id) || !spare(next.id, method) || board.lagging(next.id)) {
         return undefined;
       }
       exclude.add(next.id);
@@ -1486,12 +1562,14 @@ function buildPool(
     background = false,
     priority?: RpcPriority,
     precomputedBaseKey?: string,
+    claimLead?: () => void,
   ): Promise<unknown> => {
     // The coalescer runs the closure of whichever caller started the shared request.
     let ranHere = false;
     const run = async (caller: AbortSignal | undefined, progress = noProgress): Promise<unknown> => {
       ranHere = true;
       const batchOperation = getBatchOperation?.();
+      claimLead?.();
       const operation = batchOperation ?? new Operation(options.operationBudget, timeout, caller);
       const signal = batchOperation && caller ? AbortSignal.any([operation.signal, caller]) : operation.signal;
       operations.set(signal, operation);
@@ -1755,6 +1833,7 @@ function buildPool(
     handle: string | undefined,
     cached: Exclude<ReturnType<ReadCache["lookup"]>, { hit: true }>,
     getBatchOperation: (() => Operation) | undefined,
+    claimLead?: () => void,
   ): Promise<unknown> => {
     if (cached && cached.fetch) {
       const fetch = cached.fetch;
@@ -1768,11 +1847,12 @@ function buildPool(
           getBatchOperation,
           false,
           callPriority,
+          claimLead,
         );
         if (signal?.aborted) throw abortError(signal);
         const batchOp = getBatchOperation?.();
         if (batchOp?.signal.aborted) throw abortError(batchOp.signal);
-        const completed = fetch.complete(read.result);
+        const completed = fetch.complete(read.result, read.block);
         if (completed !== undefined) return completed;
       } catch (error: unknown) {
         const wrapped = toError(error);
@@ -1789,8 +1869,25 @@ function buildPool(
     const pinned = cached && cached.fetch
       ? { params, holders: undefined, block: undefined }
       : (pin?.pin(method, params, idempotent) ?? { params, holders: undefined, block: undefined });
-    const holders = pinned.holders;
-    const requestView = { method, params: pinned.params };
+    const wasPinned = pinned.block !== undefined && pinned.params !== params;
+    const requestView = wasPinned ? { method, params: pinned.params, pinned: true } : { method, params: pinned.params };
+    let holders = pinned.holders;
+    if (holders === undefined) {
+      const requestedLogTo = logRangeTo(method, pinned.params);
+      if (requestedLogTo !== null) {
+        const proven = holdersAtLeast(method, requestedLogTo);
+        if (
+          proven !== undefined &&
+          built.some((endpoint) =>
+            proven.holders.has(endpoint.id) &&
+            supports(endpoint, method) &&
+            (!endpoint.supportsRequest || endpoint.supportsRequest(requestView)),
+          )
+        ) {
+          holders = proven.holders;
+        }
+      }
+    }
     let barred: Set<string> | undefined;
     let capable = false;
     for (let i = 0; i < built.length; i += 1) {
@@ -1807,7 +1904,7 @@ function buildPool(
     }
     if (!capable) throw new EndpointCapabilityError(method);
     const precomputedKey = cached && !cached.hit && pinned.params === params ? cached.coalesceKey : undefined;
-    const result = await sendShared(method, pinned.params, signal, idempotent, rebroadcast, barred ?? NO_BAR, getBatchOperation, false, callPriority, precomputedKey);
+    const result = await sendShared(method, pinned.params, signal, idempotent, rebroadcast, barred ?? NO_BAR, getBatchOperation, false, callPriority, precomputedKey, claimLead);
     if (handle && statefulRelease !== undefined && statefulRelease.has(method) && result === true) handles.delete(handle);
     if (!cached) {
       return method === policy.probeMethod && pin?.answersBlockNumber ? pin.observe(result) : result;
@@ -1820,6 +1917,7 @@ function buildPool(
     request: RpcRequest,
     callPriority: RpcPriority,
     getBatchOperation?: () => Operation,
+    claimLead?: () => void,
   ): Promise<unknown> => {
     try {
       if (closed) throw new TransportClosedError();
@@ -1845,29 +1943,37 @@ function buildPool(
       if (signal?.aborted) throw abortError(signal);
       if (method === "eth_blockNumber" && method === policy.probeMethod && idempotent && (pin?.answersBlockNumber || cache || externalHead !== undefined)) {
         const pinned = pin?.blockNumber();
-        if (pinned !== undefined) return Promise.resolve(pinned);
+        if (pinned !== undefined) {
+          claimLead?.();
+          return Promise.resolve(pinned);
+        }
         const local = cache?.blockNumber() ?? (
           externalHead !== undefined && Math.max(0, now() - externalHead.at) <= cacheConfig.maxAgeMs
             ? toHexQuantity(externalHead.block)
             : undefined
         );
-        if (local !== undefined) return Promise.resolve(local);
-        const upstream = sendShared(method, params, signal, idempotent, rebroadcast, NO_BAR, getBatchOperation, false, callPriority);
+        if (local !== undefined) {
+          claimLead?.();
+          return Promise.resolve(local);
+        }
+        const upstream = sendShared(method, params, signal, idempotent, rebroadcast, NO_BAR, getBatchOperation, false, callPriority, undefined, claimLead);
         return pin?.answersBlockNumber ? upstream.then((value) => pin.observe(value)) : upstream;
       }
       const cached = cache?.lookup(method, params, idempotent, newestHead);
       if (cached?.hit) {
+        claimLead?.();
         if (hasListeners) emit({ type: "cache", method, outcome: "hit", stale: cached.stale });
         return Promise.resolve(cached.result);
       }
       if (cached && hasListeners) emit({ type: "cache", method, outcome: "miss", stale: null });
-      return executeMiss(method, params, signal, idempotent, rebroadcast, callPriority, owner, handle, cached, getBatchOperation);
+      return executeMiss(method, params, signal, idempotent, rebroadcast, callPriority, owner, handle, cached, getBatchOperation, claimLead);
     } catch (error: unknown) {
+      claimLead?.();
       return Promise.reject(error);
     }
   };
 
-  const execute = (request: RpcRequest, getBatchOperation?: () => Operation): Promise<unknown> => {
+  const execute = (request: RpcRequest, getBatchOperation?: () => Operation, claimLead?: () => void): Promise<unknown> => {
     try {
       if (closed) throw new TransportClosedError();
       if (typeof request !== "object" || request === null) {
@@ -1885,9 +1991,10 @@ function buildPool(
       touch();
       cache?.touch();
       const warming = warm.touch();
-      if (warming) return warming.then(() => executeReady(request, callPriority, getBatchOperation));
-      return executeReady(request, callPriority, getBatchOperation);
+      if (warming) return warming.then(() => executeReady(request, callPriority, getBatchOperation, claimLead));
+      return executeReady(request, callPriority, getBatchOperation, claimLead);
     } catch (error: unknown) {
+      claimLead?.();
       return Promise.reject(error);
     }
   };
@@ -1937,10 +2044,38 @@ function buildPool(
       if (!Array.isArray(requests)) {
         throw new Error("smart-rpc requestBatch requires an array of requests.");
       }
+      const batchBudget = options.operationBudget?.maxRequests !== undefined
+        ? options.operationBudget
+        : { ...options.operationBudget, maxRequests: Math.max(64, requests.length * 2) };
+      let unstarted = requests.length;
       let operation: Operation | undefined;
-      const getOperation = (): Operation => (operation ??= new Operation(options.operationBudget, timeout));
-      try { return await Promise.allSettled(requests.map((request) => execute(request, getOperation))); }
-      finally { operation?.close(); }
+      const getOperation = (): Operation => {
+        if (!operation) {
+          operation = new Operation(batchBudget, timeout);
+          if (unstarted > 0) operation.reserve(unstarted);
+        }
+        return operation;
+      };
+      const release = (): void => {
+        if (unstarted === 0) return;
+        unstarted -= 1;
+        operation?.release(1);
+      };
+      try {
+        return await Promise.allSettled(
+          requests.map((request) => {
+            let claimed = false;
+            const claimOnce = (): void => {
+              if (claimed) return;
+              claimed = true;
+              release();
+            };
+            return execute(request, getOperation, claimOnce).finally(claimOnce);
+          }),
+        );
+      } finally {
+        operation?.close();
+      }
     }
   };
   return pool;

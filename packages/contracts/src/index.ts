@@ -96,21 +96,123 @@ export const chains: Record<ChainId, Chain> = {
   },
 };
 
-export const tokenList = tokensJson as TokenList;
-export const contracts = contractsJson as Contract[];
+const LOWERCASE_ADDRESS = /^0x[0-9a-f]{40}$/;
 
 const key = (chainId: number, address: string) =>
   `${chainId}_${address.toLowerCase()}`;
 
-const tokensByKey = new Map(
-  tokenList.tokens.map((token) => [key(token.chainId, token.address), token]),
-);
-const contractsByKey = new Map(
-  contracts.map((contract) => [
-    key(contract.chainId, contract.address),
-    contract,
-  ]),
-);
+function getChain(chainId: number): Chain {
+  if (!Object.hasOwn(chains, chainId)) {
+    throw new Error(`Unknown chainId: ${chainId}`);
+  }
+  return chains[chainId as ChainId];
+}
+
+function assertLowercaseAddress(address: string, context: string): void {
+  if (!LOWERCASE_ADDRESS.test(address)) {
+    throw new Error(
+      `Address must be lowercase 20-byte hex (${context}): ${address}`,
+    );
+  }
+}
+
+/** Validates registry invariants and builds lookup maps, throwing on duplicates or malformed entries. */
+export function validateRegistry(
+  list: TokenList,
+  listContracts: readonly Contract[],
+): {
+  tokensByKey: Map<string, Token>;
+  contractsByKey: Map<string, Contract>;
+} {
+  const tokensByKey = new Map<string, Token>();
+  const symbolsByChain = new Map<number, Set<string>>();
+
+  for (const token of list.tokens) {
+    const chain = getChain(token.chainId);
+    assertLowercaseAddress(
+      token.address,
+      `token ${token.chainId}:${token.symbol}`,
+    );
+    const tokenKey = key(token.chainId, token.address);
+    if (tokensByKey.has(tokenKey)) {
+      throw new Error(
+        `Duplicate token (chainId, address): ${token.chainId}:${token.address}`,
+      );
+    }
+    tokensByKey.set(tokenKey, token);
+
+    const upperSymbol = token.symbol.toUpperCase();
+    if (upperSymbol === chain.nativeCurrency.symbol.toUpperCase()) {
+      throw new Error(
+        `Token symbol collides with native currency: ${token.chainId}:${token.symbol}`,
+      );
+    }
+    let seenSymbols = symbolsByChain.get(token.chainId);
+    if (!seenSymbols) {
+      seenSymbols = new Set();
+      symbolsByChain.set(token.chainId, seenSymbols);
+    }
+    if (seenSymbols.has(upperSymbol)) {
+      throw new Error(
+        `Duplicate token (chainId, symbol): ${token.chainId}:${token.symbol}`,
+      );
+    }
+    seenSymbols.add(upperSymbol);
+  }
+
+  const contractsByKey = new Map<string, Contract>();
+  for (const contract of listContracts) {
+    getChain(contract.chainId);
+    assertLowercaseAddress(
+      contract.address,
+      `contract ${contract.chainId}:${contract.name}`,
+    );
+    if (contract.implementation !== undefined) {
+      assertLowercaseAddress(
+        contract.implementation,
+        `contract implementation ${contract.chainId}:${contract.name}`,
+      );
+    }
+    const contractKey = key(contract.chainId, contract.address);
+    if (contractsByKey.has(contractKey)) {
+      throw new Error(
+        `Duplicate contract (chainId, address): ${contract.chainId}:${contract.address}`,
+      );
+    }
+    contractsByKey.set(contractKey, contract);
+
+    if (contract.tokens !== undefined) {
+      if (contract.tokens.length !== 2) {
+        throw new Error(
+          `Pool must list exactly 2 tokens: ${contract.chainId}:${contract.address}`,
+        );
+      }
+      for (const tokenAddress of contract.tokens) {
+        assertLowercaseAddress(
+          tokenAddress,
+          `pool token ${contract.chainId}:${contract.address}`,
+        );
+        if (!tokensByKey.has(key(contract.chainId, tokenAddress))) {
+          throw new Error(
+            `Pool ${contract.chainId}:${contract.address} references unknown token ${tokenAddress}`,
+          );
+        }
+      }
+      if (!(contract.tokens[0] < contract.tokens[1])) {
+        throw new Error(
+          `Pool ${contract.chainId}:${contract.address} tokens out of order: [${contract.tokens[0]}, ${contract.tokens[1]}]`,
+        );
+      }
+    }
+  }
+
+  return { tokensByKey, contractsByKey };
+}
+
+export const tokenList = tokensJson as TokenList;
+export const contracts = contractsJson as Contract[];
+
+const { tokensByKey, contractsByKey } = validateRegistry(tokenList, contracts);
 
 /** Accepts an address in any case. The chain matters: one address can hold different contracts on each. */
 export function getToken(chainId: number, address: string): Token | undefined {
@@ -131,9 +233,10 @@ export function getLogoPath(
   address: string,
   format: LogoFormat = "png",
 ): string | undefined {
+  const chain = getChain(chainId);
   const contract = getContract(chainId, address);
   if (!contract?.logos?.includes(format)) return undefined;
-  return `blockchains/${chains[contract.chainId].slug}/assets/${contract.address}/logo.${format}`;
+  return `blockchains/${chain.slug}/assets/${contract.address}/logo.${format}`;
 }
 
 /** Path inside this package of the ETH or PLS logo. */
@@ -141,7 +244,7 @@ export function getNativeLogoPath(
   chainId: ChainId,
   format: LogoFormat = "png",
 ): string | undefined {
-  const { slug, nativeCurrency } = chains[chainId];
+  const { slug, nativeCurrency } = getChain(chainId);
   if (!nativeCurrency.logos.includes(format)) return undefined;
   return `blockchains/${slug}/info/logo.${format}`;
 }

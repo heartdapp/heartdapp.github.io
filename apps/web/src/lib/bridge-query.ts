@@ -4,8 +4,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { getBlock } from "@wagmi/core";
 import { useMemo } from "react";
-import type { Address, Hash } from "viem";
+import { type Address, getAddress, type Hash } from "viem";
 import { type Config, useConfig } from "wagmi";
 import { isMock } from "../mock/config";
 import { readMockHistory } from "../mock/history";
@@ -15,10 +16,10 @@ import {
   type BridgeTransfer,
   isOpen,
   isStranded,
-  readArrived,
   readBridgeHistory,
   readBridgeStatus,
   readBridgeTerms,
+  readSettled,
 } from "./bridge";
 import { parseAddress } from "./saved-wallets";
 import { setting } from "./settings";
@@ -56,19 +57,23 @@ export function parseSent(text: string, now = Date.now()): SentTransfer[] {
     const isValid =
       account &&
       chain &&
-      /^0x[0-9a-f]{64}$/.test(hash) &&
+      typeof hash === "string" &&
+      /^0x[0-9a-f]{64}$/i.test(hash) &&
       typeof symbol === "string" &&
       typeof arrives === "string" &&
       typeof amount === "number" &&
+      Number.isFinite(amount) &&
       typeof sentAt === "number" &&
+      Number.isFinite(sentAt) &&
       now - sentAt < 2 * DAY_MS;
     if (!isValid) return [];
+    const normalizedHash = hash.toLowerCase() as Hash;
     const to = parseAddress(String(item.to));
     return [
       {
-        key: hash,
+        key: normalizedHash,
         account,
-        hash,
+        hash: normalizedHash,
         from: chain.id,
         symbol,
         arrives,
@@ -82,34 +87,58 @@ export function parseSent(text: string, now = Date.now()): SentTransfer[] {
 
 /** Keeps a transfer that was just sent. A wallet can send it again with a higher fee, under another hash. */
 export function rememberSent(transfer: SentTransfer, replaced?: Hash) {
+  const hash = transfer.hash.toLowerCase() as Hash;
+  const replacedLower = replaced?.toLowerCase();
+  const normalized: SentTransfer = {
+    ...transfer,
+    key: hash,
+    hash,
+    account: getAddress(transfer.account),
+  };
   const others = parseSent(stored.get()).filter(
-    ({ hash }) => hash !== transfer.hash && hash !== replaced,
+    ({ hash: existing }) =>
+      existing.toLowerCase() !== hash &&
+      existing.toLowerCase() !== replacedLower,
   );
-  stored.set(JSON.stringify([transfer, ...others]));
+  stored.set(JSON.stringify([normalized, ...others]));
 }
 
 interface HistoryTransfer extends BridgeTransfer {
-  /** Known to have arrived, so it needs no following. */
-  arrived: boolean;
+  /** Known terminal state from destination batch read, avoiding N per-transfer status calls. */
+  settled?: "arrived" | "failed";
+  /** Offset (chainMs - browserMs) so chain timestamps align with browser clock in `isListed`. */
+  clockOffset?: number;
 }
 
-const historyQuery = (config: Config, chainId: ChainId, account: Address) =>
-  queryOptions({
-    queryKey: ["bridge", "history", chainId, account],
+const historyQuery = (config: Config, chainId: ChainId, account: Address) => {
+  const normalized = getAddress(account);
+  return queryOptions({
+    queryKey: ["bridge", "history", chainId, normalized],
     queryFn: async (): Promise<HistoryTransfer[]> => {
-      const transfers = isMock(config)
-        ? await readMockHistory(config, account, chainId)
-        : await readBridgeHistory(account, chainId);
-      const arrived = await readArrived(config, chainId, transfers);
+      const mock = isMock(config);
+      const [transfers, block] = await Promise.all([
+        mock
+          ? readMockHistory(config, normalized, chainId)
+          : readBridgeHistory(normalized, chainId),
+        mock
+          ? Promise.resolve(undefined)
+          : getBlock(config, { chainId }).catch(() => undefined),
+      ]);
+      const settled = await readSettled(config, chainId, transfers);
+      const clockOffset = block
+        ? Number(block.timestamp) * 1_000 - Date.now()
+        : 0;
       return transfers.map((transfer) => ({
         ...transfer,
-        arrived: arrived.has(transfer.key),
+        settled: settled.get(transfer.key),
+        clockOffset,
       }));
     },
     staleTime: MINUTE_MS,
     refetchInterval: 5 * MINUTE_MS,
     refetchOnWindowFocus: true,
   });
+};
 
 const isSettled = (status: BridgeStatus | undefined) =>
   !!status && !isOpen(status);
@@ -117,7 +146,7 @@ const isSettled = (status: BridgeStatus | undefined) =>
 function useStatusQuery() {
   const config = useConfig();
   const queryClient = useQueryClient();
-  return (transfer: BridgeTransfer) => {
+  return (transfer: BridgeTransfer & { clockOffset?: number }) => {
     const queryKey = ["bridge", "status", transfer.key];
     return queryOptions({
       queryKey,
@@ -129,8 +158,15 @@ function useStatusQuery() {
           queryClient.invalidateQueries({ queryKey: ["portfolio"] });
         return status;
       },
-      refetchInterval: ({ state: { data } }) => {
+      refetchInterval: ({ state: { data, error } }) => {
         if (isSettled(data)) return false;
+        // Stop 12s polling when status query fails without data; user can retry explicitly.
+        if (error && !data) return false;
+        const now = Date.now() + (transfer.clockOffset ?? 0);
+        const age = Math.max(0, now - transfer.sentAt);
+        // Back off rapid polling on stale/abandoned transfers older than 24h or errored refetches.
+        if (error || (age >= DAY_MS && data?.stage !== "ready"))
+          return 5 * MINUTE_MS;
         // Waits for a person, not for the bridge.
         return data?.stage === "ready" ? MINUTE_MS : 12_000;
       },
@@ -147,16 +183,21 @@ export interface FollowedTransfer {
   transfer: SentTransfer;
   /** Missing while it isn't known. */
   status: BridgeStatus | undefined;
+  /** True when reading this transfer's status failed, so old unclaimed transfers aren't silently hidden. */
+  failed?: boolean;
 }
 
 /** Whether a transfer has something left to say. What arrived is in a balance, and what never left still is. */
 export const isListed = (
-  { transfer, status }: FollowedTransfer,
+  { transfer, status, failed }: FollowedTransfer,
   now = Date.now(),
 ) =>
   status && isOpen(status)
     ? true
-    : (!status || status.stage === "failed") && now - transfer.sentAt < DAY_MS;
+    : failed && !status
+      ? true
+      : (!status || status.stage === "failed") &&
+        now - transfer.sentAt < DAY_MS;
 
 /** The transfers still on their way or waiting to be claimed, and those that failed today. The newest is first. */
 export function useBridgeTransfers(accounts: Address[]) {
@@ -164,7 +205,10 @@ export function useBridgeTransfers(accounts: Address[]) {
   const text = stored.use();
   const sent = useMemo(() => parseSent(text), [text]);
   const statusQuery = useStatusQuery();
-  const reads = accounts.flatMap((account) =>
+  const normalizedAccounts = [
+    ...new Set(accounts.map((account) => getAddress(account))),
+  ];
+  const reads = normalizedAccounts.flatMap((account) =>
     portfolioChains.map(({ id }) => ({ account, chainId: id })),
   );
   const histories = useQueries({
@@ -173,35 +217,81 @@ export function useBridgeTransfers(accounts: Address[]) {
     ),
   });
 
+  const sentForAccounts = sent.filter(({ account }) =>
+    normalizedAccounts.includes(account),
+  );
+  const sentHashes = new Set(
+    sentForAccounts.map(({ hash }) => hash.toLowerCase()),
+  );
   const indexed = histories.flatMap(({ data = [] }, index) => {
     const account = reads[index]?.account;
-    return account ? data.map((transfer) => ({ ...transfer, account })) : [];
+    if (!account) return [];
+    return data.map((transfer) => ({
+      ...transfer,
+      account,
+      // Never let untrusted subgraph hide a recently locally-sent transfer as arrived without receipt verification.
+      settled: sentHashes.has(transfer.hash.toLowerCase())
+        ? undefined
+        : transfer.settled,
+    }));
   });
-  const hashes = new Set(indexed.map(({ hash }) => hash));
+  const hashes = new Set(indexed.map(({ hash }) => hash.toLowerCase()));
   const all = [
-    ...sent
-      .filter(
-        ({ account, hash }) => accounts.includes(account) && !hashes.has(hash),
-      )
-      .map((transfer) => ({ ...transfer, arrived: false })),
+    ...sentForAccounts
+      .filter(({ hash }) => !hashes.has(hash.toLowerCase()))
+      .map((transfer) => ({
+        ...transfer,
+        settled: undefined as "arrived" | "failed" | undefined,
+        clockOffset: 0,
+      })),
     ...indexed,
   ];
-  const open = all.filter(({ arrived }) => !arrived);
+  const open = all.filter(({ settled }) => !settled);
   const statuses = useQueries({ queries: open.map(statusQuery) });
 
-  const followed = all.map((transfer): FollowedTransfer => {
-    const status = transfer.arrived
-      ? ({ stage: "arrived" } as const)
-      : statuses[open.indexOf(transfer)]?.data;
-    return { transfer, status };
+  const followed = all.map((entry) => {
+    if (entry.settled === "arrived") {
+      return {
+        item: {
+          transfer: entry,
+          status: { stage: "arrived" } as const,
+        } satisfies FollowedTransfer,
+        clockOffset: entry.clockOffset ?? 0,
+      };
+    }
+    if (entry.settled === "failed") {
+      return {
+        item: {
+          transfer: entry,
+          status: { stage: "failed" } as const,
+        } satisfies FollowedTransfer,
+        clockOffset: entry.clockOffset ?? 0,
+      };
+    }
+    const query = statuses[open.indexOf(entry)];
+    return {
+      item: {
+        transfer: entry,
+        status: query?.data,
+        failed: Boolean(query?.isError && !query.data),
+      } satisfies FollowedTransfer,
+      clockOffset: entry.clockOffset ?? 0,
+    };
   });
+  const browserNow = Date.now();
   return {
     transfers: followed
-      .filter((one) => isListed(one))
+      .filter(({ item, clockOffset }) =>
+        isListed(item, browserNow + clockOffset),
+      )
+      .map(({ item }) => item)
       .sort((a, b) => b.transfer.sentAt - a.transfer.sentAt),
-    failed: histories.some(({ isError, data }) => isError && !data),
+    failed:
+      histories.some(({ isError, data }) => isError && !data) ||
+      statuses.some(({ isError, data }) => isError && !data),
     retry: () => {
       for (const query of histories) if (query.isError) query.refetch();
+      for (const query of statuses) if (query.isError) query.refetch();
     },
   };
 }

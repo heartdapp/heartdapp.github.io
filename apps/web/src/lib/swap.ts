@@ -2,6 +2,7 @@ import { contracts } from "@heartdapp/contracts";
 import {
   type Config,
   getBlock,
+  getBlockNumber,
   multicall,
   simulateContract,
 } from "@wagmi/core";
@@ -15,11 +16,13 @@ import {
   type Hash,
   type Hex,
   parseAbi,
+  zeroAddress,
 } from "viem";
 import { type AllowStep, allow } from "./allowance";
+import { isSlippage } from "./slippage";
 import { pairAbi, portfolioChains, v3Abi } from "./snapshot";
 import type { ChainId, TokenBalance } from "./transfer";
-import { switchTo, writeContract } from "./wallet";
+import { checkActiveAccount, switchTo, writeContract } from "./wallet";
 
 /*
  * Swaps on one chain, made directly on its exchanges: Uniswap on Ethereum, PulseX and 9mm on PulseChain. The
@@ -27,11 +30,15 @@ import { switchTo, writeContract } from "./wallet";
  * the exchange's own router, however many pools it goes through.
  */
 
+/** Maximum allowed price impact before a swap is refused as a mistake. */
+export const TOO_MUCH = 0.5;
+
 /** Only the functions used here. tests/abis.test.ts compares them with the contracts. */
 export const swapAbis = {
   router: parseAbi([
     "function multicall(uint256 deadline, bytes[] data) payable returns (bytes[])",
     "function unwrapWETH9(uint256 amountMinimum, address recipient) payable",
+    "function sweepToken(address token, uint256 amountMinimum, address recipient) payable",
     "function refundETH() payable",
   ]),
   v3Router: parseAbi([
@@ -51,13 +58,17 @@ export const swapAbis = {
   v3Pool: parseAbi(["function liquidity() view returns (uint128)"]),
 };
 
-interface Exchange {
+export interface Exchange {
   /** Its pools' names in packages/contracts start with this. */
   name: "Uniswap" | "PulseX" | "9mm";
   chainId: ChainId;
   router: Address;
   /** Works out what V3 pools pay, which takes more than their price. */
   quoter?: Address;
+  /** Whether the quoter supports mixed V2+V3 paths using `V2_IN_PATH`. */
+  mixedQuoter?: boolean;
+  /** Which router ABI encodes V1/V2 hops on this exchange. */
+  v2Style: "uniswap" | "pulsex";
   /** What its V2 pools keep of each swap, in millionths. V3 pools each have a fee of their own. */
   pairFee: number;
 }
@@ -68,12 +79,15 @@ export const EXCHANGES: Exchange[] = [
     chainId: 1,
     router: "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45",
     quoter: "0x84e44095eebfec7793cd7d5b57b7e401d7f1ca2e",
+    mixedQuoter: true,
+    v2Style: "uniswap",
     pairFee: 3_000,
   },
   {
     name: "PulseX",
     chainId: 369,
     router: "0xda9aba4eacf54e0273f56dffee6b8f1e20b23bba",
+    v2Style: "pulsex",
     pairFee: 2_900,
   },
   {
@@ -81,6 +95,8 @@ export const EXCHANGES: Exchange[] = [
     chainId: 369,
     router: "0xa9444246d80d6e3496c9242395213b4f22226a59",
     quoter: "0x500260dd7c27ece20b89ea0808d05a13cf867279",
+    mixedQuoter: false,
+    v2Style: "uniswap",
     pairFee: 0,
   },
 ];
@@ -93,6 +109,11 @@ export interface SwapPool {
   fee: number;
 }
 
+const isPoolVersion = (
+  value: string | undefined,
+): value is SwapPool["version"] =>
+  value === "V1" || value === "V2" || value === "V3";
+
 /** The pools of an exchange. */
 export const poolsOf = ({ name, chainId, pairFee }: Exchange): SwapPool[] =>
   contracts.flatMap((contract) => {
@@ -100,9 +121,10 @@ export const poolsOf = ({ name, chainId, pairFee }: Exchange): SwapPool[] =>
     if (contract.chainId !== chainId || contract.type !== "pool" || !tokens)
       return [];
     const [exchange, version] = contract.name.split(" ");
-    return exchange === name
-      ? [{ address, tokens, fee, version: version as SwapPool["version"] }]
-      : [];
+    if (exchange !== name || !isPoolVersion(version)) return [];
+    // V3 pools must declare an explicit fee; V1/V2 pools must not have a V3 fee mismatch.
+    if ((version === "V3") !== (contract.fee !== undefined)) return [];
+    return [{ address, tokens, fee, version }];
   });
 
 const POOLS = new Map(EXCHANGES.map((one) => [one, poolsOf(one)]));
@@ -120,8 +142,12 @@ export interface SwapHop {
 const MAX_HOPS = 4;
 const MILLION = 1_000_000n;
 
-const across = ({ tokens: [token0, token1] }: SwapPool, from: Address) =>
-  from === token0 ? token1 : from === token1 ? token0 : undefined;
+const across = ({ tokens: [token0, token1] }: SwapPool, from: Address) => {
+  const lower = from.toLowerCase();
+  if (lower === token0.toLowerCase()) return token1;
+  if (lower === token1.toLowerCase()) return token0;
+  return undefined;
+};
 
 /** The token that pools know something by. ETH and PLS trade as WETH and WPLS. */
 const tradedAs = ({
@@ -134,19 +160,21 @@ const tradedAs = ({
 const reached = new Map<string, Set<Address>>();
 /** Every token that one can be swapped for, without the token itself. */
 function reachableFrom(chainId: ChainId, from: Address): Set<Address> {
-  const key = `${chainId} ${from}`;
+  const normalized = from.toLowerCase();
+  const key = `${chainId} ${normalized}`;
   const known = reached.get(key);
   if (known) return known;
   const all = new Set<Address>();
   for (const exchange of exchangesOn(chainId)) {
-    const seen = new Set([from]);
-    let edge = [from];
+    const seen = new Set([normalized]);
+    let edge: Address[] = [from];
     for (let hop = 0; hop < MAX_HOPS; hop += 1) {
       edge = edge.flatMap((token) =>
         (POOLS.get(exchange) ?? []).flatMap((pool) => {
           const next = across(pool, token);
-          if (!next || seen.has(next)) return [];
-          seen.add(next);
+          const nextLower = next?.toLowerCase();
+          if (!next || !nextLower || seen.has(nextLower)) return [];
+          seen.add(nextLower);
           all.add(next);
           return [next];
         }),
@@ -158,9 +186,14 @@ function reachableFrom(chainId: ChainId, from: Address): Set<Address> {
 }
 
 /** Whether there are pools between two tokens. ETH and WETH are the same to them, so those only wrap. */
-export const canSwap = (from: TokenBalance, to: TokenBalance) =>
-  from.chainId === to.chainId &&
-  reachableFrom(from.chainId, tradedAs(from)).has(tradedAs(to));
+export const canSwap = (from: TokenBalance, to: TokenBalance) => {
+  if (from.chainId !== to.chainId) return false;
+  const target = tradedAs(to).toLowerCase();
+  for (const candidate of reachableFrom(from.chainId, tradedAs(from))) {
+    if (candidate.toLowerCase() === target) return true;
+  }
+  return false;
+};
 
 /** Whether a token can be swapped for anything at all. */
 export const isTraded = (held: TokenBalance) =>
@@ -226,7 +259,7 @@ const bestFirst = (a: SwapRoute, b: SwapRoute) => {
 };
 
 const facing = ({ pool, from }: SwapHop, [reserve0, reserve1]: Reserves) =>
-  from === pool.tokens[0]
+  from.toLowerCase() === pool.tokens[0].toLowerCase()
     ? ([reserve0, reserve1] as const)
     : ([reserve1, reserve0] as const);
 
@@ -238,23 +271,102 @@ export function routesOn(
   { from, to, amount }: { from: Address; to: Address; amount: bigint },
 ): SwapRoute[] {
   const routes: SwapRoute[] = [];
+  const fromLower = from.toLowerCase();
+  const toLower = to.toLowerCase();
   const walk = (token: Address, held: bigint, hops: SwapHop[]) => {
     for (const pool of pools) {
       const next = across(pool, token);
       const known = reserves.get(pool.address);
       const isLast = hops.length === MAX_HOPS - 1;
-      if (!next || !known || (isLast && next !== to)) continue;
-      if (next === from || hops.some((hop) => hop.to === next)) continue;
+      const nextLower = next?.toLowerCase();
+      if (!next || !nextLower || !known || (isLast && nextLower !== toLower))
+        continue;
+      if (
+        nextLower === fromLower ||
+        hops.some((hop) => hop.to.toLowerCase() === nextLower)
+      )
+        continue;
       const hop = { pool, from: token, to: next };
       const out = outOf(held, facing(hop, known), pool.fee);
       if (out === 0n) continue;
       const path = [...hops, hop];
-      if (next === to) routes.push({ exchange, hops: path, amountOut: out });
+      if (nextLower === toLower)
+        routes.push({ exchange, hops: path, amountOut: out });
       else walk(next, out, path);
     }
   };
   walk(from, amount, []);
   return routes.sort(bestFirst);
+}
+
+/** Finds fallback candidate routes through initialized V3 pools whose active tick has `liquidity === 0n`. */
+function fallbackRoutesOn(
+  exchange: Exchange,
+  pools: SwapPool[],
+  eligible: ReadonlySet<Address>,
+  { from, to }: { from: Address; to: Address },
+): SwapRoute[] {
+  const routes: SwapRoute[] = [];
+  const fromLower = from.toLowerCase();
+  const toLower = to.toLowerCase();
+  const walk = (token: Address, hops: SwapHop[]) => {
+    for (const pool of pools) {
+      if (!eligible.has(pool.address)) continue;
+      if (!exchange.mixedQuoter && pool.version !== "V3") continue;
+      const next = across(pool, token);
+      const nextLower = next?.toLowerCase();
+      const isLast = hops.length === MAX_HOPS - 1;
+      if (!next || !nextLower || (isLast && nextLower !== toLower)) continue;
+      if (
+        nextLower === fromLower ||
+        hops.some((hop) => hop.to.toLowerCase() === nextLower)
+      )
+        continue;
+      const path = [...hops, { pool, from: token, to: next }];
+      if (nextLower === toLower) {
+        if (path.some((hop) => hop.pool.version === "V3")) {
+          routes.push({ exchange, hops: path, amountOut: 0n });
+        }
+      } else {
+        walk(next, path);
+      }
+    }
+  };
+  walk(from, []);
+  return routes.sort((a, b) => a.hops.length - b.hops.length);
+}
+
+const routeKey = ({ exchange, hops }: Pick<SwapRoute, "exchange" | "hops">) =>
+  `${exchange.name}:${hops.map(({ pool, from, to }) => `${pool.address}:${from}:${to}`).join(">")}`;
+
+/** Selects up to `limit` V3 routes while preventing a single narrow V3 pool from taking every slot. */
+function selectDiverseV3Routes(
+  routes: SwapRoute[],
+  limit: number,
+): SwapRoute[] {
+  const chosen: SwapRoute[] = [];
+  const poolUses = new Map<Address, number>();
+  const deferred: SwapRoute[] = [];
+
+  for (const route of routes) {
+    if (chosen.length >= limit) break;
+    const v3Pools = route.hops
+      .filter(({ pool }) => pool.version === "V3")
+      .map(({ pool }) => pool.address);
+    const crowded = v3Pools.some((addr) => (poolUses.get(addr) ?? 0) >= 2);
+    if (crowded) {
+      deferred.push(route);
+      continue;
+    }
+    chosen.push(route);
+    for (const addr of v3Pools)
+      poolUses.set(addr, (poolUses.get(addr) ?? 0) + 1);
+  }
+  for (const route of deferred) {
+    if (chosen.length >= limit) break;
+    chosen.push(route);
+  }
+  return chosen;
 }
 
 /** A V2 pool's place in a path for a quoter that knows both kinds. */
@@ -311,90 +423,208 @@ export const isRevert = (error: unknown) =>
   error instanceof BaseError &&
   !!error.walk((cause) => cause instanceof ContractFunctionRevertedError);
 
+const PRICE_MOVED_REASONS =
+  /too little received|insufficient[_ ]output[_ ]amount|insufficient w(?:eth9|pls)|transaction too old|expired|price slippage|too much requested/i;
+
+/** Whether a revert came from slippage or deadline checks rather than balance/allowance/token restrictions. */
+export function isPriceMovedRevert(error: unknown): boolean {
+  if (!(error instanceof BaseError)) return false;
+  const reverted = error.walk(
+    (cause) => cause instanceof ContractFunctionRevertedError,
+  );
+  if (!(reverted instanceof ContractFunctionRevertedError)) return false;
+  const text = [
+    reverted.reason,
+    reverted.shortMessage,
+    reverted.data?.errorName,
+    error.shortMessage,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return PRICE_MOVED_REASONS.test(text);
+}
+
 /** Finds the best price. Nothing, when the pools can't take that much. */
 export async function readSwapQuote(
   config: Config,
   { from, to, amount }: SwapWish,
+  options?: { exchange?: Exchange },
 ): Promise<SwapQuote | undefined> {
   const { chainId } = from;
-  if (!canSwap(from, to)) return undefined;
-  const ask = (contracts: ContractFunctionParameters[]) =>
-    multicall(config, { chainId, contracts, batchSize: 0 });
+  if (amount <= 0n || !canSwap(from, to)) return undefined;
 
-  const exchanges = exchangesOn(chainId);
+  const exchanges = options?.exchange
+    ? exchangesOn(chainId).filter((one) => one.name === options.exchange?.name)
+    : exchangesOn(chainId);
   const pools = exchanges.flatMap((exchange) => POOLS.get(exchange) ?? []);
-  const states = await ask(
-    pools.flatMap(({ address, version }): ContractFunctionParameters[] =>
-      version === "V3"
-        ? [
-            { address, abi: v3Abi, functionName: "slot0" },
-            { address, abi: swapAbis.v3Pool, functionName: "liquidity" },
-          ]
-        : [{ address, abi: pairAbi, functionName: "getReserves" }],
+  if (pools.length === 0) return undefined;
+
+  // Pin pool state reads and all isolated V3 quoter calls to the exact same block.
+  const blockNumber = await getBlockNumber(config, { chainId });
+  const states: unknown[] = await multicall(config, {
+    chainId,
+    blockNumber,
+    allowFailure: false,
+    batchSize: 0,
+    contracts: pools.flatMap(
+      ({ address, version }): ContractFunctionParameters[] =>
+        version === "V3"
+          ? [
+              { address, abi: v3Abi, functionName: "slot0" },
+              { address, abi: swapAbis.v3Pool, functionName: "liquidity" },
+            ]
+          : [{ address, abi: pairAbi, functionName: "getReserves" }],
     ),
-  );
-  if (states.every(({ status }) => status === "failure"))
-    throw new Error("No pool answered");
+  });
+
   const reserves = new Map<Address, Reserves>();
+  const sqrtPrices = new Map<Address, bigint>();
+  const initializedPools = new Set<Address>();
   let next = 0;
   for (const { address, version } of pools) {
-    const state = states[next]?.result as [bigint, bigint] | undefined;
+    const state = states[next] as readonly bigint[] | undefined;
     next += 1;
     if (version === "V3") {
-      const liquidity = states[next]?.result as bigint | undefined;
+      const liquidity = states[next] as bigint | undefined;
       next += 1;
-      if (state && liquidity !== undefined)
-        reserves.set(address, virtualReserves(state[0], liquidity));
-    } else if (state) reserves.set(address, [state[0], state[1]]);
+      const sqrtPriceX96 = state?.[0];
+      if (sqrtPriceX96 !== undefined && sqrtPriceX96 > 0n) {
+        sqrtPrices.set(address, sqrtPriceX96);
+        initializedPools.add(address);
+        if (liquidity !== undefined && liquidity > 0n) {
+          reserves.set(address, virtualReserves(sqrtPriceX96, liquidity));
+        }
+      }
+    } else if (state && state[0] !== undefined && state[1] !== undefined) {
+      reserves.set(address, [state[0], state[1]]);
+      if (state[0] > 0n && state[1] > 0n) initializedPools.add(address);
+    }
   }
 
   const wish = { from: tradedAs(from), to: tradedAs(to), amount };
-  const routes = exchanges.flatMap((exchange) =>
-    routesOn(exchange, POOLS.get(exchange) ?? [], reserves, wish).slice(
-      0,
-      // Without V3 pools, the estimate is exact.
-      exchange.quoter ? QUOTED : 1,
-    ),
-  );
-  const unsure = routes.filter(({ exchange }) => exchange.quoter);
-  const quoted = unsure.length
-    ? await ask(
-        unsure.map(({ exchange, hops }) => ({
-          address: exchange.quoter as Address,
-          abi: swapAbis.quoter,
-          functionName: "quoteExactInput",
-          args: [encodePath(hops), amount],
-        })),
-      )
-    : [];
-  // A quoter refuses what can't be swapped. Anything else means that it wasn't reached.
-  const unanswered = quoted.find(({ error }) => error && !isRevert(error));
-  if (unanswered) throw unanswered.error;
-  const exact = routes.flatMap((route): SwapRoute[] => {
-    if (!route.exchange.quoter) return [route];
-    const answer = quoted[unsure.indexOf(route)]?.result as
-      | [bigint, bigint[]]
-      | undefined;
-    if (!answer) return [];
-    const [amountOut, prices] = answer;
-    return prices.some(isExhausted) || amountOut === 0n
-      ? []
-      : [{ ...route, amountOut }];
-  });
+  const exactV2: SwapRoute[] = [];
+  const primaryV3: SwapRoute[] = [];
+  const fallbackV3: SwapRoute[] = [];
+  const selectedKeys = new Set<string>();
 
-  const [best] = exact.sort(bestFirst);
+  for (const exchange of exchanges) {
+    const exchangePools = POOLS.get(exchange) ?? [];
+    const active = routesOn(exchange, exchangePools, reserves, wish);
+    // Pure V1/V2 routes have exact `outOf` outputs; keep the best one directly so narrow V3 LPs never starve V2.
+    const bestPureV2 = active.find(({ hops }) =>
+      hops.every(({ pool }) => pool.version !== "V3"),
+    );
+    if (bestPureV2) exactV2.push(bestPureV2);
+
+    if (!exchange.quoter) continue;
+
+    const v3Candidates = active.filter(({ hops }) => {
+      const hasV3 = hops.some(({ pool }) => pool.version === "V3");
+      if (!hasV3) return false;
+      return (
+        exchange.mixedQuoter || hops.every(({ pool }) => pool.version === "V3")
+      );
+    });
+    const picked = selectDiverseV3Routes(v3Candidates, QUOTED);
+    for (const route of picked) {
+      selectedKeys.add(routeKey(route));
+      primaryV3.push(route);
+    }
+
+    // Keep initialized `liquidity === 0n` V3 pools as fallback candidates for the quoter.
+    const hasZeroLiquidityV3 = exchangePools.some(
+      ({ address, version }) =>
+        version === "V3" &&
+        initializedPools.has(address) &&
+        !reserves.has(address),
+    );
+    if (hasZeroLiquidityV3) {
+      const candidates = fallbackRoutesOn(
+        exchange,
+        exchangePools,
+        initializedPools,
+        wish,
+      ).filter((route) => !selectedKeys.has(routeKey(route)));
+      const freeSlots = Math.max(0, QUOTED - picked.length);
+      for (const route of candidates.slice(0, freeSlots)) {
+        selectedKeys.add(routeKey(route));
+        primaryV3.push(route);
+      }
+      for (const route of candidates.slice(freeSlots, freeSlots + QUOTED)) {
+        fallbackV3.push(route);
+      }
+    }
+  }
+
+  /** Quotes each V3 route in an isolated `eth_call` at the pinned block (never gas-sharing Multicall3). */
+  const quoteIsolated = async (
+    candidates: SwapRoute[],
+  ): Promise<SwapRoute[]> => {
+    if (candidates.length === 0) return [];
+    const settled = await Promise.all(
+      candidates.map(async (route) => {
+        try {
+          const { result } = await simulateContract(config, {
+            chainId,
+            blockNumber,
+            account: zeroAddress,
+            address: route.exchange.quoter as Address,
+            abi: swapAbis.quoter,
+            functionName: "quoteExactInput",
+            args: [encodePath(route.hops), amount],
+          });
+          return { route, result };
+        } catch (error) {
+          if (isRevert(error)) return { route, result: undefined };
+          throw error;
+        }
+      }),
+    );
+    return settled.flatMap(({ route, result }): SwapRoute[] => {
+      if (!result) return [];
+      const [amountOut, prices] = result;
+      return prices.some(isExhausted) || amountOut === 0n
+        ? []
+        : [{ ...route, amountOut }];
+    });
+  };
+
+  let quotedV3 = await quoteIsolated(primaryV3);
+  if (quotedV3.length === 0 && fallbackV3.length > 0) {
+    quotedV3 = await quoteIsolated(fallbackV3);
+  }
+
+  const [best] = [...exactV2, ...quotedV3].sort(bestFirst);
   if (!best) return undefined;
+
   let kept = 1;
   let atPrice = Number(amount);
   for (const hop of best.hops) {
-    const [reserveIn, reserveOut] = facing(
-      hop,
-      reserves.get(hop.pool.address) ?? [0n, 0n],
-    );
     kept *= 1 - hop.pool.fee / 1e6;
-    atPrice *= Number(reserveOut) / Number(reserveIn);
+    if (hop.pool.version === "V3") {
+      const sqrtPriceX96 = sqrtPrices.get(hop.pool.address);
+      if (!sqrtPriceX96 || sqrtPriceX96 === 0n) {
+        atPrice = 0;
+        break;
+      }
+      const rawPrice = (Number(sqrtPriceX96) / 2 ** 96) ** 2;
+      atPrice *=
+        hop.from.toLowerCase() === hop.pool.tokens[0].toLowerCase()
+          ? rawPrice
+          : 1 / rawPrice;
+    } else {
+      const [reserveIn, reserveOut] = facing(
+        hop,
+        reserves.get(hop.pool.address) ?? [0n, 0n],
+      );
+      atPrice *= Number(reserveOut) / Number(reserveIn);
+    }
   }
-  const impact = 1 - Number(best.amountOut) / (atPrice * kept);
+  const denominator = atPrice * kept;
+  const impact =
+    Number.isFinite(denominator) && denominator > 0
+      ? Math.max(0, 1 - Number(best.amountOut) / denominator)
+      : 1;
   return {
     ...best,
     chainId,
@@ -402,12 +632,14 @@ export async function readSwapQuote(
     to,
     amountIn: amount,
     fee: 1 - kept,
-    impact: Math.max(0, impact),
+    impact,
   };
 }
 
 /** The least a swap may pay with a slippage setting, which is a percentage with up to four decimals. */
 export function minimumOf(amountOut: bigint, slippage: string): bigint {
+  if (!isSlippage(slippage)) throw new Error(`Invalid slippage: ${slippage}`);
+  if (amountOut < 0n) throw new Error("Amount must be non-negative");
   const parts = BigInt(Math.round(Number(slippage) * 10_000));
   return (amountOut * (MILLION - parts)) / MILLION;
 }
@@ -435,6 +667,15 @@ export function swapCalls(
     else runs.push([hop]);
   }
   const { router, v3Router, uniswapRouter, pulseXRouter } = swapAbis;
+  const swept = new Set<string>();
+  const sweepTokens: Address[] = [];
+  const collectSweep = (token: Address) => {
+    const lower = token.toLowerCase();
+    if (swept.has(lower)) return;
+    swept.add(lower);
+    sweepTokens.push(token);
+  };
+
   const calls = runs.map((run, index): Hex => {
     const amount = index === 0 ? amountIn : ALL_OF_IT;
     const isLast = index === runs.length - 1;
@@ -444,7 +685,13 @@ export function swapCalls(
     const recipient = isLast && to.token ? account : exchange.router;
     const [first] = run;
     if (!first) throw new Error("No pools");
-    if (first.pool.version === "V3")
+    if (first.pool.version === "V3") {
+      // Any intermediate ERC-20 custodied by the router entering a V3 hop could remain unspent on a partial fill.
+      if (index > 0) collectSweep(first.from);
+      for (let hopIndex = 1; hopIndex < run.length; hopIndex += 1) {
+        const hop = run[hopIndex];
+        if (hop) collectSweep(hop.from);
+      }
       return encodeFunctionData({
         abi: v3Router,
         functionName: "exactInput",
@@ -457,9 +704,10 @@ export function swapCalls(
           },
         ],
       });
+    }
     const path = [first.from, ...run.map((hop) => hop.to)];
     const args = [amount, least, path, recipient] as const;
-    if (from.chainId === 1)
+    if (exchange.v2Style === "uniswap")
       return encodeFunctionData({
         abi: uniswapRouter,
         functionName: "swapExactTokensForTokens",
@@ -485,6 +733,15 @@ export function swapCalls(
   // Whatever a pool didn't take would stay behind.
   if (!from.token)
     calls.push(encodeFunctionData({ abi: router, functionName: "refundETH" }));
+  for (const token of sweepTokens) {
+    calls.push(
+      encodeFunctionData({
+        abi: router,
+        functionName: "sweepToken",
+        args: [token, 0n, account],
+      }),
+    );
+  }
   return calls;
 }
 
@@ -492,21 +749,73 @@ export function swapCalls(
 export async function sendSwap(
   config: Config,
   account: Address,
-  { quote, minimum }: { quote: SwapQuote; minimum: bigint },
+  {
+    quote,
+    minimum,
+    slippage,
+    maxImpact,
+  }: {
+    quote: SwapQuote;
+    minimum: bigint;
+    slippage?: string;
+    maxImpact?: number;
+  },
   onStep: (step: SwapStep) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<Hash> {
+  if (quote.amountIn <= 0n) throw new Error("Amount must be greater than zero");
+  if (minimum <= 0n || minimum > quote.amountOut) {
+    throw new Error("Invalid minimum output amount");
+  }
+  const impactLimit =
+    maxImpact ?? (slippage !== undefined ? TOO_MUCH : undefined);
+  if (impactLimit !== undefined && quote.impact > impactLimit) {
+    throw new Error("Price impact too high");
+  }
+  signal?.throwIfAborted();
+
+  let activeQuote = quote;
+  let activeMinimum = minimum;
   const { chainId, exchange, from, amountIn } = quote;
   const { router } = exchange;
-  if (from.token)
-    await allow(
+  const approved = from.token
+    ? await allow(
+        config,
+        account,
+        { chainId, token: from.token, spender: router, amount: amountIn },
+        onStep,
+        signal,
+      )
+    : false;
+  signal?.throwIfAborted();
+
+  // After waiting for an approval tx, verify the connected account and re-quote freshness on the same router.
+  if (approved) {
+    checkActiveAccount(config, account);
+    const fresh = await readSwapQuote(
       config,
-      account,
-      { chainId, token: from.token, spender: router, amount: amountIn },
-      onStep,
+      { from: quote.from, to: quote.to, amount: quote.amountIn },
+      { exchange },
     );
+    signal?.throwIfAborted();
+    if (!fresh || fresh.amountOut < minimum || fresh.impact > TOO_MUCH) {
+      throw new PriceMoved("The price moved");
+    }
+    if (slippage !== undefined && isSlippage(slippage)) {
+      const freshMin = minimumOf(fresh.amountOut, slippage);
+      if (freshMin > activeMinimum) activeMinimum = freshMin;
+    } else if (fresh.amountOut > quote.amountOut) {
+      const tightened = (fresh.amountOut * minimum) / quote.amountOut;
+      if (tightened > activeMinimum) activeMinimum = tightened;
+    }
+    if (activeMinimum > fresh.amountOut) activeMinimum = fresh.amountOut;
+    activeQuote = fresh;
+  }
+
   onStep("send");
   // The router goes by the chain's time, and a computer's clock can be wrong.
   const { timestamp } = await getBlock(config, { chainId });
+  signal?.throwIfAborted();
   // Run without sending first, so a swap that would fail never reaches the wallet.
   const { request } = await simulateContract(config, {
     account,
@@ -514,13 +823,18 @@ export async function sendSwap(
     address: router,
     abi: swapAbis.router,
     functionName: "multicall",
-    args: [timestamp + DEADLINE_SECONDS, swapCalls(quote, account, minimum)],
+    args: [
+      timestamp + DEADLINE_SECONDS,
+      swapCalls(activeQuote, account, activeMinimum),
+    ],
     value: from.token ? 0n : amountIn,
   }).catch((error: unknown) => {
-    throw isRevert(error)
+    throw isPriceMovedRevert(error)
       ? new PriceMoved("The price moved", { cause: error })
       : error;
   });
-  await switchTo(config, chainId);
+  signal?.throwIfAborted();
+  await switchTo(config, chainId, account);
+  signal?.throwIfAborted();
   return writeContract(config, request);
 }

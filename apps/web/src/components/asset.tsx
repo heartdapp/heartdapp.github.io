@@ -1,25 +1,39 @@
 import type { CSSProperties } from "react";
 import { useTranslate } from "../i18n";
+import { BRIDGE_ROUTES, otherChain } from "../lib/bridge";
 import { useFormat } from "../lib/format";
 import { denomination } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
 import { tokenInfo } from "../lib/token-info";
-import { assetOf, type ChainAmount, type Holding } from "../lib/valuation";
+import { type ChainAmount, type Holding, isBridged } from "../lib/valuation";
 import { LockIcon } from "./icons";
 import { RollingNumber } from "./rolling-text";
 
 export const chainName = (chainId: number) =>
   portfolioChains.find(({ id }) => id === chainId)?.name;
 
+/** The chain a bridged copy came from, derived from bridge routes rather than assuming 2 chains. */
+export function bridgedOrigin(
+  chainId: number,
+  symbol: string,
+): number | undefined {
+  if (!isBridged(chainId, symbol)) return undefined;
+  return BRIDGE_ROUTES.find(
+    (route) =>
+      otherChain(route.from) === chainId &&
+      route.arrives === symbol &&
+      route.by !== "transfer",
+  )?.from;
+}
+
 /** Which chain a token is on. For a copy the bridge made, also where it came from. */
 export function useTokenPlace() {
   const t = useTranslate();
   return ({ chainId, symbol }: Pick<ChainAmount, "chainId" | "symbol">) => {
     const network = chainName(chainId) ?? "";
-    const origin = portfolioChains.find(({ id }) => id !== chainId)?.name;
-    return assetOf(symbol) === symbol || !origin
-      ? network
-      : t("fromNetwork", { network, origin });
+    const originId = bridgedOrigin(chainId, symbol);
+    const origin = originId !== undefined ? chainName(originId) : undefined;
+    return !origin ? network : t("fromNetwork", { network, origin });
   };
 }
 

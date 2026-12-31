@@ -41,6 +41,14 @@ describe("the keypad", () => {
       "1.123456",
     );
   });
+
+  it("caps significant digits at 15 so float64 display matches exact parseUnits", () => {
+    expect(press("999999999999999", hex)).toBe("999999999999999");
+    expect(press("9999999999999999", hex)).toBe("999999999999999");
+    expect(typeAmount("0", "10000000000000001", hex)).toBe("0");
+    expect(typeAmount("0", "10000000000.12345678", hex)).toBe("0");
+    expect(typeAmount("0", "10000000000.1234", hex)).toBe("10000000000.1234");
+  });
 });
 
 describe("typing and pasting", () => {
@@ -102,6 +110,31 @@ describe("an amount's value", () => {
         expect(amountText(amountValue({ text }, units), units)).toBe(text);
     },
   );
+  it("never emits scientific notation or throws on huge USD amounts or extreme prices", () => {
+    // 22-digit USD input (>= 1e21) must not crash parseUnits.
+    expect(
+      amountValue({ text: "1000000000000000000000" }, inDollars(6, 1)),
+    ).toBe(10n ** 27n);
+    // Low-price token (COM ~ 2.88e-13) with 10-digit USD input exceeds 1e21 tokens.
+    expect(
+      amountValue({ text: "1000000000" }, inDollars(12, 2.88e-13)),
+    ).toBeGreaterThan(0n);
+    // Non-finite prices return 0n / "0" safely.
+    expect(amountValue({ text: "10" }, inDollars(8, Number.NaN))).toBe(0n);
+    expect(
+      amountValue({ text: "10" }, inDollars(8, Number.POSITIVE_INFINITY)),
+    ).toBe(0n);
+    // Huge exact bigint in amountText must not emit "2e+21".
+    const huge = amountText(10n ** 36n, inDollars(18, 2000));
+    expect(huge).not.toMatch(/[eE]/);
+    expect(huge).toMatch(/^\d+$/);
+  });
+
+  it("truncates excess fractional digits in units mode instead of rounding half-up", () => {
+    expect(
+      amountValue({ text: "0.12345678" }, { decimals: 6, price: undefined }),
+    ).toBe(123_456n);
+  });
 });
 
 describe("a test amount", () => {
@@ -113,7 +146,17 @@ describe("a test amount", () => {
     );
   });
 
-  it("is never less than the bridge takes", () => {
+  it("is never less than the bridge takes, and never exceeds balance", () => {
     expect(testAmount(5_000_000n, inDollars(6, 1), 60_000n)).toBe(60_000n);
+    expect(testAmount(50_000n, inDollars(6, 1), 60_000n)).toBe(0n);
+    expect(testAmount(0n, inDollars(6, 1))).toBe(0n);
+  });
+
+  it("handles dust balances and extreme prices without falling back to 1% or crashing", () => {
+    expect(testAmount(50n, { decimals: 6, price: undefined })).toBe(1n);
+    // Extreme high price where $1 < 1 smallest unit clamps to 1n instead of falling back to 1% of balance.
+    expect(testAmount(500_000_000n, inDollars(6, 1e9))).toBe(1n);
+    // Extreme low price does not crash parseUnits.
+    expect(testAmount(500_000_000n, inDollars(6, 1e-25))).toBe(5_000_000n);
   });
 });

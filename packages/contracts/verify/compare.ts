@@ -27,12 +27,35 @@ export function compareOnchain(
   if (contract.type === "pool") expected.tokens = contract.tokens;
   if (contract.fee !== undefined) expected.fee = contract.fee;
 
-  return (Object.keys(expected) as (keyof OnchainState)[])
+  const problems = (Object.keys(expected) as (keyof OnchainState)[])
     .filter((field) => show(expected[field]) !== show(state[field]))
     .map(
       (field) =>
         `${field} is ${show(state[field])}, expected ${show(expected[field])}`,
     );
+
+  if (state.proxyIssues?.length) {
+    problems.push(...state.proxyIssues);
+  }
+  if (!contract.implementation && state.implementation) {
+    problems.push(
+      `implementation is ${show(state.implementation)}, expected nothing`,
+    );
+  }
+  if (
+    contract.type === "pool" &&
+    contract.fee === undefined &&
+    state.fee !== undefined
+  ) {
+    problems.push(`fee is ${show(state.fee)}, expected nothing`);
+  }
+  if (token && token.name !== contract.name) {
+    problems.push(
+      `tokens.json name is ${show(token.name)}, expected ${show(contract.name)}`,
+    );
+  }
+
+  return problems;
 }
 
 /** Names count too: viem uses them to read events and structs. */
@@ -88,17 +111,23 @@ export function compareSource(
   source: VerifiedSource,
   abiSource: VerifiedSource,
 ): string[] {
-  if (!source || !abiSource) {
-    return contract.unverified ? [] : ["source code is not verified"];
+  const problems: string[] = [];
+  if (abiSource) {
+    problems.push(...compareAbi(abi, abiSource.abi));
   }
-  const problems = compareAbi(abi, abiSource.abi);
-  if (contract.unverified) {
-    problems.push("source code is now verified, so remove `unverified`");
-  }
-  if (source.contractName !== contract.contractName) {
+  if (source && source.contractName !== contract.contractName) {
     problems.push(
       `contractName is ${show(source.contractName)}, expected ${show(contract.contractName)}`,
     );
+  }
+  if (!source || !abiSource) {
+    if (!contract.unverified) {
+      problems.push("source code is not verified");
+    }
+    return problems;
+  }
+  if (contract.unverified) {
+    problems.push("source code is now verified, so remove `unverified`");
   }
   return problems;
 }

@@ -5,7 +5,7 @@ import {
   hexStakeInstanceManagerAbi,
   homeAmbAbi,
   icosaAbi,
-  pulseXPairAbi,
+  pulseXTokenAbi,
   teamAbi,
   weAreAllTheSAAbi,
 } from "@heartdapp/contracts/abis";
@@ -35,8 +35,9 @@ import {
   lockContract,
   WAATSA,
 } from "../src/lib/stake-reads";
-import { poolsOn, tokensOn } from "../src/lib/valuation";
+import { tokensOn } from "../src/lib/valuation";
 import { HEX_ADDRESS, slotOf } from "../src/mock/chain";
+import { storeDay } from "../src/mock/days";
 import { MOCK_VALIDATORS } from "../src/mock/validators";
 import type { ChainId, Lab } from "./lab";
 import {
@@ -219,7 +220,7 @@ const LOCKS: Record<ChainId, [string, number, number[]?][]> = {
     ["LUCKY", 95_000, [1]],
     ["LUCKY", 12_000],
     ["TRIO", 80_000, [1, 3]],
-    ["BASE", 60_000, [5, 7, 9]],
+    ["BASE", 60_000, [9]],
     ["BASE", 35_000, [5]],
     ["BASE", 8_000],
     ["TEAM", 140_000, [7]],
@@ -268,11 +269,9 @@ export async function deal(
   throw new Error(`No balances in ${token}`);
 }
 
-/** PLSX and INC keep votes next to their balances, so theirs have to be sent by someone who has some. */
+/** PLSX and INC keep votes next to their balances, so theirs have to be minted via owner instead of deal(). */
 const isVoting = (chainId: ChainId, symbol: string) =>
   chainId === 369 && ["PLSX", "INC"].includes(symbol);
-const poolOf = (chainId: ChainId, token: Address) =>
-  poolsOn(chainId).find(({ tokens }) => tokens?.includes(token))?.address;
 
 /** HEX's shares cost more as time goes on. This is close to what they cost on an earlier day. */
 const FIRST_SHARE_RATE = 100_000;
@@ -350,8 +349,53 @@ async function startHexStakes(lab: Lab) {
   return today;
 }
 
+async function findLiveWaatsaNft(
+  lab: Lab,
+  preferred: bigint,
+): Promise<{ id: bigint; owner: Address }> {
+  const { client } = lab;
+  const waatsa = { address: WAATSA, abi: weAreAllTheSAAbi } as const;
+  const icosa = { address: ICOSA, abi: icosaAbi } as const;
+  const ownerIfActive = async (id: bigint): Promise<Address | undefined> => {
+    try {
+      const [owner, stake] = await Promise.all([
+        client.readContract({
+          ...waatsa,
+          functionName: "ownerOf",
+          args: [id],
+        }),
+        client.readContract({
+          ...icosa,
+          functionName: "nftStakes",
+          args: [id],
+        }),
+      ]);
+      if (stake[3]) return owner;
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  };
+  const preferredOwner = await ownerIfActive(preferred);
+  if (preferredOwner) return { id: preferred, owner: preferredOwner };
+  const total = await client.readContract({
+    ...waatsa,
+    functionName: "totalSupply",
+  });
+  for (let i = 0n; i < total; i += 1n) {
+    const id = await client.readContract({
+      ...waatsa,
+      functionName: "tokenByIndex",
+      args: [i],
+    });
+    const owner = await ownerIfActive(id);
+    if (owner) return { id, owner };
+  }
+  throw new Error(`No active WAATSA NFT found on chain ${lab.chainId}`);
+}
+
 async function startIcosaStakes(lab: Lab) {
-  const { chainId, client, send } = lab;
+  const { chainId, send } = lab;
   const { hdrn, icsa } = ICOSA_STAKES[chainId];
   const amount = parseUnits(`${hdrn[0]}`, 9);
   await send(ME, HEDRON, erc20Abi, "approve", [ICOSA, amount]);
@@ -361,13 +405,7 @@ async function startIcosaStakes(lab: Lab) {
     parseUnits(`${icsa[0]}`, 9),
   ]);
   await moveIcosaStake(lab, ME, "icsa", icsa[1]);
-  const nft = NFTS[chainId];
-  const owner = await client.readContract({
-    address: WAATSA,
-    abi: weAreAllTheSAAbi,
-    functionName: "ownerOf",
-    args: [nft],
-  });
+  const { id: nft, owner } = await findLiveWaatsaNft(lab, NFTS[chainId]);
   await send(owner, WAATSA, weAreAllTheSAAbi, "transferFrom", [owner, ME, nft]);
 }
 
@@ -464,12 +502,13 @@ export async function fillWallet(
     });
     // On Ethereum, the recent stake replaces one that ended before it.
     const recent = HEX_STAKES[chainId].recent;
-    if (chainId === 1 && recent?.served) {
+    const recentIndex = Object.keys(HEX_STAKES[chainId]).indexOf("recent");
+    if (chainId === 1 && recent?.served && recentIndex >= 0) {
       const [, , shares] = await lab.client.readContract({
         address: HEX_ADDRESS,
         abi: hexAbi,
         functionName: "stakeLists",
-        args: [ME, 1n],
+        args: [ME, BigInt(recentIndex)],
       });
       await setEndedStake(lab, ME, {
         stakedDays: recent.days - 1,
@@ -481,8 +520,17 @@ export async function fillWallet(
   }
 
   // One transfer is waiting to be claimed on Ethereum, and one is on its way to PulseChain.
+  const [before1, before369] = await Promise.all([
+    labs[1].client.getBlock(),
+    labs[369].client.getBlock(),
+  ]);
   const ready = await startTransfer(labs[369], config, "DAI", 250);
   const signatures = await signaturesNeeded(labs[369]);
+  if (signatures > MOCK_VALIDATORS.length) {
+    throw new Error(
+      `Bridge requires ${signatures} signatures, but only ${MOCK_VALIDATORS.length} mock validators exist`,
+    );
+  }
   for (const validator of MOCK_VALIDATORS.slice(0, signatures)) {
     const signature = (await labs[369].ask(
       "eth_sign",
@@ -497,20 +545,54 @@ export async function fillWallet(
       [signature, ready.message.data],
     );
   }
-  await labs[369].mine(570);
+  // Mine with 1s intervals so Ethereum and PulseChain stay temporally aligned without crossing UTC midnight by 95 min.
+  await labs[369].mine(70, 1);
   const going = await startTransfer(labs[1], config, "USDC", 320);
-  await labs[1].mine(25);
+  await labs[1].mine(25, 1);
+
+  // Align both chains' final block timestamps and store HEX day if either chain crossed UTC midnight.
+  const [after1, after369] = await Promise.all([
+    labs[1].client.getBlock(),
+    labs[369].client.getBlock(),
+  ]);
+  let targetTimestamp = after1.timestamp;
+  if (after369.timestamp > targetTimestamp)
+    targetTimestamp = after369.timestamp;
+  for (const [lab, before, after] of [
+    [labs[1], before1, after1],
+    [labs[369], before369, after369],
+  ] as const) {
+    if (after.timestamp < targetTimestamp) {
+      await lab.ask("evm_setNextBlockTimestamp", numberToHex(targetTimestamp));
+      await lab.ask("anvil_mine", "0x1");
+    }
+    if (targetTimestamp / 86_400n > before.timestamp / 86_400n)
+      await storeDay(lab.chain);
+  }
 
   for (const lab of Object.values(labs)) {
     const { chainId, ask } = lab;
     const { ETH, PLS, ...tokens } = BALANCES[chainId];
     for (const { address, symbol } of tokensOn(chainId)) {
       const amount = amountOf(chainId, symbol, tokens[symbol] ?? 0);
-      const pool = isVoting(chainId, symbol) && poolOf(chainId, address);
-      if (pool) {
-        await lab.send(pool, address, erc20Abi, "transfer", [ME, amount]);
-        // It still counts what it gave, and no swap would work until it doesn't.
-        await lab.send(ME, pool, pulseXPairAbi, "sync", []);
+      if (isVoting(chainId, symbol)) {
+        const owner = await lab.client.readContract({
+          address,
+          abi: pulseXTokenAbi,
+          functionName: "owner",
+        });
+        const have = await lab.client.readContract({
+          address,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [ME],
+        });
+        if (amount > have) {
+          await lab.send(owner, address, pulseXTokenAbi, "mint", [
+            ME,
+            amount - have,
+          ]);
+        }
       } else await deal(lab, address, ME, amount);
     }
     await ask(

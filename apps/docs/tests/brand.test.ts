@@ -68,8 +68,50 @@ describe("the brand page", () => {
 
   it("picks the text that is easier to read", () => {
     expect(textOn("#ffffff")).toEqual({ color: "black", contrast: 21 });
+    expect(textOn("#fff")).toEqual({ color: "black", contrast: 21 });
     expect(textOn("#000000").color).toBe("white");
+    expect(textOn("#000000ff").color).toBe("white");
     expect(textOn("#8000ff").color).toBe("white");
     expect(textOn("#ff0f6f").color).toBe("black");
+    expect(textOn("oklch(0.95 0.02 90)").color).toBe("black");
+    expect(textOn("oklch(0.2 0.1 260)").color).toBe("white");
+    expect(textOn("color(display-p3 1 1 1)").color).toBe("black");
+  });
+
+  it("parses 3/6/8-digit hex, oklch, standalone display-p3, and gradients (M58a-3)", () => {
+    const sample = `
+      :root {
+        --short: #fff; /* Both sites */
+        --alpha: #ff0f6fcc; /* HEX alpha */
+        --perceptual: oklch(0.7 0.2 30); /* Custom token */
+        --p3only: color(display-p3 0.2 0.8 0.4); /* Wide gamut */
+        --not-a-color: 1rem;
+        --gradient-sample: linear-gradient(90deg, var(--short), var(--perceptual), var(--alpha));
+      }
+    `;
+    const parsed = readPalette(sample);
+    expect(parsed.colors).toEqual([
+      { name: "short", hex: "#fff", p3: undefined, source: "Both sites" },
+      { name: "alpha", hex: "#ff0f6fcc", p3: undefined, source: "HEX alpha" },
+      {
+        name: "perceptual",
+        hex: "oklch(0.7 0.2 30)",
+        p3: undefined,
+        source: "Custom token",
+      },
+      {
+        name: "p3only",
+        hex: "color(display-p3 0.2 0.8 0.4)",
+        p3: "color(display-p3 0.2 0.8 0.4)",
+        source: "Wide gamut",
+      },
+    ]);
+    expect(parsed.gradients).toEqual([
+      {
+        name: "sample",
+        css: "linear-gradient(90deg, #fff, oklch(0.7 0.2 30), #ff0f6fcc)",
+        colors: ["short", "perceptual", "alpha"],
+      },
+    ]);
   });
 });

@@ -1,7 +1,16 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { Drawer } from "vaul";
 import { useTranslate } from "../i18n";
 import { BackIcon } from "./icons";
+
+/** Fallback unmount delay (exceeds the 400ms slide transition) if transitionend never fires. */
+const DISMISS_FALLBACK_MS = 450;
 
 /** One screen in the drawer. The others wait off to the side they came from. */
 export function DrawerScreen({
@@ -25,6 +34,14 @@ export function DrawerScreen({
   const screen = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const lastPressed = useRef<HTMLElement>(null);
+  const gone = useEffectEvent(onGone);
+
+  // Guarantee dismissal unmounts even if transitionend is dropped (background tab, reduced motion, etc.).
+  useEffect(() => {
+    if (position !== "after") return;
+    const timer = setTimeout(() => gone(), DISMISS_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [position]);
 
   // The drawer takes the active screen's height, including when its content changes.
   useLayoutEffect(() => {
@@ -57,7 +74,10 @@ export function DrawerScreen({
         }
       }}
       onTransitionEnd={({ target, currentTarget }) => {
-        if (position === "after" && target === currentTarget) onGone();
+        if (position === "after" && target === currentTarget) gone();
+      }}
+      onTransitionCancel={({ target, currentTarget }) => {
+        if (position === "after" && target === currentTarget) gone();
       }}
     >
       <div className="drawer-header">

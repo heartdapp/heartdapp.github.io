@@ -23,5 +23,16 @@ export const TOKEN_COLORS: Record<string, string> = {
   COM: "pink",
 };
 
+/**
+ * Distinct colors for unpriced tokens that do not yet have palette.css variables,
+ * so they never silently collide with DECI ("coral").
+ */
+export const EXTRA_TOKEN_COLORS: Record<string, string> = {
+  POLY: "var(--lime, #94d82d)",
+  WATER: "var(--sky, #38bdf8)",
+};
+
 export const tokenColor = (symbol: string) =>
-  `var(--${TOKEN_COLORS[symbol] ?? "coral"})`;
+  TOKEN_COLORS[symbol]
+    ? `var(--${TOKEN_COLORS[symbol]})`
+    : (EXTRA_TOKEN_COLORS[symbol] ?? "var(--coral)");

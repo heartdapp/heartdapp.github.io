@@ -2,20 +2,28 @@ import { type RefObject, useId } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { parseEnsName, useEnsLookup } from "../lib/ens";
-import { parseAddress } from "../lib/saved-wallets";
+import { parsePaymentTarget } from "../lib/saved-wallets";
 import { CameraIcon, PasteIcon } from "./icons";
 
-/** Cleans text pasted into an address field without dropping non-address text. */
+/** Cleans text pasted into an address field without dropping non-address or unsupported-chain text. */
 export function cleanPastedAddress(text: string): string {
-  return parseAddress(text) ?? text.replace(/[\r\n\t]/g, "").trim();
+  return (
+    parsePaymentTarget(text)?.address ?? text.replace(/[\r\n\t]/g, "").trim()
+  );
 }
 
-/** Finds the address in a field's text, which may be an ENS name. */
+/** Finds the address (and any explicit supported EIP-681 chainId) in a field's text, or an ENS name. */
 export function useAddressText(text: string) {
-  const typed = parseAddress(text);
+  const target = parsePaymentTarget(text);
+  const typed = target?.address;
   const ensName = typed ? undefined : parseEnsName(text.trim());
   const lookup = useEnsLookup(ensName);
-  return { address: typed ?? lookup.address, ensName, lookup };
+  return {
+    address: typed ?? lookup.address,
+    chainId: target?.chainId,
+    ensName,
+    lookup,
+  };
 }
 
 /** Takes an address or an ENS name, typed, pasted or scanned. */
@@ -24,6 +32,7 @@ export function AddressField({
   field,
   text,
   onText,
+  onChainId,
   onScan,
   lookup,
   error,
@@ -33,6 +42,8 @@ export function AddressField({
   field: RefObject<HTMLTextAreaElement | null>;
   text: string;
   onText: (text: string) => void;
+  /** Called when an EIP-681 payment URI specifies a supported `@chainId`. */
+  onChainId?: (chainId: 1 | 369) => void;
   onScan: () => void;
   lookup: ReturnType<typeof useEnsLookup>;
   error?: MessageKey;
@@ -42,14 +53,18 @@ export function AddressField({
   const id = useId();
   // The system's text replacements only work while these are on: Chrome needs autocorrect, and Safari
   // needs the spelling check. Once there is an address or a name, both would only get in the way.
-  const typing = !parseAddress(text) && !parseEnsName(text.trim());
+  const typing = !parsePaymentTarget(text) && !parseEnsName(text.trim());
 
   const paste = () => {
     navigator.clipboard?.readText?.().then(
       (clipboard) => {
         if (!field.current) return;
+        const target = parsePaymentTarget(clipboard);
         const pasted = cleanPastedAddress(clipboard);
-        if (pasted) onText(pasted);
+        if (pasted) {
+          onText(pasted);
+          if (target?.chainId) onChainId?.(target.chainId);
+        }
       },
       () => {}, // The browser refused, so leave the field as it is.
     );
@@ -98,13 +113,14 @@ export function AddressField({
           enterKeyHint="next"
           aria-invalid={!!error}
           aria-describedby={error && `${id}-error`}
-          onChange={({ target }) =>
+          onChange={({ target }) => {
+            const parsed = parsePaymentTarget(target.value);
             onText(
               // Spaces stay, because typing one is what accepts a text replacement.
-              parseAddress(target.value) ??
-                target.value.replace(/[\r\n\t]/g, ""),
-            )
-          }
+              parsed?.address ?? target.value.replace(/[\r\n\t]/g, ""),
+            );
+            if (parsed?.chainId) onChainId?.(parsed.chainId);
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
             event.preventDefault();

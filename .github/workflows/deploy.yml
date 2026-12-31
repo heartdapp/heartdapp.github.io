@@ -17,28 +17,76 @@ jobs:
     uses: ./.github/workflows/checks.yml
 
   build:
+    needs: [checks]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - id: pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - run: bun run build --filter=@heartdapp/web --filter=@heartdapp/docs
         env:
           SITE_URL: ${{ steps.pages.outputs.origin }}
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           PUBLIC_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
       - run: mv apps/docs/dist apps/web/dist/docs
-      - uses: actions/upload-pages-artifact@v5
+      - name: Verify CSP and frame guard in every HTML page
+        run: |
+          node --input-type=module <<'EOF'
+          import { readdirSync, readFileSync } from "node:fs";
+          import { join, sep } from "node:path";
+
+          const root = "apps/web/dist";
+          const walk = (dir) =>
+            readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+              const full = join(dir, entry.name);
+              return entry.isDirectory()
+                ? walk(full)
+                : full.endsWith(".html")
+                  ? [full]
+                  : [];
+            });
+
+          const htmls = walk(root);
+          if (!htmls.length) throw new Error(`No HTML files found under ${root}`);
+          const docsPrefix = join(root, "docs") + sep;
+          const docsHtmls = htmls.filter((file) => file.startsWith(docsPrefix));
+          if (!docsHtmls.length) {
+            throw new Error(`No docs HTML files found under ${root}/docs`);
+          }
+
+          const missingCsp = [];
+          const missingFrame = [];
+          for (const file of htmls) {
+            const html = readFileSync(file, "utf8");
+            if (!/<meta\s[^>]*http-equiv=["']?content-security-policy["']?/i.test(html)) {
+              missingCsp.push(file);
+            }
+            if (!html.includes("app.safe.global")) {
+              missingFrame.push(file);
+            }
+          }
+          if (missingCsp.length || missingFrame.length) {
+            throw new Error(
+              `HTML security check failed (${htmls.length} pages): ` +
+                `missing CSP=[${missingCsp.join(", ")}], ` +
+                `missing frame guard=[${missingFrame.join(", ")}]`,
+            );
+          }
+          console.log(
+            `Verified CSP and frame guard on ${htmls.length} HTML pages (${docsHtmls.length} under /docs).`,
+          );
+          EOF
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: apps/web/dist
 
@@ -53,7 +101,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
 
   # Writes what the checks found to the reports branch, which the README's badges show and open. Also after a failed
   # check. The only job that can write to the repo, so it installs nothing.
@@ -65,11 +113,11 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: result-*
           path: ${{ runner.temp }}/results

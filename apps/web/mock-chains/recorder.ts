@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -126,7 +126,10 @@ export async function record(
   const file = join(CACHE, `${chainId}-${number}.json`);
   let cache: Cache;
   try {
-    cache = JSON.parse(readFileSync(file, "utf8"));
+    const loaded = JSON.parse(readFileSync(file, "utf8")) as Cache;
+    if (!loaded?.block || typeof loaded.block !== "object")
+      throw new Error("Cached block is missing");
+    cache = loaded;
   } catch {
     const hex = { address: HEX_ADDRESS, abi: hexAbi, ...at } as const;
     const [block, info] = await Promise.all([
@@ -136,6 +139,8 @@ export async function record(
       }),
       real.readContract({ ...hex, functionName: "globalInfo" }),
     ]);
+    if (!block || typeof block !== "object")
+      throw new Error(`No block ${number} on chain ${chainId}`);
     // Thousands of days, which would take minutes one by one.
     const days = await real.readContract({
       ...hex,
@@ -159,7 +164,11 @@ export async function record(
     codes,
     accounts,
     slots,
-    save: () => writeFileSync(file, JSON.stringify(cache)),
+    save: () => {
+      const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      writeFileSync(temp, JSON.stringify(cache));
+      renameSync(temp, file);
+    },
     add(more) {
       Object.assign(codes, more.codes);
       Object.assign(accounts, more.accounts);

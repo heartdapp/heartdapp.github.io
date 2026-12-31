@@ -39,7 +39,9 @@ export function WalletsPanel({
                     <ShortAddress address={address} />
                   </span>
                 )}
-                <ForwardIcon />
+                <span className="icon-directional">
+                  <ForwardIcon />
+                </span>
               </button>
             );
           })}

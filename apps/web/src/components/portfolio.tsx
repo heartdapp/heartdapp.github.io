@@ -1,11 +1,18 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  Component,
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { type Address, getAddress } from "viem";
 import { useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import { htmlLang } from "../i18n/languages";
 import { DEMO_ACCOUNT } from "../lib/demo";
 import { type RollingKind, useFormat } from "../lib/format";
-import { NetworkProvider } from "../lib/network";
+import { NetworkProvider, useWagmiReady } from "../lib/network";
 import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { denomination, language, mode } from "../lib/settings";
@@ -19,16 +26,16 @@ import {
   type ChainAmount,
   type ChainSnapshot,
   type Holding,
+  isBridged,
   priceBySymbol,
   type Slice,
-  tokensOn,
   toSlices,
   valuePortfolio,
 } from "../lib/valuation";
 import { useTokenPlace } from "./asset";
 import { AssetList } from "./asset-list";
 import { BreakdownScreens } from "./breakdown";
-import { DemoMark } from "./demo-badge";
+import { DemoBadge } from "./demo-badge";
 import { EdgeGlow } from "./edge-glow";
 import { FloatingDrawer } from "./floating-drawer";
 import { CountUp, RollingNumber } from "./rolling-text";
@@ -188,9 +195,7 @@ function useUncounted(holdings: Holding[]) {
   const missing = ({ chains }: Holding) =>
     chains.filter(({ usd }) => usd === undefined);
   const isCopy = ({ symbol, chainId }: ChainAmount) =>
-    tokensOn(chainId).some(
-      (token) => token.symbol === symbol && token.tags.includes("bridged"),
-    );
+    isBridged(chainId, symbol);
   const copies = holdings.flatMap(missing).filter(isCopy).length;
   const listsAll = copies <= MOST_COPIES;
   const names = holdings.flatMap((holding) => {
@@ -207,6 +212,33 @@ function useUncounted(holdings: Holding[]) {
     : [...names, t("bridgedTokens", { count: fmt.integer(copies) })];
 }
 
+/** Selects the freshest non-errored snapshots per chain for pricing (falling back only if all errored). */
+export function selectPriceSnapshots(
+  reads: readonly {
+    query: {
+      data?: ChainSnapshot;
+      isError: boolean;
+      dataUpdatedAt: number;
+    };
+  }[],
+): ChainSnapshot[] {
+  const healthy = new Set<number>();
+  for (const { query } of reads) {
+    if (query.data && !query.isError) healthy.add(query.data.chainId);
+  }
+  return reads
+    .flatMap(({ query }) => {
+      if (!query.data) return [];
+      if (query.isError && healthy.has(query.data.chainId)) return [];
+      const updatedAt = Math.max(
+        query.data.updatedAt ?? 0,
+        query.dataUpdatedAt,
+      );
+      return [{ ...query.data, updatedAt }];
+    })
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+}
+
 function PortfolioCard() {
   const t = useTranslate();
   const chosen = language.use();
@@ -214,6 +246,7 @@ function PortfolioCard() {
   const connection = useConnection();
   const address = demo ? DEMO_ACCOUNT : connection.address;
   const hydrated = useHydrated();
+  const wagmiReady = useWagmiReady();
   const saved = useSavedWallets();
   const accounts = hydrated
     ? portfolioAccounts(address, demo ? [] : saved)
@@ -222,7 +255,7 @@ function PortfolioCard() {
 
   const snapshots = reads.flatMap(({ query }) => query.data ?? []);
   const staked = useStakes(accounts, snapshots);
-  const priceOf = priceBySymbol(snapshots);
+  const priceOf = priceBySymbol(selectPriceSnapshots(reads));
   const all = [
     ...reads.map(({ query, chain }) => ({ query, chainId: chain?.id })),
     ...staked.reads,
@@ -234,7 +267,10 @@ function PortfolioCard() {
   );
   const loading =
     !hydrated ||
-    (!demo && connection.status === "reconnecting") ||
+    (!demo &&
+      (!wagmiReady ||
+        connection.status === "reconnecting" ||
+        connection.status === "connecting")) ||
     all.some(({ query }) => query.isPending);
   // The card counts everything held of an asset. The list below it has its stakes apart.
   const valuation = valuePortfolio(
@@ -267,8 +303,7 @@ function PortfolioCard() {
   const splitReady = useSplitReady(ready, loading);
   const title = (
     <>
-      <DemoMark />
-      {t("balance")}
+      {t("balance")} <DemoBadge />
     </>
   );
   const [breakdown, setBreakdown] = useState(false);
@@ -306,14 +341,21 @@ function PortfolioCard() {
         ) : (
           <>
             <div className="portfolio-bar portfolio-bar-empty" />
-            <p className="portfolio-note">
-              {loading
-                ? t("loading")
-                : accounts.length === 0
-                  ? t("connectToSee")
-                  : ready &&
-                    (uncounted.length > 0 ? t("noPrices") : t("noTokens"))}
-            </p>
+            {(loading ||
+              accounts.length === 0 ||
+              (ready &&
+                (uncounted.length > 0 ||
+                  (assets.length === 0 && failed.length === 0)))) && (
+              <p className="portfolio-note">
+                {loading
+                  ? t("loading")
+                  : accounts.length === 0
+                    ? t("connectToSee")
+                    : uncounted.length > 0
+                      ? t("noPrices")
+                      : t("noTokens")}
+              </p>
+            )}
           </>
         )}
         <WalletActions shown={!loading && accounts.length === 0} />
@@ -366,11 +408,57 @@ function PortfolioCard() {
   );
 }
 
+function PortfolioError({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslate();
+  return (
+    <section className="portfolio" aria-labelledby="portfolio-title">
+      <div className="portfolio-header">
+        <h1 id="portfolio-title">
+          {t("balance")} <DemoBadge />
+        </h1>
+        <strong className="portfolio-balance">—</strong>
+      </div>
+      <div className="portfolio-bar portfolio-bar-empty" />
+      <p className="portfolio-note" role="alert">
+        {t("loadFailed", {
+          networks: portfolioChains.map(({ name }) => name).join(", "),
+        })}{" "}
+        <button type="button" className="portfolio-retry" onClick={onRetry}>
+          {t("tryAgain")}
+        </button>
+      </p>
+    </section>
+  );
+}
+
+/** Prevents malformed RPC data or render exceptions from unmounting the whole portfolio island. */
+export class PortfolioErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render() {
+    if (this.state.failed) {
+      return (
+        <PortfolioError onRetry={() => this.setState({ failed: false })} />
+      );
+    }
+    return this.props.children;
+  }
+}
+
 /** Everything in the connected and saved wallets. It shares the header's wallet connection through the wagmi config. */
 export function Portfolio() {
   return (
     <NetworkProvider>
-      <PortfolioCard />
+      <PortfolioErrorBoundary>
+        <PortfolioCard />
+      </PortfolioErrorBoundary>
       <EdgeGlow />
     </NetworkProvider>
   );

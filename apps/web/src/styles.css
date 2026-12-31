@@ -41,14 +41,19 @@
   white-space: nowrap;
 }
 
-/* Its margin takes back the padding, so the words stay where they are without it. */
-.demo-mark {
-  margin-inline: -0.125em;
-  padding: 0.125em;
-  border-radius: 0.225em;
+.demo-badge {
+  display: inline-block;
+  /* "middle" is the middle of small letters. This lifts it to that of capitals. */
+  margin-bottom: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
   background: var(--gold);
   color: var(--black);
+  font-size: 0.75rem;
+  font-weight: 600;
   text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 .short-address {
@@ -85,6 +90,9 @@
   --fill: light-dark(#0000000f, #ffffff0f);
   --fill-hover: light-dark(#0000001a, #ffffff1a);
   --muted: light-dark(#6b6b6b, #a1a1a1);
+  --handle-color: light-dark(#00000033, #ffffff33);
+  --pill-bg: light-dark(#fff, #0a0a0a);
+  --danger: light-dark(#b42318, #ff9b8f);
   --gap: max(0.75rem, env(safe-area-inset-bottom));
   /* Vaul slides the drawer this far, so the gap below it clears the screen too. */
   --initial-transform: calc(100% + var(--gap));
@@ -104,7 +112,7 @@
 .drawer [data-vaul-handle] {
   width: 3rem;
   height: var(--handle);
-  background: light-dark(#00000033, #ffffff33);
+  background: var(--handle-color);
 }
 /* Leaving is quicker than arriving. */
 .drawer-overlay[data-vaul-overlay][data-state="closed"],
@@ -370,17 +378,29 @@ a.wallet-action:focus-visible {
   color: var(--muted);
   opacity: 0.6;
 }
-/* An address is 42 characters, so this always breaks it into two equal rows. */
+/* An address is 42 characters, so this breaks it into two equal rows and grows/scrolls for longer text. */
 .field .address-rows {
   display: block;
   width: 21.5ch;
   max-width: 100%;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   resize: none;
   font-family: var(--mono);
   font-size: 1.0625rem;
   line-height: 1.5;
   word-break: break-all;
+}
+.field textarea.address-rows {
+  field-sizing: content;
+  min-height: 3em;
+  max-height: 9em;
+}
+@supports (height: 1lh) {
+  .field textarea.address-rows {
+    min-height: 2lh;
+    max-height: 6lh;
+  }
 }
 .field .ens-address {
   color: var(--muted);
@@ -584,7 +604,7 @@ a.wallet-action:focus-visible {
   inset-block: var(--segments-inset);
   inset-inline-start: var(--segments-inset);
   border-radius: 999px;
-  background: light-dark(#fff, #0a0a0a);
+  background: var(--pill-bg);
   box-shadow: 0 1px 2px #0000000d;
   transition: transform 0.2s var(--ease-out);
 }
@@ -682,8 +702,12 @@ a.wallet-action:focus-visible {
   width: 1rem;
   height: 1rem;
 }
+.icon-directional {
+  display: inline-flex;
+  flex: none;
+}
 :root[dir="rtl"] .drawer-back .icon,
-:root[dir="rtl"] .menu-row > .icon:last-child {
+:root[dir="rtl"] .icon-directional {
   transform: scaleX(-1);
 }
 .wallet-row {
@@ -737,6 +761,7 @@ a.wallet-row:not([href]),
   display: block;
   width: 100%;
   height: 100%;
+  fill: #000;
 }
 .pairing-hint,
 .pairing-failed p {
@@ -768,7 +793,7 @@ a.wallet-row:not([href]),
 .wallet-error {
   margin: 0;
   padding: 0 0.5rem;
-  color: light-dark(#b42318, #ff9b8f);
+  color: var(--danger);
   font-size: 0.875rem;
 }
 .account {
@@ -838,6 +863,9 @@ a.wallet-row:not([href]),
   .drawer {
     --press: 1;
   }
+  .drawer :is(button:enabled, a[href]):active {
+    transform: none;
+  }
   .segments-pill {
     transition: none;
   }
@@ -862,5 +890,50 @@ a.wallet-row:not([href]),
 @keyframes drawer-fade-out {
   to {
     opacity: 0;
+  }
+}
+@media (forced-colors: active) {
+  .qr-tile {
+    forced-color-adjust: none;
+  }
+}
+@supports not (color: light-dark(white, black)) {
+  :root {
+    --surface: #f5f5f5;
+  }
+  .drawer {
+    --card: #f5f5f5;
+    --fill: #0000000f;
+    --fill-hover: #0000001a;
+    --muted: #6b6b6b;
+    --handle-color: #00000033;
+    --pill-bg: #fff;
+    --danger: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --surface: #1c1d1f;
+    }
+    :root:not([data-theme="light"]) .drawer {
+      --card: #131313;
+      --fill: #ffffff0f;
+      --fill-hover: #ffffff1a;
+      --muted: #a1a1a1;
+      --handle-color: #ffffff33;
+      --pill-bg: #0a0a0a;
+      --danger: #ff9b8f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --surface: #1c1d1f;
+  }
+  :root[data-theme="dark"] .drawer {
+    --card: #131313;
+    --fill: #ffffff0f;
+    --fill-hover: #ffffff1a;
+    --muted: #a1a1a1;
+    --handle-color: #ffffff33;
+    --pill-bg: #0a0a0a;
+    --danger: #ff9b8f;
   }
 }

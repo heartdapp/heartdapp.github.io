@@ -123,28 +123,35 @@ function formattersFor(lang = "en"): LocaleFormatters {
   return created;
 }
 
+/** Isolates `<` dust strings as LTR so UAX #9 never mirrors `<` to `>` in RTL locales (ar/he). */
+const ltrDust = (formatted: string) => `\u2066<${formatted}\u2069`;
+
+const zeroIfNegZero = (value: number) => (value === 0 ? 0 : value);
+
 export const formatUsd = (usd: number, lang = "en") => {
   const { dollars } = formattersFor(lang);
-  return usd > 0 && usd < 0.01
-    ? `<${dollars.format(0.01)}`
-    : dollars.format(usd);
+  const safe = zeroIfNegZero(usd);
+  return safe > 0 && safe < 0.01
+    ? ltrDust(dollars.format(0.01))
+    : dollars.format(safe);
 };
 
 /** A token amount in full: four decimals, or two from a thousand up. */
 export function formatAmount(amount: number, lang = "en") {
   const { small, large } = formattersFor(lang);
-  if (amount > 0 && amount < 0.0001) return `<${small.format(0.0001)}`;
-  return (amount < 1_000 ? small : large).format(amount);
+  const safe = zeroIfNegZero(amount);
+  if (safe > 0 && safe < 0.0001) return ltrDust(small.format(0.0001));
+  return (safe < 1_000 ? small : large).format(safe);
 }
 
 /** A token amount in short, such as 1.482M. */
 export const formatCompact = (amount: number, lang = "en") =>
-  formattersFor(lang).compact.format(amount);
+  formattersFor(lang).compact.format(zeroIfNegZero(amount));
 
 export const formatShare = (share: number, lang = "en") => {
   const { noShare, percent } = formattersFor(lang);
-  if (share === 0) return noShare.format(0);
-  return share < 0.001 ? `<${percent.format(0.001)}` : percent.format(share);
+  if (!Number.isFinite(share) || share <= 0) return noShare.format(0);
+  return share < 0.001 ? ltrDust(percent.format(0.001)) : percent.format(share);
 };
 
 /** A whole number such as a day count, block count or wallet count. */
@@ -185,19 +192,58 @@ function rollingFormat(value: number, as: RollingKind) {
 
 /** What formatAmount, formatUsd, formatShare or formatCompact writes, in the parts that NumberFlow takes. */
 export function rollingParts(value: number, as: RollingKind) {
-  const isLess = value > 0 && value < LEAST[as];
+  const safe =
+    as === "share" && (!Number.isFinite(value) || value <= 0)
+      ? 0
+      : zeroIfNegZero(value);
+  const isLess = safe > 0 && safe < LEAST[as];
   return {
-    value: isLess ? LEAST[as] : value,
-    prefix: isLess ? "<" : "",
-    format: rollingFormat(value, as),
+    value: isLess ? LEAST[as] : safe,
+    prefix: isLess ? "\u2066<" : "",
+    suffix: isLess ? "\u2069" : "",
+    format: rollingFormat(safe, as),
   };
 }
 
-/** Contracts count days in UTC. */
-export const dayFormat = (lang = "en") => formattersFor(lang).date;
+const MAX_DATE_MS = 8.64e15;
+const isValidDay = (day: number) =>
+  Number.isFinite(day) && Math.abs(day) <= MAX_DATE_MS;
+
+export interface SafeDayFormat {
+  format: (day?: Date | number) => string;
+  formatToParts: (day?: Date | number) => Intl.DateTimeFormatPart[];
+}
+
+const safeDayCache = new Map<string, SafeDayFormat>();
+
+/** Contracts count days in UTC. Out-of-range values fall back to "—" instead of throwing RangeError. */
+export function dayFormat(lang = "en"): SafeDayFormat {
+  const locale = numberLocale(lang);
+  const cached = safeDayCache.get(locale);
+  if (cached) return cached;
+  const { date } = formattersFor(lang);
+  const toMs = (day?: Date | number) =>
+    day instanceof Date ? day.getTime() : day;
+  const wrapped: SafeDayFormat = {
+    format(day) {
+      const ms = toMs(day);
+      if (ms !== undefined && !isValidDay(ms)) return "—";
+      return date.format(day);
+    },
+    formatToParts(day) {
+      const ms = toMs(day);
+      if (ms !== undefined && !isValidDay(ms))
+        return [{ type: "literal", value: "—" }];
+      return date.formatToParts(day);
+    },
+  };
+  safeDayCache.set(locale, wrapped);
+  return wrapped;
+}
 
 /** A day's numbers, each with its minimum width and the text up to the next one. The first also has what comes before it. */
 export function dayNumbers(lang: string, day: number) {
+  if (!isValidDay(day)) return [];
   const numbers: {
     value: number;
     digits: number;

@@ -10,29 +10,31 @@ import {
 } from "wagmi";
 import { mainnet } from "wagmi/chains";
 import { useTranslate } from "../i18n";
+import { isDeclined } from "../lib/declined";
 import { COMPACT_FORMAT, DOLLARS_FORMAT, numberLocale } from "../lib/format";
 import { useNativePrice } from "../lib/portfolio-query";
-import { denomination, language } from "../lib/settings";
+import { denomination, language, mode } from "../lib/settings";
 import { useCopy } from "../lib/use-copy";
 import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import { SegmentedControl } from "./segmented-control";
 
-export function AccountPanel({
+/** Mounted only outside Demo mode so live balance and snapshot RPCs never fire in Demo. */
+function LiveAccountBalance({
   address,
-  onDisconnect,
+  chain,
 }: {
   address: AddressType;
-  onDisconnect: () => void;
+  chain: { id: number; name: string } | undefined;
 }) {
   const t = useTranslate();
   const locale = numberLocale(language.use());
-  const [copied, copy] = useCopy();
-  const chains = useChains();
-  const { chainId } = useConnection();
-  const { data: ensName } = useEnsName({ chainId: mainnet.id, address });
-  const chain = chains.find(({ id }) => id === chainId);
-  const { data: balance, isPlaceholderData } = useBalance({
+  const {
+    data: balance,
+    isPlaceholderData,
+    isError,
+    refetch,
+  } = useBalance({
     address,
     chainId: chain?.id,
     query: {
@@ -42,11 +44,6 @@ export function AccountPanel({
         query?.queryKey[1].address === address ? last : undefined,
     },
   });
-  const {
-    mutate: switchChain,
-    isPending: switching,
-    error: switchError,
-  } = useSwitchChain();
   // Found by symbol, because right after switching the balance is still the last network's.
   const { price, isPending: pricing } = useNativePrice(
     address,
@@ -55,7 +52,81 @@ export function AccountPanel({
   const inDollars = denomination.use() === "usd";
   const amount =
     balance && Number(formatUnits(balance.value, balance.decimals));
-  const { mutate: disconnect } = useDisconnect();
+  const balanceFailed = !!chain && isError && amount === undefined;
+
+  return (
+    <>
+      <span className="account-balance" aria-busy={isPlaceholderData}>
+        {!chain ? (
+          t("chooseNetwork")
+        ) : balanceFailed ? (
+          "—"
+        ) : amount === undefined || (inDollars && pricing) ? (
+          "…"
+        ) : inDollars && price !== undefined ? (
+          <NumberFlow
+            value={amount * price}
+            locales={locale}
+            format={DOLLARS_FORMAT}
+          />
+        ) : (
+          <NumberFlow
+            value={amount}
+            locales={locale}
+            format={COMPACT_FORMAT}
+            suffix={` ${balance?.symbol}`}
+          />
+        )}
+      </span>
+      {balanceFailed && (
+        <>
+          <p className="wallet-error" role="alert">
+            {t("loadFailed", { networks: chain.name })}
+          </p>
+          <button
+            type="button"
+            className="wallet-action"
+            onClick={() => void refetch()}
+          >
+            {t("tryAgain")}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+export function AccountPanel({
+  address,
+  onDisconnect,
+}: {
+  address: AddressType;
+  onDisconnect: () => void;
+}) {
+  const t = useTranslate();
+  const demo = mode.use() === "demo";
+  const [copied, copy] = useCopy();
+  const chains = useChains();
+  const { chainId } = useConnection();
+  const { data: ensName } = useEnsName({
+    chainId: mainnet.id,
+    address,
+    query: { enabled: !demo },
+  });
+  const chain = chains.find(({ id }) => id === chainId);
+  const {
+    mutate: switchChain,
+    isPending: switching,
+    error: switchError,
+    reset: resetSwitch,
+  } = useSwitchChain();
+  const {
+    mutateAsync: disconnectAsync,
+    isPending: disconnecting,
+    error: disconnectError,
+    reset: resetDisconnect,
+  } = useDisconnect();
+  const busy = switching || disconnecting;
 
   return (
     <>
@@ -73,45 +144,42 @@ export function AccountPanel({
           <ShortAddress address={address} />
           <span aria-live="polite">{copied ? t("copied") : t("copy")}</span>
         </button>
-        <span className="account-balance" aria-busy={isPlaceholderData}>
-          {!chain ? (
-            t("chooseNetwork")
-          ) : amount === undefined || (inDollars && pricing) ? (
-            "…"
-          ) : inDollars && price !== undefined ? (
-            <NumberFlow
-              value={amount * price}
-              locales={locale}
-              format={DOLLARS_FORMAT}
-            />
-          ) : (
-            <NumberFlow
-              value={amount}
-              locales={locale}
-              format={COMPACT_FORMAT}
-              suffix={` ${balance?.symbol}`}
-            />
-          )}
-        </span>
+        {!demo && <LiveAccountBalance address={address} chain={chain} />}
       </div>
       <SegmentedControl
         label={t("network")}
         options={chains.map(({ id, name }) => ({ value: id, label: name }))}
         value={chainId}
-        disabled={switching}
-        onChange={(id) => switchChain({ chainId: id })}
+        disabled={demo || busy}
+        onChange={(id) => {
+          resetDisconnect();
+          switchChain({ chainId: id });
+        }}
       />
       {switchError && (
         <p className="wallet-error" role="alert">
-          {t("networkFailed")}
+          {t(isDeclined(switchError) ? "declined" : "networkFailed")}
+        </p>
+      )}
+      {disconnectError && (
+        <p className="wallet-error" role="alert">
+          {t(isDeclined(disconnectError) ? "declined" : "tryAgain")}
         </p>
       )}
       <button
         type="button"
         className="wallet-action wallet-disconnect"
+        disabled={busy}
         onClick={() => {
-          disconnect();
-          onDisconnect();
+          if (busy) return;
+          resetSwitch();
+          void disconnectAsync()
+            .then(() => {
+              onDisconnect();
+            })
+            .catch(() => {
+              // Surfaced via disconnectError above; keep the drawer open.
+            });
         }}
       >
         {t("disconnect")}

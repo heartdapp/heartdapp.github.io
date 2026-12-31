@@ -2,6 +2,7 @@ import { beforeAll, expect, it } from "vitest";
 import { readEverything } from "../../mock-chains/everything";
 import { type HsiAction, hsiActions } from "../../src/lib/stake-actions";
 import {
+  contentsOf,
   loanDeadline,
   STAKEABLE,
   type Stake,
@@ -39,9 +40,36 @@ it("is worth about $20,000", () => {
 });
 
 it("splits into liquid assets and stakes without counting anything twice", () => {
+  const priceOf = priceBySymbol(snapshots);
   const liquid = valuePortfolio(snapshots);
-  const staked = stakedHoldings(stakes, priceBySymbol(snapshots));
-  const both = staked.reduce((sum, { usd = 0 }) => sum + usd, liquid.total);
+  const staked = stakedHoldings(stakes, priceOf);
+  const incompleteChains = new Set(
+    staked.flatMap(({ symbol, chains }) =>
+      chains
+        .filter(({ usd }) => usd === undefined)
+        .map(({ chainId }) => `${chainId}:${symbol}`),
+    ),
+  );
+  const omittedStakeUsd = stakes.reduce((sum, stake) => {
+    if (
+      stake.isLoaned ||
+      stake.kind === "pool" ||
+      !incompleteChains.has(`${stake.chainId}:${stake.asset}`)
+    )
+      return sum;
+    return (
+      sum +
+      contentsOf(stake).reduce(
+        (acc, { symbol, amount }) =>
+          acc + amount * (priceOf(stake.chainId, symbol) ?? 0),
+        0,
+      )
+    );
+  }, 0);
+  const both = staked.reduce(
+    (sum, { usd = 0 }) => sum + usd,
+    liquid.total + omittedStakeUsd,
+  );
   expect(both).toBeCloseTo(portfolio().total, 6);
 });
 

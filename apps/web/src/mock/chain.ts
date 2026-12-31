@@ -107,12 +107,27 @@ export const hexDaySlots = (days: Hex[]): Record<Hash, Hex> =>
 /** The list of code in full. */
 export function fullCodes(codes: SavedChain["codes"]): Hex[] {
   const full: Hex[] = [];
-  for (const code of codes) {
+  for (const [index, code] of codes.entries()) {
     if (typeof code === "string") {
       full.push(code);
       continue;
     }
-    let text: string = full[code.like] ?? "0x";
+    if (
+      !Number.isInteger(code.like) ||
+      code.like < 0 ||
+      code.like >= full.length
+    ) {
+      throw new Error(
+        `Invalid SimilarCode.like (${code.like}) at code index ${index}`,
+      );
+    }
+    const base = full[code.like];
+    if (base === undefined) {
+      throw new Error(
+        `Invalid SimilarCode.like (${code.like}) at code index ${index}`,
+      );
+    }
+    let text: string = base;
     for (const [start, part] of code.parts)
       text = text.slice(0, start) + part + text.slice(start + part.length);
     full.push(text as Hex);
@@ -126,20 +141,36 @@ export function savedSource(
   /** Hears of everything that isn't in it. Without a slot, it is the whole account. */
   onMissing?: (address: Address, slot?: Hash) => void,
 ): StateSource {
-  const { accounts } = saved;
+  const accounts: Record<Address, SavedAccount> = {};
+  for (const [rawAddress, account] of Object.entries(saved.accounts)) {
+    const address = rawAddress.toLowerCase() as Address;
+    const storage = account.storage
+      ? (Object.fromEntries(
+          Object.entries(account.storage).map(([slot, value]) => [
+            word(slot as Hex),
+            value,
+          ]),
+        ) as Record<Hex, Hex>)
+      : undefined;
+    accounts[address] = storage ? { ...account, storage } : account;
+  }
   const codes = fullCodes(saved.codes);
-  const load = (address: Address): LoadedAccount => {
+  const load = (rawAddress: Address): LoadedAccount => {
+    const address = rawAddress.toLowerCase() as Address;
     const {
       balance = "0x0",
       nonce = "0x0",
       code,
       storage,
     } = accounts[address] ?? {};
+    if (code !== undefined && (code < 0 || code >= codes.length)) {
+      throw new Error(`Invalid code index ${code} for ${address}`);
+    }
     const slots = Object.entries(storage ?? {}) as [Hash, Hex][];
     return {
       balance,
       nonce,
-      code: codes[code ?? -1] ?? "0x",
+      code: code === undefined ? "0x" : (codes[code] ?? "0x"),
       storage: {
         ...(address === HEX_ADDRESS && hexDaySlots(saved.hexDays)),
         ...Object.fromEntries(
@@ -154,12 +185,15 @@ export function savedSource(
         (Object.keys(accounts) as Address[]).map((one) => [one, load(one)]),
       ),
     block: () => saved.block,
-    code: (address) => {
+    code: (rawAddress) => {
+      const address = rawAddress.toLowerCase() as Address;
       if (!accounts[address]) onMissing?.(address);
       return load(address).code;
     },
     account: load,
-    slot: (address, slot) => {
+    slot: (rawAddress, rawSlot) => {
+      const address = rawAddress.toLowerCase() as Address;
+      const slot = word(rawSlot);
       if (accounts[address]?.code !== undefined) onMissing?.(address, slot);
       return "0x0";
     },
@@ -253,19 +287,42 @@ export async function startChain(
     if (error) throw new RpcRequestError({ body, error, url: "" });
     return result;
   };
-  /** Sites leave the gas and its price to the wallet. This one offers a bit more than the last block's. */
+  /** Fills in gas and fee defaults, translating EIP-1559 fields for the mock engine. */
   const withFee = async (transaction: RpcObject) => {
     const { baseFeePerGas } = await ask({
       method: "eth_getBlockByNumber",
       params: ["latest", false],
     });
-    const gas = await ask({ method: "eth_estimateGas", params: [transaction] });
-    return {
-      gasPrice: numberToHex((BigInt(baseFeePerGas) * 5n) / 4n),
-      // What it needs can still change a little before it is in a block.
-      gas: numberToHex((BigInt(gas) * 5n) / 4n),
-      ...transaction,
-    };
+    const {
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+      type: _type,
+      ...rest
+    } = transaction;
+    let gasPrice: Hex;
+    if (maxFeePerGas !== undefined || maxPriorityFeePerGas !== undefined) {
+      const base = BigInt(baseFeePerGas);
+      const maxFee = BigInt((maxFeePerGas ?? baseFeePerGas) as Hex);
+      const maxTip = BigInt((maxPriorityFeePerGas ?? "0x0") as Hex);
+      if (maxFee < base) throw new Error("maxFeePerGas below baseFeePerGas");
+      if (maxFee < maxTip)
+        throw new Error("maxFeePerGas below maxPriorityFeePerGas");
+      const effective = base + maxTip > maxFee ? maxFee : base + maxTip;
+      // @evmts/zevm's eth_sendTransaction only parses legacy gasPrice, not EIP-1559 fields.
+      gasPrice = numberToHex(effective);
+    } else {
+      gasPrice =
+        (rest.gasPrice as Hex | undefined) ??
+        numberToHex((BigInt(baseFeePerGas) * 5n) / 4n);
+    }
+    const gas =
+      rest.gas ??
+      numberToHex(
+        (BigInt(await ask({ method: "eth_estimateGas", params: [rest] })) *
+          5n) /
+          4n,
+      );
+    return { ...rest, gas, gasPrice };
   };
   const earlier = source.sent ?? [];
   const sent = earlier.map(({ hash }) => hash);
@@ -288,7 +345,7 @@ export async function startChain(
     const known = ofEarlier(method, (params as unknown[]) ?? []);
     if (known) return known;
     if (method !== "eth_sendTransaction") return ask({ method, params });
-    const [transaction = {}] = params as RpcObject[];
+    const [transaction = {}] = (params as RpcObject[] | undefined) ?? [];
     const hash = await ask({ method, params: [await withFee(transaction)] });
     sent.push(hash);
     return hash;

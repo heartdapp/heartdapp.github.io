@@ -1,7 +1,8 @@
 import { createPublicClient } from "viem";
-import { bsc, mainnet } from "viem/chains";
+import { bsc, mainnet, pulsechain as viemPulsechain } from "viem/chains";
 import { describe, expect, test } from "vitest";
 
+import { createPoolScope, createProviders } from "../../src/core/index.js";
 import { asViemTransport } from "../../src/ethereum/adapter.js";
 
 interface Call {
@@ -96,5 +97,65 @@ describe("asViemTransport", () => {
 
     const configured = asViemTransport({ chainId: 1, endpoints: ["https://multi.example"] });
     expect(() => configured({ chain: bsc })).toThrow("does not match configured chain");
+  });
+
+  test("G3-2: crossChainBudget shares one provider bucket across Ethereum and PulseChain via asViemTransport", async () => {
+    const mock = mockRpc(({ method }) => (method === "eth_chainId" ? "0x1" : "0x10"));
+    const providers = createProviders({
+      thirdweb: { key: "secret", providerBudget: { rps: 1, burst: 2 } },
+      includePublicDefaults: false,
+    });
+    const transport = asViemTransport({
+      providers,
+      fetchFn: mock.fetchFn,
+      verifyIdentity: false,
+      headLag: false,
+      race: false,
+      cache: false,
+      retryCount: 0,
+      now: () => 0,
+    });
+    const eth = transport({ chain: mainnet });
+    const pls = transport({ chain: viemPulsechain });
+    try {
+      await expect(eth.request({ method: "eth_blockNumber" })).resolves.toBe("0x10");
+      expect(pls.value?.snapshot()[0]?.tokens).toBe(1);
+      await expect(pls.request({ method: "eth_blockNumber" })).resolves.toBe("0x10");
+      expect(eth.value?.snapshot()[0]?.tokens).toBe(0);
+      expect(pls.value?.snapshot()[0]?.tokens).toBe(0);
+    } finally {
+      eth.value?.close();
+      pls.value?.close();
+    }
+  });
+
+  test("G3-2: honors caller-supplied options.sharing scope and budgetKey across adapters", async () => {
+    const mock = mockRpc(() => "0x10");
+    const scope = createPoolScope();
+    const providers = createProviders({
+      thirdweb: { key: "secret", providerBudget: { rps: 1, burst: 2 } },
+      includePublicDefaults: false,
+    });
+    const common = {
+      providers,
+      fetchFn: mock.fetchFn,
+      verifyIdentity: false,
+      headLag: false,
+      race: false,
+      cache: false,
+      retryCount: 0,
+      now: () => 0,
+      sharing: { scope, key: "app", budgetKey: "acct" },
+    };
+    const eth = asViemTransport(common)({ chain: mainnet });
+    const pls = asViemTransport(common)({ chain: viemPulsechain });
+    try {
+      await eth.request({ method: "eth_blockNumber" });
+      expect(pls.value?.snapshot()[0]?.tokens).toBe(1);
+    } finally {
+      eth.value?.close();
+      pls.value?.close();
+      scope.close();
+    }
   });
 });

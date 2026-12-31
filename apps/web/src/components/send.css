@@ -2,6 +2,7 @@
 .send-form {
   --side: light-dark(#e7e7e7, #202020);
   --side-hover: light-dark(#dedede, #262626);
+  --send-selection: light-dark(#00000014, #ffffff1f);
 }
 .send-sides {
   display: grid;
@@ -169,8 +170,8 @@
   position: relative;
   max-width: 100%;
   direction: ltr;
-  /* A long amount gets smaller to stay on one line. */
-  font-size: min(2.75rem, calc(150cqi / var(--digits)));
+  /* A long amount gets smaller to stay on one line, never under 1rem so iOS won't zoom. */
+  font-size: clamp(1rem, calc(150cqi / var(--digits)), 2.75rem);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -195,7 +196,7 @@
   text-align: center;
 }
 .send-number input::selection {
-  background: light-dark(#00000014, #ffffff1f);
+  background: var(--send-selection);
 }
 /* The field's own cursor would sit beside the wrong digit. */
 .send-number:has(input:focus)::after {
@@ -257,7 +258,7 @@
 .send-keypad {
   display: none;
 }
-@media (max-width: 47.9375rem), (pointer: coarse) {
+@media (max-width: 47.9375rem), (any-pointer: coarse) {
   .send-keypad {
     display: grid;
   }
@@ -341,7 +342,7 @@
     display: none;
   }
   .send-number {
-    font-size: min(1.75rem, calc(150cqi / var(--digits)));
+    font-size: clamp(1rem, calc(150cqi / var(--digits)), 1.75rem);
   }
   .send-footer {
     gap: 0.375rem;
@@ -398,4 +399,29 @@
   height: 1.125rem;
   border-radius: 50%;
   outline: 2px solid var(--ring, var(--card));
+}
+@media (forced-colors: active) {
+  .send-stack img,
+  .token-chain {
+    forced-color-adjust: none;
+  }
+}
+@supports not (color: light-dark(white, black)) {
+  .send-form {
+    --side: #e7e7e7;
+    --side-hover: #dedede;
+    --send-selection: #00000014;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .send-form {
+      --side: #202020;
+      --side-hover: #262626;
+      --send-selection: #ffffff1f;
+    }
+  }
+  :root[data-theme="dark"] .send-form {
+    --side: #202020;
+    --side-hover: #262626;
+    --send-selection: #ffffff1f;
+  }
 }

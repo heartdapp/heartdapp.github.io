@@ -1,10 +1,10 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import { useFormat } from "../lib/format";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { denomination, language, mode, slippage } from "../lib/settings";
-import { currentTheme, setTheme } from "../lib/theme";
+import { setTheme, useTheme } from "../lib/theme";
 import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
 import {
@@ -54,7 +54,9 @@ function MenuRow({
       <span className="menu-row-icon">{icon}</span>
       <span className="row-label">{label}</span>
       {value && <span className="menu-row-value">{value}</span>}
-      <ForwardIcon />
+      <span className="icon-directional">
+        <ForwardIcon />
+      </span>
     </button>
   );
 }
@@ -114,7 +116,7 @@ export function MenuPanel({ onOpen }: PanelProps) {
 
 export function SettingsPanel({ onOpen }: PanelProps) {
   const t = useTranslate();
-  const [theme, setThemeState] = useState(currentTheme);
+  const theme = useTheme();
   const { name, flag } = LANGUAGE_INFO[language.use()];
 
   return (
@@ -133,10 +135,7 @@ export function SettingsPanel({ onOpen }: PanelProps) {
           { value: "dark", label: t("dark"), icon: <DarkIcon /> },
         ]}
         value={theme}
-        onChange={(next) => {
-          setTheme(next);
-          setThemeState(next);
-        }}
+        onChange={setTheme}
       />
       <SegmentedControl
         label={t("amounts")}

@@ -1,8 +1,12 @@
+:root {
+  --transfer-muted: light-dark(#666666, #9c9c9c);
+  --transfer-failed: light-dark(#b42318, #ff9b8f);
+}
 .transfers {
   --ring: var(--surface);
 }
 .transfer-state {
-  color: light-dark(#666666, #9c9c9c);
+  color: var(--transfer-muted);
   font-size: 0.875rem;
   font-weight: 500;
   text-align: end;
@@ -17,7 +21,7 @@
   font-weight: 600;
 }
 .transfer-state[data-stage="failed"] {
-  color: light-dark(#b42318, #ff9b8f);
+  color: var(--transfer-failed);
 }
 .transfers-more {
   display: block;
@@ -25,13 +29,13 @@
   padding: 0.375rem 0.75rem;
   border: 0;
   background: none;
-  color: light-dark(#666666, #9c9c9c);
+  color: var(--transfer-muted);
   font: inherit;
   font-size: 0.875rem;
   cursor: pointer;
 }
 .page-section .transfers-note {
-  --text-muted: light-dark(#666666, #9c9c9c);
+  --text-muted: var(--transfer-muted);
   margin: 0.5rem 1.25rem 0;
 }
 .transfer-summary {
@@ -107,6 +111,17 @@
   content: "";
   animation: transfer-pulse 1.6s ease-in-out infinite;
 }
+[data-state="failed"] .transfer-mark {
+  border-color: var(--transfer-failed);
+  color: var(--transfer-failed);
+}
+[data-state="failed"] .transfer-mark::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--transfer-failed);
+  content: "";
+}
 .transfer-label {
   display: flex;
   flex-wrap: wrap;
@@ -114,6 +129,10 @@
   gap: 0 0.75rem;
 }
 [data-state="now"] .transfer-label {
+  font-weight: 600;
+}
+[data-state="failed"] .transfer-label {
+  color: var(--transfer-failed);
   font-weight: 600;
 }
 [data-state="later"] .transfer-label {
@@ -150,5 +169,21 @@
   }
   .transfer-bar span {
     transition: none;
+  }
+}
+@supports not (color: light-dark(white, black)) {
+  :root {
+    --transfer-muted: #666666;
+    --transfer-failed: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --transfer-muted: #9c9c9c;
+      --transfer-failed: #ff9b8f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --transfer-muted: #9c9c9c;
+    --transfer-failed: #ff9b8f;
   }
 }

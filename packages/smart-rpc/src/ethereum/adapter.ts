@@ -10,7 +10,7 @@ import { ethereum, type EthereumOptions } from "./transport.js";
  * different timeouts or retry counts use separate pools with the same chain's budgets.
  */
 export function asViemTransport(options: EthereumOptions = {}): Transport<"smartRpc", RpcPool> {
-  const scope = createPoolScope();
+  const scope = options.sharing?.scope ?? createPoolScope();
   return (parameters) => {
     if (options.chainId !== undefined && parameters.chain !== undefined && options.chainId !== parameters.chain.id) {
       throw new Error(`asViemTransport() chain ${parameters.chain.id} does not match configured chain ${options.chainId}.`);
@@ -18,8 +18,11 @@ export function asViemTransport(options: EthereumOptions = {}): Transport<"smart
     const chainId = options.chainId ?? parameters.chain?.id ?? 1;
     const timeout = options.timeout ?? parameters.timeout ?? 10_000;
     const retryCount = options.retryCount ?? parameters.retryCount ?? 2;
-    const key = JSON.stringify([chainId, timeout, retryCount]);
-    const budgetKey = JSON.stringify([chainId]);
+    const baseKey = options.sharing?.key;
+    const key = baseKey !== undefined
+      ? (baseKey.trim() === "" ? baseKey : JSON.stringify([baseKey, chainId, timeout, retryCount]))
+      : JSON.stringify([chainId, timeout, retryCount]);
+    const budgetKey = options.sharing?.budgetKey ?? baseKey ?? "viem";
     const poolOptions = { ...options, timeout, retryCount, sharing: { scope, key, budgetKey } };
     const pool = chainId === PULSECHAIN_CHAIN_ID ? pulsechain(poolOptions) : ethereum({ ...poolOptions, chainId });
     const request = (({ method, params }, requestOptions) =>

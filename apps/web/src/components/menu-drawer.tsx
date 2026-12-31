@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import type { Address } from "viem";
 import { useConfig, useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import type { SavedWallet } from "../lib/saved-wallets";
+import { useSavedWallets } from "../lib/saved-wallets";
 import { mode } from "../lib/settings";
 import { findWalletConnect, startWalletConnect } from "../lib/walletconnect";
 import { AccountPanel } from "./account-panel";
@@ -70,12 +71,18 @@ export function MenuScreens({
   const t = useTranslate();
   const config = useConfig();
   const { address } = useConnection();
+  const savedWallets = useSavedWallets();
   const screens = useScreens<View>(first);
-  const { view, push, back } = screens;
+  const { view, path, push, back, backTo } = screens;
   // The account screen keeps its address while the drawer closes after disconnecting.
   const [account, setAccount] = useState(address);
   const [draftAddress, setDraftAddress] = useState("");
-  const [savedWallet, setSavedWallet] = useState<SavedWallet>();
+  const [savedAddress, setSavedAddress] = useState<Address>();
+  const savedWallet = savedAddress
+    ? savedWallets.find(
+        (wallet) => wallet.address.toLowerCase() === savedAddress.toLowerCase(),
+      )
+    : undefined;
 
   // Connecting or disconnecting ends its own screens, but not the others.
   const finished = address
@@ -88,9 +95,16 @@ export function MenuScreens({
     onClose();
   }, [finished, address, onClose]);
 
+  // If the open saved wallet was removed (e.g. in another tab), leave its screen.
+  useEffect(() => {
+    if (view !== "savedWallet" || savedWallet) return;
+    if (path.includes("wallets")) backTo("wallets");
+    else onClose();
+  }, [view, savedWallet, path, backTo, onClose]);
+
   const walletConnect = findWalletConnect(config);
 
-  const panel = (screen: View) => {
+  const panel = (screen: View, active: boolean) => {
     switch (screen) {
       case "menu":
         return (
@@ -116,7 +130,7 @@ export function MenuScreens({
               push("addWallet");
             }}
             onOpen={(wallet) => {
-              setSavedWallet(wallet);
+              setSavedAddress(wallet.address);
               push("savedWallet");
             }}
           />
@@ -137,6 +151,7 @@ export function MenuScreens({
       case "scan":
         return (
           <ScanPanel
+            active={active}
             onScan={(scanned) => {
               setDraftAddress(scanned);
               back();
@@ -145,7 +160,13 @@ export function MenuScreens({
         );
       case "savedWallet":
         return (
-          savedWallet && <SavedWalletPanel wallet={savedWallet} onDone={back} />
+          savedWallet && (
+            <SavedWalletPanel
+              key={savedWallet.address}
+              wallet={savedWallet}
+              onDone={back}
+            />
+          )
         );
       case "settings":
         return <SettingsPanel onOpen={push} />;

@@ -9,7 +9,13 @@ import { DrawerScreens, useScreens } from "./floating-drawer";
 import { RollingNumber } from "./rolling-text";
 
 /** An asset's part of the balance. One without a price has none, so only its amount shows. */
-function BreakdownRow({ asset, total }: { asset: Holding; total: number }) {
+export function BreakdownRow({
+  asset,
+  total,
+}: {
+  asset: Holding;
+  total: number;
+}) {
   const fmt = useFormat();
   const inUnits = denomination.use() === "units";
   const { symbol, usd, amount } = asset;
@@ -24,10 +30,10 @@ function BreakdownRow({ asset, total }: { asset: Holding; total: number }) {
         </small>
       </span>
       <span className="breakdown-meter" aria-hidden="true">
-        {!!share && (
+        {share !== undefined && share > 0 && (
           <span
             style={{
-              width: `${share * 100}%`,
+              width: `${Math.min(1, share) * 100}%`,
               background: tokenColor(symbol),
             }}
           />

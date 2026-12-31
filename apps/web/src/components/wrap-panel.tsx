@@ -4,18 +4,22 @@ import { useEstimateFeesPerGas } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { type PortfolioChain, portfolioChains } from "../lib/snapshot";
+import { type StakeAction, sendAction } from "../lib/stake-actions";
 import { parseAmount, toWhole } from "../lib/transfer";
+import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot, PriceOf } from "../lib/valuation";
 import { AmountField } from "./amount-field";
 import { GasNote } from "./gas-note";
 import { SegmentedControl } from "./segmented-control";
-import { ActionError, useStakeAction } from "./stake-action";
+import { ActionError } from "./stake-action";
 import { useTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
 
 const DECIMALS = 18;
 /** Twice the gas it takes, so the fee is still covered if it rises before approval. */
 const RESERVED_GAS = 100_000n;
+
+type WrapRequest = Extract<StakeAction, { type: "wrap" }>;
 
 /** The chain whose coin is ETH or PLS, by that coin or by its token, WETH or WPLS. */
 export const wrapChain = (symbol: string) =>
@@ -56,15 +60,17 @@ export function WrapPanel({
   const [back, setBack] = useState(first === "unwrap");
   const [text, setText] = useState("");
   const [refused, setRefused] = useState<MessageKey>();
-  const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
-    useStakeAction(account);
+  const { mutate, isPending, isSuccess, error, sent, reset } = useTransaction(
+    (config, action: WrapRequest, signal) =>
+      sendAction(config, account, action, undefined, signal),
+  );
   const { data: fees } = useEstimateFeesPerGas({ chainId: chain.id });
 
   const { id: chainId, symbol } = chain;
   const wrapped = `W${symbol}`;
   const from = back ? wrapped : symbol;
 
-  if (sent?.request.type === "wrap") {
+  if (sent) {
     const { amount, back: wasBack } = sent.request;
     return (
       <TransactionStatus
@@ -84,9 +90,12 @@ export function WrapPanel({
 
   const { coin, token } = wrappable(own, chain);
   const balance = back ? token : coin;
+  const feePerGas = fees?.maxFeePerGas;
   const max = back
     ? token
-    : fees?.maxFeePerGas && coin - RESERVED_GAS * fees.maxFeePerGas;
+    : feePerGas !== undefined
+      ? coin - RESERVED_GAS * feePerGas
+      : undefined;
   const value = parseAmount(text, DECIMALS);
   const change = () => {
     setRefused(undefined);
@@ -152,7 +161,7 @@ export function WrapPanel({
       <ActionError error={error} />
       <GasNote chainId={chainId} own={own} />
       <button type="submit" className="wallet-action" disabled={isPending}>
-        {isPending ? waitingFor() : t(back ? "unwrapToken" : "wrap")}
+        {isPending ? t("approveInWallet") : t(back ? "unwrapToken" : "wrap")}
       </button>
     </form>
   );

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "../src/i18n";
 import { en, type MessageKey } from "../src/i18n/en";
 import { filterLanguages, LANGUAGES } from "../src/i18n/languages";
+import { setting } from "../src/lib/settings";
 import { isSlippage, pressKey } from "../src/lib/slippage";
 
 describe("messages", () => {
@@ -61,5 +62,66 @@ describe("pressKey", () => {
     }
     expect(isSlippage("51")).toBe(false);
     expect(isSlippage("abc")).toBe(false);
+  });
+});
+
+describe("setting()", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects invalid writes, clears unsaved after storage recovers, and syncs on storage events (M69)", () => {
+    const store = new Map<string, string>();
+    let failWrites = true;
+    const listeners = new Set<(event: Event) => void>();
+
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (failWrites) throw new Error("QuotaExceededError");
+        store.set(key, value);
+      },
+    });
+    vi.stubGlobal("window", {
+      addEventListener: (_type: string, fn: (event: Event) => void) =>
+        listeners.add(fn),
+      removeEventListener: (_type: string, fn: (event: Event) => void) =>
+        listeners.delete(fn),
+    });
+
+    const choice = setting<"a" | "b">(
+      "test-m69",
+      "a",
+      (v): v is "a" | "b" => v === "a" || v === "b",
+    );
+
+    // Invalid value is ignored.
+    choice.set("invalid" as "a");
+    expect(choice.get()).toBe("a");
+
+    // Failed write falls back to in-memory `unsaved`.
+    choice.set("b");
+    expect(choice.get()).toBe("b");
+
+    // Subsequent successful write clears `unsaved` so storage is authoritative again.
+    failWrites = false;
+    choice.set("a");
+    expect(choice.get()).toBe("a");
+    expect(store.get("heartdapp.test-m69")).toBe("a");
+
+    // Cross-tab storage event clears `unsaved` and notifies subscribers.
+    failWrites = true;
+    choice.set("b");
+    expect(choice.get()).toBe("b");
+
+    const notified = vi.fn();
+    const unsubscribe = choice.subscribe(notified);
+    store.set("heartdapp.test-m69", "a");
+    for (const fn of listeners) {
+      fn({ key: "heartdapp.test-m69" } as unknown as Event);
+    }
+    expect(notified).toHaveBeenCalledOnce();
+    expect(choice.get()).toBe("a");
+    unsubscribe();
   });
 });

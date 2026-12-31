@@ -27,23 +27,42 @@ export function setting<T extends string>(
   };
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
-    window.addEventListener("storage", listener); // Another tab changed it.
+    const onStorage = (event: Event) => {
+      const changedKey = (event as StorageEvent).key;
+      if (
+        changedKey !== undefined &&
+        changedKey !== null &&
+        changedKey !== key
+      ) {
+        return;
+      }
+      unsaved = undefined;
+      listener();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", onStorage); // Another tab changed it.
+    }
     return () => {
       listeners.delete(listener);
-      window.removeEventListener("storage", listener);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("storage", onStorage);
+      }
     };
   };
 
   return {
     get,
     set(value: T) {
+      if (!isValid(value)) return;
       try {
         localStorage.setItem(key, value);
+        unsaved = undefined;
       } catch {
         unsaved = value;
       }
       for (const listener of listeners) listener();
     },
+    subscribe,
     // The static page is built with the initial value, so the first client render must match that.
     use: () => useSyncExternalStore(subscribe, get, () => initial),
   };

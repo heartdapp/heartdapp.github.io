@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import { isDemo } from "../lib/demo";
 import {
   MAX_NAME_LENGTH,
   removeWallet,
+  renameWallet,
   type SavedWallet,
   saveWallet,
   useSavedWallets,
@@ -68,16 +70,28 @@ export function AddWalletPanel({
       onSubmit={(event) => {
         event.preventDefault();
         if (lookup.pending) return;
-        const why = !address
+        if (lookup.problem) {
+          field.current?.focus();
+          return;
+        }
+        const why: MessageKey | false = !address
           ? "addressInvalid"
-          : wallets.some((wallet) => wallet.address === address) &&
-            "addressSaved";
+          : isDemo(address)
+            ? "receiveDemo"
+            : wallets.some(
+                (wallet) =>
+                  wallet.address.toLowerCase() === address.toLowerCase(),
+              ) && "addressSaved";
         if (!address || why) {
           setRefused({ text, why: why || "addressInvalid" });
           field.current?.focus();
           return;
         }
-        saveWallet({ address, name: name.trim() });
+        if (!saveWallet({ address, name: name.trim() })) {
+          setRefused({ text, why: "addressInvalid" });
+          field.current?.focus();
+          return;
+        }
         onDone();
       }}
     >
@@ -113,7 +127,7 @@ export function SavedWalletPanel({
       className="wallet-form"
       onSubmit={(event) => {
         event.preventDefault();
-        saveWallet({ address, name: name.trim() });
+        renameWallet(address, name.trim());
         onDone();
       }}
     >

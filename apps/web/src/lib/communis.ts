@@ -1,6 +1,6 @@
 import { type Config, readContract } from "@wagmi/core";
-import { type Address, parseAbi } from "viem";
-import { COMMUNIS, HEX, stakeAbis } from "./stake-reads";
+import { type Address, getAddress, parseAbi } from "viem";
+import { mapBatched, stakeAbis, tokenAddress } from "./stake-reads";
 import type { CommunisStake, HexStake, Stake } from "./stakes";
 import type { ChainId } from "./transfer";
 
@@ -47,6 +47,8 @@ const least = (a: bigint, b: bigint) => (a < b ? a : b);
 
 /** Everything a stake can ever mint, and the share rate it started at. */
 function fullPayout({ hearts, shares, stakedDays }: HexStake) {
+  if (hearts <= 0n || shares <= 0n || stakedDays < 1)
+    return { rate: 0n, full: 0n };
   const days = BigInt(stakedDays);
   const bonusHearts = (longerDays: bigint) =>
     (hearts *
@@ -54,6 +56,7 @@ function fullPayout({ hearts, shares, stakedDays }: HexStake) {
     (273n * 10n ** 18n);
   const rate =
     ((hearts + bonusHearts(least(days - 1n, 3640n))) * 100_000n) / shares;
+  if (rate <= 0n) return { rate: 0n, full: 0n };
   // HEX pays no more for terms over ten years. Communis does.
   const allShares = ((hearts + bonusHearts(days - 1n)) * 10n ** 17n) / rate;
   return { rate, full: (allShares * ((days * E15) / 5555n)) / E15 };
@@ -66,6 +69,7 @@ function startPayout(
   { hexDay, shareRate }: { hexDay: number; shareRate: bigint },
   restake: boolean,
 ) {
+  if (rate <= 0n || full <= 0n) return 0n;
   const days = BigInt(stakedDays);
   const later = (from: bigint, over: bigint, by: bigint) =>
     (by * E10 * (((days - from) * E10) / over)) / E10;
@@ -74,10 +78,11 @@ function startPayout(
     : stakedDays >= MIN_END_DAYS
       ? 10n * E10 - later(365n, 5190n, 6n)
       : 20n * E10 - later(180n, 185n, 10n);
+  if (divisor <= 0n) return 0n;
   const payout = (full * E10) / divisor;
-  return hexDay === lockedDay
-    ? payout
-    : (payout * ((rate * E15) / shareRate)) / E15;
+  if (hexDay === lockedDay) return payout;
+  if (shareRate <= 0n) return 0n;
+  return (payout * ((rate * E15) / shareRate)) / E15;
 }
 
 /** Whether a stake replaces the ones a wallet ended, by Communis's rules. */
@@ -102,6 +107,7 @@ export function communisMint(
   const { shares, stakedDays, lockedDay } = stake;
   if (shares < MIN_SHARES || paid.end > 0n) return;
   const payout = fullPayout(stake);
+  if (payout.rate <= 0n || payout.full <= 0n) return;
   // The contract adds 1% for the referrer, which is the wallet itself here.
   const withReferral = (amount: bigint) => amount + amount / 100n;
 
@@ -111,6 +117,7 @@ export function communisMint(
     today.hexDay >= endDay &&
     today.hexDay <= endDay + GRACE_DAYS
   ) {
+    if (payout.full <= paid.start) return;
     const amount = withReferral(payout.full - paid.start);
     const { needed, staked } = wallet;
     const staking = needed > staked ? needed - staked : 0n;
@@ -131,19 +138,70 @@ export function communisMint(
     : undefined;
 }
 
+const NO_ENDED = { stakedDays: 0, day: 0, shares: 0n } as const;
+
+/**
+ * Computes mints across multiple stakes of one wallet on one chain, awarding Communis's single-use
+ * `addressRestakeEndDebt` restake bonus to at most one qualifying stake (the highest-gain one).
+ */
+export function communisMintsFor(
+  entries: readonly { key: string; stake: HexStake; paid: CommunisPaid }[],
+  wallet: CommunisWallet,
+  today: { hexDay: number; shareRate: bigint },
+): Map<string, CommunisMint> {
+  const withoutRestake = { ...wallet, ended: NO_ENDED };
+  const evaluated = entries.map(({ key, stake, paid }) => {
+    const withRestake = communisMint(stake, paid, wallet, today);
+    const base = withRestake?.restake
+      ? communisMint(stake, paid, withoutRestake, today)
+      : withRestake;
+    return { key, stake, withRestake, base };
+  });
+
+  // Communis clears `addressRestakeEndDebt` on first use, so at most one stake can claim restake.
+  let bestRestakeKey: string | undefined;
+  let bestGain = -1n;
+  let bestId = Number.POSITIVE_INFINITY;
+  for (const { key, stake, withRestake, base } of evaluated) {
+    if (!withRestake?.restake) continue;
+    const gain = withRestake.amount - (base?.amount ?? 0n);
+    if (gain > bestGain || (gain === bestGain && stake.id < bestId)) {
+      bestGain = gain;
+      bestId = stake.id;
+      bestRestakeKey = key;
+    }
+  }
+
+  return new Map(
+    evaluated.flatMap(({ key, withRestake, base }) => {
+      const mint = key === bestRestakeKey ? withRestake : base;
+      return mint ? [[key, mint] as const] : [];
+    }),
+  );
+}
+
 /** The COM each HEX stake can mint now, by its key. Those with none are left out. HSIs can't mint any. */
 export async function readCommunisMints(
   config: Config,
-  account: Address,
+  rawAccount: Address,
   chainId: ChainId,
   stakes: Stake[],
   wallet: CommunisStake,
 ): Promise<Map<string, CommunisMint>> {
   const native = stakes.flatMap((stake) => (stake.kind === "hex" ? stake : []));
   if (native.length === 0) return new Map();
-  const com = { chainId, address: COMMUNIS, abi: communisAbi } as const;
-  const hex = { chainId, address: HEX, abi: stakeAbis.hex } as const;
-  const [info, today, [stakedDays, day, shares], paid] = await Promise.all([
+  const account = getAddress(rawAccount);
+  const com = {
+    chainId,
+    address: tokenAddress(chainId, "COM"),
+    abi: communisAbi,
+  } as const;
+  const hex = {
+    chainId,
+    address: tokenAddress(chainId, "HEX"),
+    abi: stakeAbis.hex,
+  } as const;
+  const [info, today, [stakedDays, day, shares], settled] = await Promise.all([
     readContract(config, { ...hex, functionName: "globalInfo" }),
     readContract(config, { ...hex, functionName: "currentDay" }),
     readContract(config, {
@@ -151,8 +209,8 @@ export async function readCommunisMints(
       functionName: "addressRestakeEndDebt",
       args: [account],
     }),
-    Promise.all(
-      native.map(async ({ raw }) => {
+    mapBatched(native, async ({ key, raw }) => {
+      try {
         const [start, end] = await Promise.all(
           (["stakeIdStartBonusPayout", "stakeIdEndBonusPayout"] as const).map(
             (functionName) =>
@@ -163,19 +221,30 @@ export async function readCommunisMints(
               }),
           ),
         );
-        return { start: start ?? 0n, end: end ?? 0n };
-      }),
-    ),
-  ]);
-  return new Map(
-    native.flatMap(({ key, raw }, index) => {
-      const mint = communisMint(
-        raw,
-        paid[index] ?? { start: 0n, end: 0n },
-        { ...wallet, ended: { stakedDays, day, shares } },
-        { hexDay: Number(today), shareRate: info[2] },
-      );
-      return mint ? [[key, mint] as const] : [];
+        return {
+          status: "fulfilled" as const,
+          value: {
+            key,
+            stake: raw,
+            paid: { start: start ?? 0n, end: end ?? 0n },
+          },
+        };
+      } catch (reason) {
+        return { status: "rejected" as const, reason };
+      }
     }),
+  ]);
+  const fulfilled = settled.flatMap((item) =>
+    item.status === "fulfilled" ? [item.value] : [],
+  );
+  if (fulfilled.length === 0) {
+    const firstError = settled.find((item) => item.status === "rejected");
+    if (firstError?.status === "rejected") throw firstError.reason;
+    return new Map();
+  }
+  return communisMintsFor(
+    fulfilled,
+    { ...wallet, ended: { stakedDays, day, shares } },
+    { hexDay: Number(today), shareRate: info[2] },
   );
 }

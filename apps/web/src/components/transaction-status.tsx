@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Hash } from "viem";
 import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
+import type { ChainId } from "../lib/transfer";
 import { isMock } from "../mock/config";
 import { CheckIcon } from "./icons";
 
@@ -15,7 +16,7 @@ export function TransactionStatus({
   children,
   onDone,
 }: {
-  chainId: number;
+  chainId: ChainId;
   hash: Hash;
   isSuccess: boolean;
   error: Error | null;
@@ -46,14 +47,16 @@ export function TransactionStatus({
       {isMock(config) ? (
         <p className="pairing-hint">{t("demoSent")}</p>
       ) : (
-        <a
-          className="wallet-action"
-          href={`${explorer}/tx/${hash}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {t("viewTransaction")}
-        </a>
+        explorer && (
+          <a
+            className="wallet-action"
+            href={`${explorer}/tx/${hash}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("viewTransaction")}
+          </a>
+        )
       )}
       <button type="button" className="wallet-action" onClick={onDone}>
         {t("done")}

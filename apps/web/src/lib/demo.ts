@@ -9,4 +9,4 @@ export const DEMO_RECIPIENT = getAddress(
   "0x1234567890123456789012345678901234567890",
 );
 export const isDemo = (account: Address | undefined) =>
-  account === DEMO_ACCOUNT;
+  account !== undefined && account.toLowerCase() === DEMO_ACCOUNT.toLowerCase();

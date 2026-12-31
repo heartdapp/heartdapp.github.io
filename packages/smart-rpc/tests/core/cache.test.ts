@@ -797,4 +797,50 @@ describe("fuzz regression: cache safety, depth bounds, and cyclic plans", () => 
     expect(() => resolveCache({ refreshInterval: 3_000_000_000 })).toThrow("cache.refreshInterval");
     expect(resolveCache(null as unknown as boolean)).toEqual(resolveCache(undefined));
   });
+
+  test("G2B-2: unpinned latest fills use request-start held/now and #set enforces block monotonicity", async () => {
+    let time = 0;
+    let head = 100;
+    let held: number | undefined = 100;
+    const cache = new ReadCache(
+      resolveCache({ refreshInterval: false, maxStaleBlocks: 1, maxAgeMs: 2_000 }),
+      evmCachePolicy(),
+      {
+        now: () => time,
+        head: () => ({ block: head, ageMs: 0 }),
+        held: () => held,
+        active: () => false,
+        probe: async () => undefined,
+        probeMethod: "eth_blockNumber",
+        read: async () => ({ result: "0x0", block: head }),
+        ready: () => true,
+        emit: () => undefined,
+      },
+    );
+
+    // Unpinned latest read starts at t=0, held=100; completes at t=1500, held=101.
+    const slowMiss = cache.lookup("eth_call", [TX, "latest"], true, () => ({ block: head, ageMs: 0 }));
+    expect(slowMiss?.hit).toBe(false);
+    time = 1_500;
+    head = 101;
+    held = 101;
+    if (slowMiss && !slowMiss.hit) slowMiss.fill("0xpre-tx", undefined);
+
+    // Must be stamped with request-start block=100 and at=0 (so stale=1, NOT stale=0, and expires at t=2001).
+    expect(cache.lookup("eth_call", [TX, "latest"], true)).toEqual({ hit: true, result: "0xpre-tx", stale: 1 });
+    time = 2_001;
+    expect(cache.lookup("eth_call", [TX, "latest"], true)?.hit).toBe(false);
+
+    // Monotonicity: slower block-100 fill must not overwrite block-101 entry, and unpinned must not overwrite exact.
+    time = 3_000;
+    const newer = cache.lookup("eth_call", [TX, "latest"], true);
+    const older = cache.lookup("eth_call", [TX, "latest"], true);
+    const unpinnedSameBlock = cache.lookup("eth_call", [TX, "latest"], true);
+    if (newer && !newer.hit) newer.fill("0xblock101-exact", 101);
+    if (older && !older.hit) older.fill("0xblock100-stale", 100);
+    if (unpinnedSameBlock && !unpinnedSameBlock.hit) unpinnedSameBlock.fill("0xblock101-unpinned", undefined);
+    expect(cache.lookup("eth_call", [TX, "latest"], true)).toEqual({ hit: true, result: "0xblock101-exact", stale: 0 });
+    expect(cache.lookup("eth_call", [TX, "0x65"], true)).toEqual({ hit: true, result: "0xblock101-exact", stale: 0 });
+    cache.close();
+  });
 });

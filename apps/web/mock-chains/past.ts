@@ -108,6 +108,10 @@ export async function moveLock(
   now: number,
   periods: number[],
 ) {
+  if (periods.length === 0)
+    throw new Error(`No periods provided for ${symbol} lock`);
+  if (new Set(periods).size !== periods.length)
+    throw new Error(`Duplicate periods in ${symbol} lock: ${periods}`);
   const address = lockContract(symbol);
   const [perPeriod, stakes] = symbol === "TEAM" ? [22n, 23n] : [10n, 11n];
   const lockAt = (id: number) => at(BigInt(id), at(owner, stakes));
@@ -115,6 +119,12 @@ export async function moveLock(
   const [id = 0] = periods;
   const to = lockAt(id);
   const amount = await lab.read(address, from + 1n);
+  if (amount === 0n)
+    throw new Error(`No ${symbol} lock at period ${now} for ${owner}`);
+  if (to !== from && (await lab.read(address, to + 1n)) !== 0n)
+    throw new Error(
+      `${symbol} lock at period ${id} already exists for ${owner}`,
+    );
   const move = async (slot: bigint, value: bigint) => {
     await lab.write(address, slot, value);
   };
@@ -128,7 +138,7 @@ export async function moveLock(
   ];
   for (const [index, value] of values.entries()) {
     await move(to + BigInt(index), value);
-    await move(from + BigInt(index), 0n);
+    if (to !== from) await move(from + BigInt(index), 0n);
   }
   const count = async (period: number, lock: bigint, change: bigint) => {
     await move(at(BigInt(period), lock + 4n), change > 0n ? change : 0n);

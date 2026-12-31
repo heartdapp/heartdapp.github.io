@@ -222,4 +222,38 @@ describe("default endpoints only receive calls they can answer", () => {
       PUBLICNODE,
     ]);
   });
+
+  test("G3-1: probed pulsechain() fails over latest state reads when official returns 503 and does not downgrade eth_blockNumber", async () => {
+    const { calls, pool } = open(
+      ({ url: target, method }) => {
+        if (method === "eth_chainId") return "0x171";
+        if (method === "eth_blockNumber")
+          return target === OFFICIAL ? "0x64" : "0x96";
+        if (method === "eth_call" && target === OFFICIAL)
+          return new Response("down", { status: 503 });
+        return "0xdeadbeef";
+      },
+      { now: () => 0, retryCount: 3, retryDelay: 0 },
+    );
+    try {
+      await pool.probe();
+      // Fresher non-archive full nodes (0x96) must not be downgraded to lagging official (0x64).
+      await expect(pool.request({ method: "eth_blockNumber" })).resolves.toBe(
+        "0x96",
+      );
+      // Latest state read must fail over to a verified full node instead of collapsing to OFFICIAL.
+      await expect(
+        pool.request({
+          method: "eth_call",
+          params: [{ to: ADDRESS, data: "0x" }, "latest"],
+        }),
+      ).resolves.toBe("0xdeadbeef");
+      const servedBy = calls
+        .filter((c) => c.method === "eth_call")
+        .map((c) => c.url);
+      expect(servedBy.some((u) => u !== OFFICIAL)).toBe(true);
+    } finally {
+      pool.close();
+    }
+  });
 });

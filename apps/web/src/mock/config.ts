@@ -1,6 +1,7 @@
 import { type Address, custom, getAddress, SwitchChainError } from "viem";
 import { type Config, createConfig, createConnector } from "wagmi";
-import { mainnet, pulsechain } from "wagmi/chains";
+import { mainnet } from "wagmi/chains";
+import { pulsechain } from "../lib/gas";
 import type { RpcRequest } from "./chain";
 
 type ChainId = 1 | 369;
@@ -17,6 +18,12 @@ const demoWallet = (
 ) =>
   createConnector((config) => {
     let chainId: ChainId = mainnet.id;
+    const resolveChainId = (requested?: number): ChainId => {
+      if (requested === undefined) return chainId;
+      if (requested === mainnet.id || requested === pulsechain.id)
+        return requested;
+      throw new SwitchChainError(new Error(`Unknown chain ${requested}`));
+    };
     const ask = async (request: RpcRequest, on: ChainId) => {
       switch (request.method) {
         case "eth_accounts":
@@ -32,7 +39,7 @@ const demoWallet = (
       name: "Demo",
       type: "demo",
       async connect(options) {
-        chainId = options?.chainId === pulsechain.id ? pulsechain.id : chainId;
+        chainId = resolveChainId(options?.chainId);
         const accounts = options?.withCapabilities
           ? [{ address: account, capabilities: {} }]
           : [account];
@@ -45,11 +52,9 @@ const demoWallet = (
       isAuthorized: async () => true,
       async getProvider(options) {
         const on =
-          options?.chainId === pulsechain.id
-            ? pulsechain.id
-            : options?.chainId === mainnet.id
-              ? mainnet.id
-              : undefined;
+          options?.chainId === undefined
+            ? undefined
+            : resolveChainId(options.chainId);
         return {
           request: (request: RpcRequest) => ask(request, on ?? chainId),
         };
@@ -67,9 +72,10 @@ const demoWallet = (
     };
   });
 
+const mockConfigs = new WeakSet<Config>();
+
 /** Whether something runs on the mock chains. */
-export const isMock = (config: Config) =>
-  config.connectors.some(({ type }) => type === "demo");
+export const isMock = (config: Config) => mockConfigs.has(config);
 
 /** The same setup as the real one in lib/wagmi.ts, with the mock chains as its servers and one demo wallet. */
 export function createMockConfig(
@@ -78,7 +84,7 @@ export function createMockConfig(
   approve: () => Promise<void> = async () => {},
 ): Config {
   const to = (request: MockRequest) => custom({ request }, { retryCount: 0 });
-  return createConfig({
+  const config = createConfig({
     chains: [mainnet, pulsechain],
     batch: { multicall: { batchSize: 16_384 } },
     // The chains answer from this device, so what they say is never old.
@@ -93,4 +99,6 @@ export function createMockConfig(
     storage: null,
     ssr: true,
   }) as Config;
+  mockConfigs.add(config);
+  return config;
 }

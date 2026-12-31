@@ -20,6 +20,7 @@ export class Operation {
   readonly #unlink: (() => void) | undefined;
   #listeners: Set<(reason: unknown) => void> | undefined;
   #requests = 0;
+  #reserved = 0;
 
   constructor(options: OperationBudgetOptions | undefined, attemptTimeout: number, parent?: AbortSignal) {
     this.maxRequests = options?.maxRequests ?? 64;
@@ -45,6 +46,21 @@ export class Operation {
 
   get remaining(): number {
     return this.maxRequests - this.#requests;
+  }
+
+  /** Remaining request budget above tokens reserved for unstarted sibling batch items. */
+  get speculativeRemaining(): number {
+    return Math.max(0, this.remaining - this.#reserved);
+  }
+
+  /** Reserve tokens for unstarted sibling leads so speculative races/hedges cannot starve them. */
+  reserve(count = 1): void {
+    this.#reserved += count;
+  }
+
+  /** Release reserved tokens once a sibling claims its lead or settles without sending upstream. */
+  release(count = 1): void {
+    this.#reserved = Math.max(0, this.#reserved - count);
   }
 
   /** Lightweight internal abort subscription avoiding WebIDL EventTarget listener churn. */

@@ -11,6 +11,8 @@ export interface Amount {
 export const NO_AMOUNT: Amount = { text: "0" };
 
 const MAX_LENGTH = 24;
+/** Fits IEEE-754 float64 losslessly so Number(text) in BigNumber matches parseUnits(text, decimals). */
+const MAX_SIGNIFICANT = 15;
 /** As many as fit the screen. An exact amount keeps the rest. */
 const TOKEN_DECIMALS = 8;
 const DOLLAR_DECIMALS = 2;
@@ -24,30 +26,63 @@ export interface Units {
 const decimalsFor = ({ decimals, price }: Units) =>
   price === undefined ? Math.min(TOKEN_DECIMALS, decimals) : DOLLAR_DECIMALS;
 
+function significantDigits(text: string): number {
+  return text.replace(".", "").replace(/^0+/, "").length;
+}
+
 /** Cuts extra decimals off without rounding up, so all of a balance is never more than it. */
 function cut(text: string, decimals: number): string {
   const [whole = "0", fraction = ""] = text.split(".");
   const kept = fraction.slice(0, decimals).replace(/0+$/, "");
-  return kept ? `${whole}.${kept}` : whole;
+  return kept ? `${whole}.${kept}` : whole || "0";
+}
+
+/** Formats a positive finite number into a plain decimal string without scientific notation. */
+function plainDecimal(value: number, decimals: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  if (value < 1e21) return value.toFixed(decimals);
+  const [mantissa = "0", exponent = "0"] = value.toExponential().split("e");
+  const [whole = "0", fraction = ""] = mantissa.split(".");
+  const shift = Number(exponent);
+  if (!Number.isFinite(shift) || shift < 0) return "0";
+  const digits = whole + fraction;
+  if (shift <= fraction.length) {
+    const point = whole.length + shift;
+    const frac = digits.slice(point, point + decimals);
+    return frac ? `${digits.slice(0, point)}.${frac}` : digits.slice(0, point);
+  }
+  return digits + "0".repeat(shift - fraction.length);
 }
 
 /** What an exact amount reads as. */
 export function amountText(value: bigint, units: Units): string {
   const tokens = formatUnits(value, units.decimals);
   if (units.price === undefined) return cut(tokens, TOKEN_DECIMALS);
+  if (!Number.isFinite(units.price) || units.price <= 0) return "0";
+  const dollars = Number(tokens) * units.price;
+  if (!Number.isFinite(dollars) || dollars <= 0) return "0";
   // Dollars that were typed came out as slightly fewer tokens, and still read the same.
-  const cents = Math.floor(Number(tokens) * units.price * 100 + 0.01);
-  return cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100);
+  const cents = Math.floor(dollars * 100 + 0.01);
+  if (!Number.isFinite(cents) || cents <= 0) return "0";
+  const wholeDollars = cents / 100;
+  if (wholeDollars >= 1e21) return plainDecimal(Math.floor(wholeDollars), 0);
+  return cents % 100 ? wholeDollars.toFixed(2) : String(wholeDollars);
 }
 
 /** Reads an amount in the token's smallest unit. */
 export function amountValue({ text, exact }: Amount, units: Units): bigint {
   if (exact !== undefined) return exact;
   const { decimals, price } = units;
-  if (price === undefined) return parseUnits(text, decimals);
-  const tokens = price > 0 ? Number(text) / price : 0;
+  if (!/^\d*\.?\d*$/.test(text) || !/\d/.test(text)) return 0n;
+  if (price === undefined) {
+    // Truncate extra fraction digits instead of letting parseUnits round half-up.
+    return parseUnits(cut(text, decimals), decimals);
+  }
+  if (!Number.isFinite(price) || price <= 0) return 0n;
+  const tokens = Number(text) / price;
+  if (!Number.isFinite(tokens) || tokens <= 0) return 0n;
   return parseUnits(
-    tokens.toFixed(Math.min(TOKEN_DECIMALS, decimals)),
+    plainDecimal(tokens, Math.min(TOKEN_DECIMALS, decimals)),
     decimals,
   );
 }
@@ -57,7 +92,9 @@ function tidy(text: string, units: Units): string | undefined {
   if (!/^\d*\.?\d*$/.test(text) || text.length > MAX_LENGTH) return undefined;
   if (decimalsIn(text) > decimalsFor(units)) return undefined;
   const tidied = text.replace(/^0+(?=\d)/, "");
-  return tidied.startsWith(".") ? `0${tidied}` : tidied || "0";
+  const normalized = tidied.startsWith(".") ? `0${tidied}` : tidied || "0";
+  if (significantDigits(normalized) > MAX_SIGNIFICANT) return undefined;
+  return normalized;
 }
 
 /** What an amount reads after pressing a key: a digit, "." or "delete". */
@@ -90,15 +127,21 @@ export function typeAmount(before: string, text: string, units: Units): string {
 
 /**
  * Enough to see that it arrives: about a dollar's worth, and never more than a hundredth of the balance. The
- * bridge can ask for more than that.
+ * bridge can ask for more than that. Returns `0n` when no valid amount fits within `[least, balance]`.
  */
 export function testAmount(
   balance: bigint,
   { decimals, price }: Units,
   least = 0n,
 ): bigint {
-  const share = balance / 100n;
-  const dollar = price && amountValue({ text: "1" }, { decimals, price });
-  const test = dollar && dollar < share ? dollar : share;
-  return test > least ? test : least;
+  if (balance <= 0n || least > balance) return 0n;
+  const share = balance / 100n || 1n;
+  let dollar: bigint | undefined;
+  if (price !== undefined && Number.isFinite(price) && price > 0) {
+    const oneDollar = amountValue({ text: "1" }, { decimals, price });
+    dollar = oneDollar > 0n ? oneDollar : 1n;
+  }
+  const test = dollar !== undefined && dollar < share ? dollar : share;
+  const chosen = test > least ? test : least;
+  return chosen <= balance ? chosen : balance;
 }

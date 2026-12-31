@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
-import type { ExternalDataProvider } from "@ethereum-sourcify/clear-signing";
-import { type ChainId, chains, getContract } from "@heartdapp/contracts";
+import type {
+  DisplayModel,
+  ExternalDataProvider,
+} from "@ethereum-sourcify/clear-signing";
+import {
+  type Address,
+  type ChainId,
+  chains,
+  getContract,
+  getToken,
+} from "@heartdapp/contracts";
 import * as abis from "@heartdapp/contracts/abis";
 import { Ajv } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -18,6 +27,8 @@ import {
 } from "viem";
 import { describe, expect, it } from "vitest";
 import {
+  buildTrustedTokens,
+  CHAIN_NAMES,
   type Descriptor,
   descriptors,
   type Rendered,
@@ -48,14 +59,83 @@ const files = [...descriptors].map(([path, descriptor]) => ({
 }));
 
 type Formats = NonNullable<NonNullable<Descriptor["display"]>["formats"]>;
-/** What a file says about each function, with what it takes from another file. */
-function formatsOf(path: string, { includes, display }: Descriptor): Formats {
+type FormatValue = Formats[string];
+
+/** What a file says about each function, with what it takes from another file, tracking `ercs/` provenance. */
+function formatsWithOrigin(
+  path: string,
+  { includes, display }: Descriptor,
+  fromErc = false,
+): Map<string, { format: FormatValue; fromErc: boolean }> {
   const from =
     includes && new URL(includes, file(path)).pathname.split("clear-signing/");
   const other = from ? from[from.length - 1] : undefined;
+  const merged = other
+    ? formatsWithOrigin(
+        other,
+        read<Descriptor>(other),
+        fromErc || other.startsWith("ercs/"),
+      )
+    : new Map<string, { format: FormatValue; fromErc: boolean }>();
+  for (const [key, format] of Object.entries(display?.formats ?? {})) {
+    merged.set(key, { format, fromErc });
+  }
+  return merged;
+}
+
+const TEST_CHAIN_INFO: Record<
+  number,
+  {
+    name: string;
+    nativeCurrency: { name: string; symbol: string; decimals: number };
+  }
+> = {
+  1: {
+    name: "Ethereum Mainnet",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  },
+  10: {
+    name: "OP Mainnet",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  },
+  369: {
+    name: "PulseChain",
+    nativeCurrency: { name: "Pulse", symbol: "PLS", decimals: 18 },
+  },
+  8453: {
+    name: "Base",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  },
+  11155111: {
+    name: "Sepolia",
+    nativeCurrency: { name: "Sepolia Ether", symbol: "ETH", decimals: 18 },
+  },
+};
+
+function createTestProvider(examples: Examples): ExternalDataProvider {
+  const { tokens = {}, nftCollectionNames = {} } = examples.dataProvider ?? {};
+  const knownChainIds = Object.keys(chains).map(Number);
   return {
-    ...(other && formatsOf(other, read<Descriptor>(other))),
-    ...display?.formats,
+    resolveToken: async (id, address) => {
+      const lower = address.toLowerCase();
+      const entry = tokens[lower];
+      if (!entry) return null;
+      if (id in chains && !getToken(id, lower)) {
+        // Reject addresses that belong to another Heartican chain or a non-ERC20 contract on `id`.
+        const onThisChainAsContract = getContract(id, lower);
+        const tokenOnOtherChain = knownChainIds.some(
+          (other) => other !== id && getToken(other, lower),
+        );
+        if (onThisChainAsContract || tokenOnOtherChain) return null;
+      }
+      return entry;
+    },
+    resolveNftCollectionName: async (id, address) => {
+      if (id in chains && !getContract(id, address)) return null;
+      const name = nftCollectionNames[address.toLowerCase()];
+      return name ? { name } : null;
+    },
+    resolveChainInfo: async (id) => TEST_CHAIN_INFO[id] ?? null,
   };
 }
 const functionOf = (key: string) =>
@@ -81,7 +161,10 @@ const namesIn = (inputs: readonly AbiParameter[], before = ""): string[] =>
   );
 
 describe.each(files)("$path", ({ path, descriptor, examples }) => {
-  const formats = Object.entries(formatsOf(path, descriptor));
+  const formatEntries = [...formatsWithOrigin(path, descriptor).entries()];
+  const formats = formatEntries.map(
+    ([key, { format }]) => [key, format] as const,
+  );
 
   it("follows the standard", () => {
     // The two schemas are written for different versions of JSON Schema.
@@ -112,8 +195,10 @@ describe.each(files)("$path", ({ path, descriptor, examples }) => {
         return (abis as Record<string, Abi>)[`${contract.abi}Abi`] ?? [];
       });
     expect(listed).not.toHaveLength(0);
-    // The shared files for tokens name things their own way.
-    for (const key of Object.keys(descriptor.display?.formats ?? {})) {
+    expect(formatEntries).not.toHaveLength(0);
+    // Verify 4-byte selector existence for ALL formats (including `ercs/`),
+    // and exact parameter names for all non-`ercs/` formats (including `common-*.json` includes).
+    for (const [key, { fromErc }] of formatEntries) {
       const ours = functionOf(key);
       const theirs = listed.flatMap((abi) =>
         abi.filter(
@@ -123,8 +208,10 @@ describe.each(files)("$path", ({ path, descriptor, examples }) => {
         ),
       );
       expect(theirs, key).not.toHaveLength(0);
-      for (const { inputs } of theirs)
-        expect(namesIn(ours.inputs), key).toEqual(namesIn(inputs));
+      if (!fromErc) {
+        for (const { inputs } of theirs)
+          expect(namesIn(ours.inputs), key).toEqual(namesIn(inputs));
+      }
     }
   });
 
@@ -154,25 +241,7 @@ describe.each(files)("$path", ({ path, descriptor, examples }) => {
 
   it.each(examples.tests)("shows $description", async ({ rawTx, expected }) => {
     const { chainId = 0, to, data, value } = parseTransaction(rawTx);
-    const { tokens = {}, nftCollectionNames = {} } =
-      examples.dataProvider ?? {};
-    const provider: ExternalDataProvider = {
-      resolveToken: async (_, address) => tokens[address.toLowerCase()] ?? null,
-      resolveNftCollectionName: async (_, address) => {
-        const name = nftCollectionNames[address.toLowerCase()];
-        return name ? { name } : null;
-      },
-      resolveChainInfo: async (id) =>
-        id === 369
-          ? {
-              name: "PulseChain",
-              nativeCurrency: { name: "Pulse", symbol: "PLS", decimals: 18 },
-            }
-          : {
-              name: "Ethereum Mainnet",
-              nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-            },
-    };
+    const provider = createTestProvider(examples);
     const call = { chainId, to: to ?? "", data, value: value ?? 0n };
     expect(toRendered(await render(call, provider))).toEqual(expected);
   });
@@ -213,5 +282,143 @@ describe("a call that a wallet can't show", () => {
     };
     for (const [name, one] of Object.entries(wrong))
       expect((await show(one)).problems, name).not.toEqual([]);
+  });
+});
+
+describe("clear-signing invariants (M52, M97, G3-8)", () => {
+  it("normalizes addresses before checking calldataIndex and initializes arbitrary chainIds in buildTrustedTokens (M52, M97)", () => {
+    const checksummed = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39" as Address;
+    const otherToken = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
+    const built = buildTrustedTokens(
+      [
+        { chainId: 1, address: checksummed, type: "erc20" },
+        { chainId: 8453 as ChainId, address: otherToken, type: "erc20" },
+      ],
+      {
+        [`eip155:1:${checksummed.toLowerCase()}`]:
+          "registry/hex/calldata-HEX.json",
+      },
+    );
+    // Already described in calldataIndex -> must NOT be added to trustedTokens despite checksummed case.
+    expect(built[1]).toBeUndefined();
+    // 3rd chainId must be populated rather than discarded into `?? {}`.
+    expect(built[8453]).toEqual({ [otherToken.toLowerCase()]: "erc20" });
+  });
+
+  it("maps every Chain slug exhaustively in CHAIN_NAMES (M97)", () => {
+    for (const chain of Object.values(chains)) {
+      expect(CHAIN_NAMES[chain.slug]).toBeTruthy();
+    }
+  });
+
+  it("preserves object intents and guards inner rawCalldataFallback and non-UNKNOWN_ADDRESS warnings in toRendered (M97)", () => {
+    const objectIntentModel: DisplayModel = {
+      intent: { action: "Stake", protocol: "HEX" },
+      fields: [],
+    };
+    expect(toRendered(objectIntentModel).intent).toBe(
+      JSON.stringify({ action: "Stake", protocol: "HEX" }),
+    );
+
+    const makeEmbedded = (inside: DisplayModel): DisplayModel => ({
+      intent: "Multicall",
+      fields: [
+        {
+          label: "Step",
+          value: "0xdeadbeef",
+          fieldType: "bytes",
+          format: "calldata",
+          embeddedCalldata: {
+            callee: "0x0000000000000000000000000000000000000001",
+            display: inside,
+          },
+        },
+      ],
+    });
+
+    // Inner rawCalldataFallback must fall back to raw hex even if warnings is empty.
+    expect(
+      toRendered(
+        makeEmbedded({
+          intent: "Raw",
+          rawCalldataFallback: { selector: "0xdeadbeef", args: [] },
+          fields: [],
+        }),
+      ).fields[0]?.value,
+    ).toBe("0xdeadbeef");
+
+    // Inner non-UNKNOWN_ADDRESS field warning (e.g. UNKNOWN_TOKEN) must fall back to raw hex.
+    expect(
+      toRendered(
+        makeEmbedded({
+          intent: "Swap",
+          fields: [
+            {
+              label: "Amount",
+              value: "100",
+              fieldType: "uint",
+              format: "tokenAmount",
+              warning: { code: "UNKNOWN_TOKEN", message: "Unknown token" },
+            },
+          ],
+        }),
+      ).fields[0]?.value,
+    ).toBe("0xdeadbeef");
+
+    // Inner UNKNOWN_ADDRESS warning is allowed and still renders recursively.
+    expect(
+      toRendered(
+        makeEmbedded({
+          intent: "Send",
+          fields: [
+            {
+              label: "To",
+              value: "0x1234567890123456789012345678901234567890",
+              fieldType: "address",
+              format: "addressName",
+              warning: { code: "UNKNOWN_ADDRESS", message: "No label" },
+            },
+          ],
+        }),
+      ).fields[0]?.value,
+    ).toEqual({
+      intent: "Send",
+      fields: [
+        { label: "To", value: "0x1234567890123456789012345678901234567890" },
+      ],
+    });
+  });
+
+  it("verifies inherited formats on all 4 Diamond Hands Clubs and scopes chainId in test provider (G3-8)", async () => {
+    const dhcFiles = files.filter(({ path }) =>
+      path.includes("calldata-DiamondHandsClub-"),
+    );
+    expect(dhcFiles).toHaveLength(4);
+    for (const { path, descriptor } of dhcFiles) {
+      const entries = [...formatsWithOrigin(path, descriptor).entries()];
+      expect(entries).toHaveLength(5);
+      expect(entries.every(([, { fromErc }]) => !fromErc)).toBe(true);
+    }
+
+    const wpls = "0xa1077a294dde1b09bb078844df40758a5d0f9a27";
+    const provider = createTestProvider({
+      dataProvider: {
+        tokens: {
+          [wpls]: { symbol: "WPLS", decimals: 18, name: "Wrapped Pulse" },
+        },
+        nftCollectionNames: {
+          "0x8bd3d1472a656e312e94fb1bbdd599b8c51d18e3": "HEX Stake Instance",
+        },
+      },
+      tests: [],
+    });
+    // WPLS is a token on PulseChain (369), NOT on Ethereum (1).
+    expect(await provider.resolveToken?.(369, wpls)).not.toBeNull();
+    expect(await provider.resolveToken?.(1, wpls)).toBeNull();
+    // Chain info returns accurate non-1/369 chain names and null for unknown chains.
+    expect((await provider.resolveChainInfo?.(10))?.name).toBe("OP Mainnet");
+    expect((await provider.resolveChainInfo?.(8453))?.name).toBe("Base");
+    expect((await provider.resolveChainInfo?.(11155111))?.name).toBe("Sepolia");
+    expect(await provider.resolveChainInfo?.(999999)).toBeNull();
   });
 });

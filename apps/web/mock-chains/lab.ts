@@ -65,23 +65,23 @@ export async function openLab(chainId: ChainId, source: StateSource) {
       // A contract, such as a pool with tokens to give, can't send one. It isn't one for a moment.
       const code = await client.getCode({ address: from });
       if (code) await ask("anvil_setCode", from, "0x");
-      const hash = await wallet.writeContract({
-        ...call,
-        chain: null,
-      } as never);
-      if (code) await ask("anvil_setCode", from, code);
+      let hash: Hash;
+      try {
+        hash = await wallet.writeContract({
+          ...call,
+          chain: null,
+        } as never);
+      } finally {
+        if (code) await ask("anvil_setCode", from, code);
+      }
       const receipt = await client.getTransactionReceipt({ hash });
       if (receipt.status !== "success")
         throw new Error(`${functionName} failed`);
       return receipt;
     },
-    /** At the pace of the real chain. */
-    mine: (blocks: number) =>
-      ask(
-        "anvil_mine",
-        numberToHex(blocks),
-        numberToHex(BLOCK_SECONDS[chainId]),
-      ),
+    /** At the pace of the real chain, or with a custom block interval in seconds. */
+    mine: (blocks: number, interval = BLOCK_SECONDS[chainId]) =>
+      ask("anvil_mine", numberToHex(blocks), numberToHex(interval)),
     async skipDays(days: number) {
       const { timestamp } = await client.getBlock();
       await ask(
