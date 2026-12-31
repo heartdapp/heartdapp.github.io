@@ -4,6 +4,7 @@ import { TOKEN_COLORS } from "../src/lib/token-colors";
 import {
   type ChainSnapshot,
   type PoolState,
+  priceBySymbol,
   priceTokens,
   toSlices,
   valuePortfolio,
@@ -72,7 +73,63 @@ describe("priceTokens", () => {
   });
 });
 
+describe("priceBySymbol", () => {
+  it("prices each chain's tokens and its own coin", () => {
+    const priceOf = priceBySymbol([
+      snapshot(369, 0n),
+      snapshot(369, 1n),
+      snapshot(1, 0n),
+    ]);
+    expect(priceOf(369, "HEX")).toBeCloseTo(0.002, 12);
+    expect(priceOf(369, "PLS")).toBeCloseTo(0.00001, 12);
+    expect(priceOf(1, "ETH")).toBeCloseTo(2500, 6);
+    expect(priceOf(1, "HEX")).toBeUndefined();
+  });
+});
+
 describe("valuePortfolio", () => {
+  it("counts stakes toward an asset, its chain and the total", () => {
+    const { holdings, total } = valuePortfolio(
+      [
+        snapshot(369, 0n, { HEX: 1_000n * 10n ** 8n }),
+        snapshot(1, 0n, { DAI: 10n ** 18n }),
+      ],
+      [
+        { symbol: "HEX", chainId: 369, amount: 4_000 },
+        { symbol: "DAI", chainId: 1, amount: 2 },
+        { symbol: "COM", chainId: 1, amount: 7 },
+      ],
+    );
+    expect(total).toBeCloseTo(5_000 * 0.002 + 3);
+    expect(holdings).toMatchObject([
+      { symbol: "HEX", chains: [{ chainId: 369, amount: 5_000 }] },
+      { symbol: "DAI", chains: [{ chainId: 1, amount: 3, usd: 3 }] },
+      { symbol: "COM", amount: 7 },
+    ]);
+  });
+
+  it("always values an amount at its own price", () => {
+    const snapshots = [
+      snapshot(369, 10n ** 18n, { HEX: 10n ** 8n, HDRN: 10n ** 9n }),
+      snapshot(1, 10n ** 18n),
+    ];
+    const priceOf = priceBySymbol(snapshots);
+    const { holdings } = valuePortfolio(snapshots, [
+      { symbol: "HDRN", chainId: 369, amount: 1_000_000 },
+      { symbol: "HEX", chainId: 369, amount: 50 },
+    ]);
+    expect(holdings).toHaveLength(4);
+    for (const { symbol, usd, chains } of holdings) {
+      for (const one of chains)
+        expect(one.usd).toBeCloseTo(
+          one.amount * (priceOf(one.chainId, symbol) ?? Number.NaN),
+        );
+      expect(usd).toBeCloseTo(
+        chains.reduce((sum, one) => sum + (one.usd ?? 0), 0),
+      );
+    }
+  });
+
   it("adds up both chains, largest first", () => {
     const { holdings, total } = valuePortfolio([
       snapshot(1, 10n ** 18n, { DAI: 5n * 10n ** 18n }),
@@ -85,24 +142,34 @@ describe("valuePortfolio", () => {
   });
 
   it("names tokens it cannot price instead of counting them as zero", () => {
-    const { holdings, unpriced } = valuePortfolio([
+    const { holdings, total } = valuePortfolio([
       snapshot(369, 0n, { MAXI: 10n ** 8n }),
     ]);
-    expect(holdings).toEqual([]);
-    expect(unpriced).toEqual([{ symbol: "MAXI", chainId: 369, amount: 1 }]);
+    expect(total).toBe(0);
+    expect(holdings).toEqual([
+      { symbol: "MAXI", amount: 1, chains: [{ chainId: 369, amount: 1 }] },
+    ]);
   });
 });
 
-it("adds up unpriced tokens across wallets, but not across chains", () => {
-  const { unpriced } = valuePortfolio([
-    snapshot(369, 0n, { MAXI: 10n ** 8n }),
-    snapshot(369, 0n, { MAXI: 2n * 10n ** 8n }),
-    snapshot(1, 0n, { MAXI: 5n * 10n ** 8n }),
+it("keeps a token in one holding when only one chain has a price", () => {
+  const snapshots = [
+    snapshot(369, 10n ** 18n, { HEX: 10n ** 8n }),
+    snapshot(369, 0n, { HEX: 2n * 10n ** 8n }),
+    snapshot(1, 0n, { HEX: 5n * 10n ** 8n, COM: 10n ** 12n }),
+  ];
+  const { holdings, total } = valuePortfolio(snapshots);
+  expect(holdings.map(({ symbol }) => symbol)).toEqual(["HEX", "PLS", "COM"]);
+  const [hex] = holdings;
+  expect(hex?.amount).toBeCloseTo(8);
+  expect(hex?.usd).toBeCloseTo(3 * 0.002);
+  expect(hex?.chains.map(({ usd }) => usd === undefined)).toEqual([
+    false,
+    true,
   ]);
-  expect(unpriced).toEqual([
-    { symbol: "MAXI", chainId: 369, amount: 3 },
-    { symbol: "MAXI", chainId: 1, amount: 5 },
-  ]);
+  expect(total).toBeCloseTo(3 * 0.002 + 0.00001);
+  const slices = toSlices({ holdings, total });
+  expect(slices.map(({ symbol }) => symbol)).toEqual(["HEX", "PLS", "Other"]);
 });
 
 it("splits a holding by chain, across wallets", () => {
@@ -127,7 +194,7 @@ describe("toSlices", () => {
       chains: [],
     }));
     const total = usd.reduce((sum, amount) => sum + amount, 0);
-    return { holdings, total, unpriced: [] };
+    return { holdings, total };
   };
 
   it("keeps six assets and groups the rest", () => {

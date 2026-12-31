@@ -50,6 +50,8 @@ function walletConnectors() {
 
 export const config = createConfig({
   chains: [mainnet, pulsechain],
+  // Reads made at the same time go out as one request. The default limit splits long lists into many.
+  batch: { multicall: { batchSize: 16_384 } },
   // Endpoints covered by the audit in packages/smart-rpc. New ones must also go in the content
   // security policy in astro.config.ts, or the browser blocks them.
   transports: {

@@ -104,8 +104,10 @@ button.asset:focus-visible {
 }
 .asset-chains li {
   display: flex;
+  /* On a small phone, a six-figure value goes below its chain. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0 0.5rem;
 }
 .asset-dot {
   flex: none;
@@ -198,7 +200,7 @@ button.asset:focus-visible {
 /* A long name is cut short before the value is. */
 .asset-name {
   flex: 1;
-  min-width: 0;
+  min-width: 3.5rem;
 }
 .asset-name > * {
   overflow: hidden;
@@ -206,8 +208,10 @@ button.asset:focus-visible {
   white-space: nowrap;
 }
 .asset-value {
-  flex: none;
+  min-width: 0;
   font-family: var(--mono);
+  /* Only an amount in the quadrillions is too long for a small phone. */
+  overflow-wrap: anywhere;
   text-align: end;
 }
 .asset small {

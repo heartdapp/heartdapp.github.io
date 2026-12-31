@@ -311,6 +311,62 @@
   },
   {
     "chainId": 1,
+    "address": "0xaef4713971b8c39bdf13adc19dc64fa3da4ec7a4",
+    "name": "9mm V3 MAXI/HEX",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0xd73397b5c8d60ac73ec7b52bdecac0700ccda6c6485e0caa27f03edabebcf34f",
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39"
+    ],
+    "fee": 2500
+  },
+  {
+    "chainId": 1,
+    "address": "0xf6ed2390be39c783ae78893c91669eeb635d0429",
+    "name": "Uniswap V3 HEX/DECI",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x668425888cd096abfd6bf3ae01c63d4f54fddad89392e79fa16f4769a1bfb045",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6"
+    ],
+    "fee": 10000
+  },
+  {
+    "chainId": 1,
+    "address": "0x7327325e5f41d4c1922a9dfc87d8a3b3f1ae5c1f",
+    "name": "Uniswap V3 HEX/LUCKY",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0xa2190b985b16e6868cc88511dca52e884bfc6d270973c831dca8ad584dd8f5fc",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140"
+    ],
+    "fee": 10000
+  },
+  {
+    "chainId": 1,
+    "address": "0x48da2555cd6f6c5ee3a52346386f23c2ff8ee976",
+    "name": "Uniswap V3 HEX/TRIO",
+    "contractName": "UniswapV3Pool",
+    "type": "pool",
+    "abi": "uniswapV3Pool",
+    "codeHash": "0x232a3f535c68688c013ecf313e4492cc8c3e4bb60212b0780d18291f1da8c04e",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xf55cd1e399e1cc3d95303048897a680be3313308"
+    ],
+    "fee": 3000
+  },
+  {
+    "chainId": 1,
     "address": "0x035a397725d3c9fc5ddd3e56066b7b64c749014e",
     "name": "Uniswap V2 HEX/HDRN",
     "contractName": "UniswapV2Pair",
@@ -716,6 +772,77 @@
     "tokens": [
       "0x2fa878ab3f87cc1c9737fc071108f904c0b0c95d",
       "0xa1077a294dde1b09bb078844df40758a5d0f9a27"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0x0f77baafe4546c1e7a5f7e6083526b3e80abe7ef",
+    "name": "9mm V3 MAXI/HEX",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0x9ac7b0bdc5b5436c66094ab7eee9381dab611a25f069aa587afc5790fa9decf1",
+    "unverified": true,
+    "tokens": [
+      "0x0d86eb9f43c57f6ff3bc9e23d8f9d82503f0e84b",
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39"
+    ],
+    "fee": 10000
+  },
+  {
+    "chainId": 369,
+    "address": "0x2174fcaba8c58ae4d894728a5c6c63fc93f508e6",
+    "name": "9mm V3 HEX/DECI",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0x8db3eb1a55dab2beb7dc53143225efc99f70a4a06f6be98bca338b3357123c01",
+    "unverified": true,
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x6b32022693210cd2cfc466b9ac0085de8fc34ea6"
+    ],
+    "fee": 10000
+  },
+  {
+    "chainId": 369,
+    "address": "0x22fcbac7f2bf4a9389cdd86b1bb07be8dc2516a3",
+    "name": "9mm V3 HEX/LUCKY",
+    "contractName": "NineMMV3Pool",
+    "type": "pool",
+    "abi": "nineMmV3Pool",
+    "codeHash": "0xe30bcbaa261032c3a713a5360600a377eb1b57e2cb29542e9f237cf8ebdaeb1e",
+    "unverified": true,
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0x6b0956258ff7bd7645aa35369b55b61b8e6d6140"
+    ],
+    "fee": 10000
+  },
+  {
+    "chainId": 369,
+    "address": "0xdb7e8c8c2d423f40cb9adc5bf92bd59e38d95fd6",
+    "name": "PulseX V2 HEX/TRIO",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xf55cd1e399e1cc3d95303048897a680be3313308"
+    ]
+  },
+  {
+    "chainId": 369,
+    "address": "0xb39490b46d02146f59e80c6061bb3e56b824d672",
+    "name": "PulseX V2 HEX/BASE",
+    "contractName": "PulseXPair",
+    "type": "pool",
+    "abi": "pulseXPair",
+    "codeHash": "0x4d65271e337c3dbadc69a005b2aa77df8eb7025ab1b5ab3dddb13585b87f4aa5",
+    "tokens": [
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39",
+      "0xe9f84d418b008888a992ff8c6d22389c2c3504e0"
     ]
   }
 ]

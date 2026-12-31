@@ -44,11 +44,11 @@ Ethereum uses Etherscan. Etherscan does not cover PulseChain, so that chain uses
 
 Everyone without a key shares Etherscan's limit of 20 calls a second, so it is sometimes busy. The tool retries for 45 seconds, then checks the remaining contracts on [Sourcify](https://sourcify.dev), which also verifies source against the deployed bytecode. Each line of the output names the explorer that answered.
 
-The four Diamond Hands reward distributors are verified on neither explorer. They are marked `unverified`: their bytecode is still checked, but nothing confirms their source. The check fails once an explorer verifies them, as a reminder to remove the mark.
+The four Diamond Hands reward distributors are verified on neither explorer, and neither are 9mm's V3 pools on PulseChain. They are marked `unverified`: their bytecode is still checked, but nothing confirms their source. The check fails once an explorer verifies them, as a reminder to remove the mark.
 
 ## Sources
 
-Names, symbols, decimals and pool tokens were read from both chains on 2026-12-30. ABIs come from verified source on Sourcify and the PulseChain explorer, except the reward distributor's: that contract is not verified on either, so its ABI is copied from heart-recovery. For proxies, the ABI is the implementation's.
+Names, symbols, decimals and pool tokens were read from both chains on 2026-12-30. ABIs come from verified source on Sourcify and the PulseChain explorer, except the reward distributor's: that contract is not verified on either, so its ABI is copied from heart-recovery. 9mm's pools on PulseChain use the ABI of its verified pool on Ethereum. Their bytecode is the same except for each pool's settings and the names of its callbacks. For proxies, the ABI is the implementation's.
 
 HEX, PulseChain, Hedron, Icosa and Maximus logos come from the PulseChain Digital Assets brand kit. WETH, USDC and DAI come from Uniswap/assets.
 

@@ -1,16 +1,14 @@
 import { type CSSProperties, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
-import type { ChainSnapshot, Valuation } from "../lib/valuation";
-import { type Asset, AssetSummary } from "./asset";
+import type { ChainSnapshot, Holding, PriceOf } from "../lib/valuation";
+import { AssetSummary } from "./asset";
 import { AssetScreens } from "./asset-screens";
 import { FloatingDrawer } from "./floating-drawer";
 import "./asset-list.css";
 
-const keyOf = ({ symbol, chainId }: Asset) => `${symbol} ${chainId ?? ""}`;
-
 /** What the drawer shows once an asset is gone, such as after sending all of it. */
-const emptied = (asset: Asset): Asset => ({
+const emptied = (asset: Holding): Holding => ({
   ...asset,
   amount: 0,
   usd: asset.usd && 0,
@@ -19,12 +17,14 @@ const emptied = (asset: Asset): Asset => ({
 
 /** Every asset held, largest first, then those without a price. Each opens a drawer with its actions. */
 export function AssetList({
-  valuation: { holdings, unpriced },
+  assets,
+  priceOf,
   accounts,
   connected,
   own,
 }: {
-  valuation: Valuation;
+  assets: Holding[];
+  priceOf: PriceOf;
   /** Every wallet on the page. The connected one is first. */
   accounts: Address[];
   connected: Address | undefined;
@@ -33,15 +33,11 @@ export function AssetList({
 }) {
   const t = useTranslate();
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<Asset>();
+  const [chosen, setChosen] = useState<Holding>();
   const row = useRef<HTMLButtonElement>(null);
-  const assets: Asset[] = [
-    ...holdings,
-    ...unpriced.map((one) => ({ ...one, chains: [one] })),
-  ];
   const shown =
     chosen &&
-    (assets.find((asset) => keyOf(asset) === keyOf(chosen)) ?? emptied(chosen));
+    (assets.find(({ symbol }) => symbol === chosen.symbol) ?? emptied(chosen));
 
   return (
     <>
@@ -49,7 +45,7 @@ export function AssetList({
         <ul className="assets" aria-label={t("assets")}>
           {assets.map((asset, index) => (
             <li
-              key={keyOf(asset)}
+              key={asset.symbol}
               style={{ "--index": Math.min(index, 6) } as CSSProperties}
             >
               <button
@@ -76,6 +72,7 @@ export function AssetList({
         {shown && (
           <AssetScreens
             asset={shown}
+            priceOf={priceOf}
             accounts={accounts}
             connected={connected}
             own={own}

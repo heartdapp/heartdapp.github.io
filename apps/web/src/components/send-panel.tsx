@@ -17,10 +17,10 @@ import {
   type Transfer,
   tidyAmount,
 } from "../lib/transfer";
-import type { ChainSnapshot } from "../lib/valuation";
+import type { ChainSnapshot, Holding, PriceOf } from "../lib/valuation";
 import { shortAddress } from "./address";
 import { AddressField, useAddressText } from "./address-field";
-import { type Asset, chainName } from "./asset";
+import { chainName } from "./asset";
 import { CheckIcon } from "./icons";
 import { SegmentedControl } from "./segmented-control";
 
@@ -29,19 +29,21 @@ const RESERVED_GAS = 42_000n;
 
 /** Sends an asset from the connected wallet, which asks for approval itself. */
 export function SendPanel({
-  asset: { symbol, chains },
+  asset: { symbol },
   from,
   sendable,
   own,
+  priceOf,
   recipient,
   onRecipient,
   onScan,
   onDone,
 }: {
-  asset: Asset;
+  asset: Holding;
   from: Address;
   sendable: TokenBalance[];
   own: ChainSnapshot[];
+  priceOf: PriceOf;
   /** Kept above, because the scanner fills it in too. */
   recipient: string;
   onRecipient: (text: string) => void;
@@ -134,8 +136,7 @@ export function SendPanel({
     ? balance
     : fees && balance - RESERVED_GAS * fees.maxFeePerGas;
   const value = parseAmount(amount, decimals);
-  const here = chains.find((chain) => chain.chainId === chainId);
-  const price = here?.usd && here.usd / here.amount;
+  const price = priceOf(chainId, symbol);
   const nativeSymbol = portfolioChains.find(({ id }) => id === chainId)?.symbol;
   const noGas =
     own.find((one) => one.chainId === chainId)?.native.balance === 0n;
