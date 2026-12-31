@@ -1,0 +1,24 @@
+.address {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.address-avatar {
+  flex: none;
+  width: var(--avatar-size, 1.25rem);
+  height: var(--avatar-size, 1.25rem);
+  overflow: hidden;
+  /* A container with rounded corners sets this, so both curves share a center. */
+  border-radius: var(--avatar-radius, 50%);
+}
+.address-avatar svg {
+  display: block;
+}
+.address-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

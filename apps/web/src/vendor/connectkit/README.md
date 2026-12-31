@@ -9,3 +9,4 @@ Changes in `index.js`, marked with `Patch` comments:
 - **WalletConnect:** retries failed pairings, reuses a live pairing, restarts a dead relay connection, and connects on the chain the wallet approved.
 - **QR codes:** drawn with `src/lib/qr-layout.ts`, with the correct orientation and quiet zone.
 - **Size:** the Aave, `buffer`, `detect-browser` and `resize-observer-polyfill` dependencies are gone, and `qrcode` loads on demand.
+- **Avatars:** the ENS avatar lookup is gone, so no remote images load. The site passes its own through `customAvatar`.

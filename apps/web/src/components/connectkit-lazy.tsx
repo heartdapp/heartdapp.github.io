@@ -2,14 +2,20 @@ import { useEffect, useRef } from "react";
 import {
   ConnectKitProvider,
   setDefaultAppMeta,
+  type Types,
   useModal,
 } from "../vendor/connectkit/index.js";
+import { AddressAvatar } from "./address-avatar";
 import { useConnectModal } from "./connect-modal-provider";
 
 setDefaultAppMeta({ appName: "Heartican" });
 
 const customTheme = { "--ck-font-family": "system-ui, sans-serif" };
-const options = { walletConnectName: "WalletConnect" };
+const options = {
+  walletConnectName: "WalletConnect",
+  customAvatar: ({ address, size }: Types.CustomAvatarProps) =>
+    address && <AddressAvatar address={address} size={size} />,
+};
 
 /** Keeps the app's open flag and ConnectKit's own one in step. */
 function ModalBridge() {

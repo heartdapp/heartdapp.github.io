@@ -8938,11 +8938,8 @@ const Avatar = ({ address, name, size = 96, radius = 96 }) => {
         address: (_a = address !== null && address !== void 0 ? address : ensAddress) !== null && _a !== void 0 ? _a : undefined,
         config: ensFallbackConfig,
     });
-    const { data: ensAvatar } = useEnsAvatar({
-        chainId: 1,
-        name: normalize(ensName !== null && ensName !== void 0 ? ensName : ''),
-        config: ensFallbackConfig,
-    });
+    // Patch: never look up or load the remote ENS avatar image.
+    const ensAvatar = undefined;
     const ens = {
         address: ensAddress !== null && ensAddress !== void 0 ? ensAddress : address,
         name: ensName !== null && ensName !== void 0 ? ensName : name,
