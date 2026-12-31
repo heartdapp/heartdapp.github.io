@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Heartican</title>
+  <!-- The HEX logo's nested hexagons, with the outermost drawn as a heart on the same 60° grid. Colors from src/palette.css. -->
+  <defs>
+    <style>
+      .magenta { stop-color: #ff00ff; }
+      .rose { stop-color: #ff0f6f; }
+      .coral { stop-color: #ff3d3d; }
+      .orange { stop-color: #ff851f; }
+      .gold { stop-color: #ffdb01; }
+      @media (color-gamut: p3) {
+        .magenta { stop-color: color(display-p3 0.9413 0 0.9983); }
+        .rose { stop-color: color(display-p3 0.9628 0 0.422); }
+        .coral { stop-color: color(display-p3 1 0.1173 0.1638); }
+        .orange { stop-color: color(display-p3 0.9847 0.5099 0); }
+        .gold { stop-color: color(display-p3 0.9951 0.8602 0); }
+      }
+    </style>
+    <linearGradient id="hex" x1="75" y1="12" x2="30" y2="90" gradientUnits="userSpaceOnUse">
+      <stop class="magenta" />
+      <stop class="rose" offset="0.32" />
+      <stop class="coral" offset="0.52" />
+      <stop class="orange" offset="0.71" />
+      <stop class="gold" offset="1" />
+    </linearGradient>
+  </defs>
+  <g fill="url(#hex)">
+    <path d="M97.3 30.2Q98 29.1 97.3 28.0L86.6 9.4Q86 8.3 84.7 8.3L63.2 8.3Q62 8.3 61.3 9.4L51.9 25.8Q50 29.1 48 25.8L38.6 9.4Q38 8.3 36.7 8.3L15.2 8.3Q14 8.3 13.3 9.4L2.6 28.0Q2 29.1 2.6 30.2L21.6 63.2Q23.5 66.5 25.4 63.2L34.9 46.8Q35.5 45.7 36.8 45.7L63.1 45.7Q64.4 45.7 65 46.8L74.5 63.2Q76.4 66.5 78.3 63.2Z" />
+    <path d="M60.7 91.5Q62 91.5 62.6 90.4L73.3 71.8Q74 70.7 73.3 69.6L62.6 51.0Q62 49.9 60.7 49.9L39.2 49.9Q38 49.9 37.3 51.0L26.6 69.6Q26 70.7 26.6 71.8L27.7 73.7Q29.2 76.2 30.6 73.7L34.9 66.3Q35.5 65.2 36.8 65.2L51.8 65.2Q53.1 65.2 53.7 66.3L61.2 79.3Q61.9 80.4 61.2 81.5L57 88.9Q55.5 91.5 58.4 91.5Z" />
+    <path d="M39.2 91.5Q38 91.5 37.3 90.4L32.2 81.5Q31.6 80.4 32.2 79.3L37.3 70.5Q38 69.4 39.2 69.4L49.4 69.4Q50.7 69.4 51.3 70.5L56.4 79.3Q57 80.4 56.4 81.5L51.3 90.4Q50.7 91.5 49.4 91.5Z" />
+  </g>
+</svg>

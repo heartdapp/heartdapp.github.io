@@ -2,8 +2,6 @@ import type { Messages } from "./en";
 
 export const zh: Messages = {
   walletConnect: "WalletConnect",
-  connectWallet: "连接钱包",
-  profile: "个人资料",
   menu: "菜单",
   back: "返回",
   close: "关闭",

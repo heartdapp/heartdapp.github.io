@@ -9,6 +9,11 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+export const MenuIcon = () => (
+  <Icon>
+    <path d="M4 5h16M4 12h16M4 19h16" />
+  </Icon>
+);
 export const BackIcon = () => (
   <Icon>
     <path d="m15 18-6-6 6-6" />
