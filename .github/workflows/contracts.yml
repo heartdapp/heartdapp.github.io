@@ -1,0 +1,25 @@
+name: Contracts
+
+# A proxy such as USDC can change without a change here, so this looks every day. Unlike in checks.yml, a
+# contract that could not be checked fails too, after a second try.
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Contracts and ABIs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - working-directory: packages/contracts
+        run: bun run verify:contracts || { sleep 300; bun run verify:contracts; }

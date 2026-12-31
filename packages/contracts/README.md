@@ -35,21 +35,35 @@ getLogoPath(369, hex.address, "svg"); // blockchains/pulsechain/assets/0x2b59…
 
 ## Verify
 
-`bun run verify:contracts` checks every contract and exits with an error if anything differs or could not be checked. It takes up to a minute.
+`bun run verify:contracts` compares every contract and ABI with what is on both chains, Etherscan and the PulseChain explorer. It exits with an error if anything differs or could not be checked, and usually takes under 20 seconds.
 
 - **Not modified:** the deployed bytecode must match `codeHash`, on two RPC endpoints run by different operators. For a proxy, the implementation's address and bytecode must match too, so an upgrade fails the check until someone reviews it.
 - **The right contract:** names, symbols, decimals, pool tokens and fees must match the chain.
-- **Verified source:** the block explorer must have verified the source, under the same contract name and with the same functions and events as our ABI.
+- **The right ABI, says the explorer:** it must have verified the source, under the same contract name. Our ABI must be the same as the one there: every function, event, error and constructor, with the names and types of what goes in and comes out.
+- **The right ABI, says the bytecode:** every function in our ABI must be in the code that runs. This doesn't depend on an explorer.
 
 Ethereum uses Etherscan. Etherscan does not cover PulseChain, so that chain uses the PulseChain explorer. Neither needs an API key.
 
 Everyone without a key shares Etherscan's limit of 20 calls a second, so it is sometimes busy. The tool retries for 45 seconds, then checks the remaining contracts on [Sourcify](https://sourcify.dev), which also verifies source against the deployed bytecode. Each line of the output names the explorer that answered.
 
-The four Diamond Hands reward distributors are verified on neither explorer, and neither are 9mm's V3 pools on PulseChain. They are marked `unverified`: their bytecode is still checked, but nothing confirms their source. The check fails once an explorer verifies them, as a reminder to remove the mark.
+Some contracts are verified on no explorer of their chain, and are marked `unverified`. For these, the bytecode must have exactly the functions in our ABI, and all of its events. That can't show what a function returns. The check fails once an explorer verifies one, as a reminder to remove the mark.
+
+| `unverified`                                    | What else confirms it                                                                     |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Diamond Hands reward distributors, both chains  | Nothing                                                                                   |
+| 9mm's V3 pools on PulseChain                    | 9mm's verified pool on Ethereum, whose bytecode is the same except for settings and names |
+| HEX Stake Instance Implementation on PulseChain | The same bytecode is verified on Ethereum                                                 |
+
+### When it runs
+
+- **Every pull request and release** (`checks.yml`), with `--allow-outage`: a difference fails, but an explorer that doesn't answer is only a warning.
+- **Every day** (`contracts.yml`), because a proxy such as USDC can change without a change here. There, a contract that could not be checked fails too.
+
+The site has short ABIs of its own. `apps/web/tests/abis.test.ts` compares them with the ABIs here, at the addresses the site uses, and `tests/mock/copies.test.ts` compares the contracts Demo runs with `codeHash`.
 
 ## Sources
 
-Names, symbols, decimals and pool tokens were read from both chains on 2026-12-30. ABIs come from verified source on Sourcify and the PulseChain explorer, except the reward distributor's: that contract is not verified on either, so its ABI is copied from heart-recovery. 9mm's pools on PulseChain use the ABI of its verified pool on Ethereum. Their bytecode is the same except for each pool's settings and the names of its callbacks. For proxies, the ABI is the implementation's.
+Names, symbols, decimals and pool tokens were read from both chains on 2026-12-30. ABIs come from verified source on Sourcify and the PulseChain explorer, except the reward distributor's: that contract is not verified on either, so its ABI is copied from heart-recovery. `HEX Stake Instance Implementation` is the code that every HSI runs. 9mm's pools on PulseChain use the ABI of its verified pool on Ethereum. Their bytecode is the same except for each pool's settings and the names of its callbacks. For proxies, the ABI is the implementation's.
 
 HEX, PulseChain, Hedron, Icosa and Maximus logos come from the PulseChain Digital Assets brand kit. WETH, USDC and DAI come from Uniswap/assets.
 

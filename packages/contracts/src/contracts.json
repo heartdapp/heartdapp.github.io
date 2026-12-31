@@ -317,6 +317,15 @@
   },
   {
     "chainId": 1,
+    "address": "0x64de999ce2fcbcf4f37ab16341de78ddf8722ad2",
+    "name": "HEX Stake Instance Implementation",
+    "contractName": "HEXStakeInstance",
+    "type": "contract",
+    "abi": "hexStakeInstance",
+    "codeHash": "0xeca79c396becff1109101261d9d697e5ce49d5b1616dc262b832edae2370a5c8"
+  },
+  {
+    "chainId": 1,
     "address": "0x2520e62474ba3085693f856b3e93fa6c92a4ef48",
     "name": "We Are All the SA",
     "contractName": "WeAreAllTheSA",
@@ -975,6 +984,16 @@
     "abi": "hexStakeInstanceManager",
     "codeHash": "0x419abbb29ff30acd3a97f1d88cd65f5bb78c826a9b1c6aae43c5337fec266837",
     "logos": ["png", "svg"]
+  },
+  {
+    "chainId": 369,
+    "address": "0x64de999ce2fcbcf4f37ab16341de78ddf8722ad2",
+    "name": "HEX Stake Instance Implementation",
+    "contractName": "HEXStakeInstance",
+    "type": "contract",
+    "abi": "hexStakeInstance",
+    "codeHash": "0xeca79c396becff1109101261d9d697e5ce49d5b1616dc262b832edae2370a5c8",
+    "unverified": true
   },
   {
     "chainId": 369,
