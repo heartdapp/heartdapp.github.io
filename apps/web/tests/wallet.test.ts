@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
+  getBlock,
   getConnection,
   multicall,
   readContract,
@@ -13,12 +14,14 @@ import { allow } from "../src/lib/allowance";
 import { BRIDGE_ROUTES, sendBridge } from "../src/lib/bridge";
 import { DEMO_ACCOUNT, DEMO_RECIPIENT } from "../src/lib/demo";
 import { sendAction } from "../src/lib/stake-actions";
+import { EXCHANGES, poolsOf, sendSwap } from "../src/lib/swap";
 import { sendToken } from "../src/lib/transfer";
 import { config as live } from "../src/lib/wagmi";
 import * as wallet from "../src/lib/wallet";
 import { createMockConfig } from "../src/mock/config";
 
 vi.mock("@wagmi/core", () => ({
+  getBlock: vi.fn(),
   getConnection: vi.fn(),
   multicall: vi.fn(),
   readContract: vi.fn(),
@@ -38,6 +41,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   // All goes well up to the wallet, which is on the other chain.
   vi.mocked(getConnection).mockReturnValue({ chainId: 1 } as never);
+  vi.mocked(getBlock).mockResolvedValue({ timestamp: 1_000n } as never);
   vi.mocked(readContract).mockResolvedValue((10n ** 30n) as never);
   vi.mocked(multicall).mockResolvedValue([] as never);
   vi.mocked(simulateContract).mockResolvedValue({
@@ -57,6 +61,21 @@ const held = {
   decimals: 18,
   token: undefined,
 };
+const pulseX = EXCHANGES.find(({ name }) => name === "PulseX");
+const [pool] = pulseX ? poolsOf(pulseX) : [];
+if (!pulseX || !pool) throw new Error("No pool");
+const [token0, token1] = pool.tokens;
+const quote = {
+  chainId: 369 as const,
+  exchange: pulseX,
+  hops: [{ pool, from: token0, to: token1 }],
+  from: { ...held, token: token0 },
+  to: { ...held, token: token1 },
+  amountIn: 5n,
+  amountOut: 4n,
+  fee: 0.0029,
+  impact: 0,
+};
 const transfer = { from: DEMO_ACCOUNT, to: DEMO_RECIPIENT, value: 5n, held };
 
 /** Everything the site can send, up to where the wallet is asked. */
@@ -73,6 +92,7 @@ const sends: Record<string, (config: typeof live) => Promise<unknown>> = {
       symbol: "DECI",
       amount: 5n,
     }),
+  "a swap": (config) => sendSwap(config, DEMO_ACCOUNT, { quote, minimum: 3n }),
   "an approval": (config) => {
     vi.mocked(readContract).mockResolvedValueOnce(0n as never);
     return allow(
@@ -98,6 +118,13 @@ describe.each(Object.entries(sends))("sending %s", (_, send) => {
         vi.mocked(sendTransaction).mock.calls.length,
     ).toBe(1);
   });
+});
+
+it("gives a swap 20 minutes by the chain's time, whatever this computer's is", async () => {
+  await sendSwap(mock as typeof live, DEMO_ACCOUNT, { quote, minimum: 3n });
+  const [, call] = vi.mocked(simulateContract).mock.calls[0] ?? [];
+  expect(call?.functionName).toBe("multicall");
+  expect(call?.args?.[0]).toBe(1_000n + 20n * 60n);
 });
 
 it("tells Live from Demo", () => {

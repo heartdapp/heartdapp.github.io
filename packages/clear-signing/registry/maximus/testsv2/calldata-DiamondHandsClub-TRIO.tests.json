@@ -1,0 +1,114 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-DiamondHandsClub-TRIO.json",
+  "dataProvider": {
+    "tokens": {
+      "0xf55cd1e399e1cc3d95303048897a680be3313308": {
+        "symbol": "TRIO",
+        "decimals": 8,
+        "name": "Maximus Trio"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "joinClub on Ethereum",
+      "rawTx": "0x02f8410180808080947f343c25a6fd8ce5fac441cff22be3758ebe1e0480a4e1542742000000000000000000000000000000000000000000000000000003bbc5111a00c0",
+      "expected": {
+        "intent": "Stake with Diamond Hands",
+        "interpolatedIntent": "Lock 41050 TRIO with its Diamond Hands Club until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "41050 TRIO"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "earlyEndStakeToken on Ethereum",
+      "rawTx": "0x02f8620180808080947f343c25a6fd8ce5fac441cff22be3758ebe1e0480b844690ae3d60000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000002ba7def3000c0",
+      "expected": {
+        "intent": "End stake early",
+        "interpolatedIntent": "Take 30000 TRIO out of stake 3 early, and lose part of it",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "30000 TRIO"
+          },
+          {
+            "label": "Stake ID",
+            "value": "3"
+          },
+          {
+            "label": "Penalty",
+            "value": "Part of the amount, for ending early"
+          }
+        ]
+      }
+    },
+    {
+      "description": "endCompletedStake on Ethereum",
+      "rawTx": "0x02f8620180808080947f343c25a6fd8ce5fac441cff22be3758ebe1e0480b8446065f9d6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000417bce6c800c0",
+      "expected": {
+        "intent": "End stake",
+        "interpolatedIntent": "Take 45000 TRIO out of stake 1",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "45000 TRIO"
+          },
+          {
+            "label": "Stake ID",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "description": "extendStake on Ethereum",
+      "rawTx": "0x02f8410180808080947f343c25a6fd8ce5fac441cff22be3758ebe1e0480a47e49627d0000000000000000000000000000000000000000000000000000000000000003c0",
+      "expected": {
+        "intent": "Extend stake",
+        "interpolatedIntent": "Keep stake 3 locked until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "3"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    },
+    {
+      "description": "restakeExpiredStake on Ethereum",
+      "rawTx": "0x02f8410180808080947f343c25a6fd8ce5fac441cff22be3758ebe1e0480a480ff34730000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Restake",
+        "interpolatedIntent": "Lock all of stake 1 again, until the pool's next stake is over",
+        "owner": "Maximus",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "1"
+          },
+          {
+            "label": "Locked until",
+            "value": "The pool's next stake is over"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
+import { useFormat } from "../lib/format";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { denomination, language, mode, slippage } from "../lib/settings";
 import { currentTheme, setTheme } from "../lib/theme";
@@ -62,6 +63,7 @@ type PanelProps = { onOpen: (target: MenuTarget) => void };
 
 export function MenuPanel({ onOpen }: PanelProps) {
   const t = useTranslate();
+  const fmt = useFormat();
   const { address } = useConnection();
   const wallets = useSavedWallets();
 
@@ -84,7 +86,7 @@ export function MenuPanel({ onOpen }: PanelProps) {
       <MenuRow
         icon={<WalletsIcon />}
         label={t("wallets")}
-        value={String(wallets.length)}
+        value={fmt.integer(wallets.length)}
         onClick={() => onOpen("wallets")}
       />
       <MenuRow
@@ -151,6 +153,7 @@ export function SettingsPanel({ onOpen }: PanelProps) {
 
 export function TransactionPanel({ onOpen }: PanelProps) {
   const t = useTranslate();
+  const fmt = useFormat();
 
   return (
     <div className="menu">
@@ -163,7 +166,7 @@ export function TransactionPanel({ onOpen }: PanelProps) {
       <MenuRow
         icon={<SlippageIcon />}
         label={t("slippage")}
-        value={`${slippage.use()}%`}
+        value={fmt.slippage(slippage.use())}
         onClick={() => onOpen("slippage")}
       />
       <MenuRow

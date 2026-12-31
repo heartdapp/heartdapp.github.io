@@ -1,0 +1,75 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "9mm Smart Router",
+    "contract": { "deployments": [{ "chainId": 369, "address": "0xa9444246d80d6E3496C9242395213B4f22226a59" }] }
+  },
+  "metadata": {
+    "owner": "9mm",
+    "contractName": "SmartRouter",
+    "info": { "url": "https://9mm.pro" },
+    "constants": { "WPLS": "0xA1077a294dDE1B09bB078844df40758a5D0f9a27" }
+  },
+  "display": {
+    "formats": {
+      "multicall(uint256 deadline, bytes[] data)": {
+        "$id": "multicall",
+        "intent": "Swap",
+        "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
+          { "path": "data.[]", "label": "Step", "format": "calldata", "params": { "calleePath": "@.to" }, "visible": "always" },
+          { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" }, "visible": "always" }
+        ]
+      },
+      "exactInput((bytes path, address recipient, uint256 amountIn, uint256 amountOutMinimum) params)": {
+        "$id": "exactInput",
+        "intent": "Swap",
+        "fields": [
+          {
+            "path": "params.amountIn",
+            "label": "Amount to Send",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "params.path.[0:20]" },
+            "visible": { "ifNotIn": [0] }
+          },
+          {
+            "path": "params.amountOutMinimum",
+            "label": "Minimum to Receive",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "params.path.[-20:]" },
+            "visible": "always"
+          },
+          {
+            "path": "params.recipient",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      },
+      "unwrapWETH9(uint256 amountMinimum, address recipient)": {
+        "$id": "unwrapWETH9",
+        "intent": "Unwrap to PLS",
+        "interpolatedIntent": "Unwrap at least {amountMinimum}, and send it to {recipient}",
+        "fields": [
+          {
+            "path": "amountMinimum",
+            "label": "Minimum to Receive",
+            "format": "tokenAmount",
+            "params": { "token": "$.metadata.constants.WPLS", "nativeCurrencyAddress": "$.metadata.constants.WPLS" },
+            "visible": "always"
+          },
+          {
+            "path": "recipient",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      },
+      "refundETH()": { "$id": "refundETH", "intent": "Return unused PLS", "fields": [] }
+    }
+  }
+}

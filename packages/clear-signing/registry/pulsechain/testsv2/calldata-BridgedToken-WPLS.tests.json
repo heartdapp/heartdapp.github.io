@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-BridgedToken-WPLS.json",
+  "dataProvider": {
+    "tokens": {
+      "0xa882606494d86804b5514e07e6bd2d6a6ee6d68a": {
+        "symbol": "WPLS",
+        "decimals": 18,
+        "name": "Wrapped Pulse from PulseChain"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on Ethereum",
+      "rawTx": "0x02f862018080808094a882606494d86804b5514e07e6bd2d6a6ee6d68a80b844a9059cbb000000000000000000000000123456789012345678901234567890123456789000000000000000000000000000000000000000000002fa54641bae8aaa000000c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "3600000 WPLS"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f862018080808094a882606494d86804b5514e07e6bd2d6a6ee6d68a80b844095ea7b300000000000000000000000068b3465833fb72a70ecdf485e0e4c7bd8665fc45000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+          },
+          {
+            "label": "Amount",
+            "value": "0.000000001 WPLS"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f882018080808094a882606494d86804b5514e07e6bd2d6a6ee6d68a80b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.000000001 WPLS"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferAndCall on Ethereum",
+      "rawTx": "0x02f8e2018080808094a882606494d86804b5514e07e6bd2d6a6ee6d68a80b8c44000aea0000000000000000000000000e20e337db2a00b1c37139c873b92a0aad3f468bf00000000000000000000000000000000000000000002fa54641bae8aaa00000000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000028f868da5a5d5f799cee2205d8fd1f5ad2c4a284991234567890123456789012345678901234567890000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Bridge back to PulseChain",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "3600000 WPLS"
+          },
+          {
+            "label": "To, on PulseChain",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "Arrives as",
+            "value": "PLS"
+          }
+        ]
+      }
+    }
+  ]
+}

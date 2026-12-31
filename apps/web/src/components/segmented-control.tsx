@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string | number>({
           className="segments-pill"
           style={{
             width: `calc((100% - 2 * var(--segments-inset)) / ${options.length})`,
-            transform: `translateX(${index * 100}%)`,
+            transform: `translateX(calc(var(--dir, 1) * ${index * 100}%))`,
           }}
         />
       )}

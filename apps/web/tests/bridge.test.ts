@@ -24,7 +24,7 @@ import {
   routeFrom,
   toTransfer,
 } from "../src/lib/bridge";
-import { parseSent } from "../src/lib/bridge-query";
+import { isListed, parseSent } from "../src/lib/bridge-query";
 import { DEMO_ACCOUNT, DEMO_RECIPIENT } from "../src/lib/demo";
 import { planSend, receiverOf } from "../src/lib/send";
 import type { ChainId, TokenBalance } from "../src/lib/transfer";
@@ -61,13 +61,13 @@ describe("the bridge's routes", () => {
       expect(bridge === BRIDGE[from].pls).toBe(/PLS$/.test(symbol));
   });
 
-  it("take every listed token across, except TEAM from PulseChain", () => {
+  it("take every listed token across, except TEAM and WATER from PulseChain", () => {
     const stuck = ([1, 369] as const).flatMap((from) =>
       tokensOn(from).flatMap(({ symbol }) =>
         routeFrom(from, symbol) ? [] : `${symbol} ${from}`,
       ),
     );
-    expect(stuck).toEqual(["TEAM 369"]);
+    expect(stuck).toEqual(["TEAM 369", "WATER 369"]);
   });
 
   it("say what is lost on the way", () => {
@@ -227,6 +227,36 @@ describe("the bridge's history", () => {
     expect(toTransfer(1, item({ token: TOKEN, symbol: "SHIB" }))).toMatchObject(
       { symbol: "SHIB", arrives: "SHIB" },
     );
+  });
+});
+
+describe("the list of transfers", () => {
+  const now = 1_800_000_000_000;
+  const HOUR = 3_600_000;
+  const listed = (stage: string | undefined, hoursAgo: number) =>
+    isListed(
+      {
+        transfer: { sentAt: now - hoursAgo * HOUR },
+        status: stage && { stage },
+      } as never,
+      now,
+    );
+
+  it("has what is on its way or waits to be claimed, however old", () => {
+    for (const stage of ["sending", "confirming", "signing", "ready"])
+      expect(listed(stage, 100), stage).toBe(true);
+  });
+
+  it("leaves out what is in a balance", () => {
+    expect(listed("arrived", 0)).toBe(false);
+    expect(listed("unsent", 0)).toBe(false);
+  });
+
+  it("has what failed, or isn't known yet, for a day", () => {
+    for (const stage of ["failed", undefined]) {
+      expect(listed(stage, 23)).toBe(true);
+      expect(listed(stage, 25)).toBe(false);
+    }
   });
 });
 

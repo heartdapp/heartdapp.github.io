@@ -1,0 +1,42 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc20-tokens.json",
+  "context": {
+    "$id": "WETH from Ethereum",
+    "contract": { "deployments": [{ "chainId": 369, "address": "0x02DcdD04e3F455D838cd1249292C58f3B79e3C3C" }] }
+  },
+  "metadata": { "owner": "PulseChain Bridge", "info": { "url": "https://bridge.pulsechain.com" }, "contractName": "PermittableToken" },
+  "display": {
+    "formats": {
+      "transferAndCall(address _to, uint256 _value, bytes _data)": {
+        "$id": "bridge",
+        "intent": "Bridge back to Ethereum",
+        "fields": [
+          { "path": "_value", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "@.to" }, "visible": "always" },
+          {
+            "path": "_to",
+            "label": "Bridge",
+            "format": "addressName",
+            "params": { "types": ["contract"] },
+            "visible": { "mustMatch": ["0x4fD0aaa7506f3d9cB8274bdB946Ec42A1b8751Ef"] }
+          },
+          {
+            "path": "_data.[0:20]",
+            "label": "Unwrapped by",
+            "format": "addressName",
+            "params": { "types": ["contract"] },
+            "visible": { "mustMatch": ["0x8AC4ae65b3656e26dC4e0e69108B392283350f55"] }
+          },
+          {
+            "path": "_data.[20:40]",
+            "label": "To, on Ethereum",
+            "format": "addressName",
+            "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          },
+          { "value": "ETH", "label": "Arrives as", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

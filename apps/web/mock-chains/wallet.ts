@@ -5,6 +5,7 @@ import {
   hexStakeInstanceManagerAbi,
   homeAmbAbi,
   icosaAbi,
+  pulseXPairAbi,
   teamAbi,
   weAreAllTheSAAbi,
 } from "@heartican/contracts/abis";
@@ -58,8 +59,8 @@ const BALANCES: Record<ChainId, Record<string, number>> = {
   1: {
     ETH: 1.3542,
     WETH: 0.42,
-    USDC: 1_480.25,
-    DAI: 640.5,
+    USDC: 1_860.25,
+    DAI: 1_015.5,
     HEX: 1_482_350.42,
     HDRN: 42_500_000_000,
     ICSA: 68_400,
@@ -71,6 +72,7 @@ const BALANCES: Record<ChainId, Record<string, number>> = {
     BASE: 98_750,
     TEAM: 41_000,
     POLY: 12_500,
+    WATER: 36.9,
     pHEX: 21_000,
     WPLS: 3_600_000,
     pHDRN: 1_500_000_000,
@@ -100,6 +102,7 @@ const BALANCES: Record<ChainId, Record<string, number>> = {
     BASE: 131_400,
     TEAM: 385_000,
     POLY: 27_800,
+    WATER: 369,
     PLSX: 141_600_000,
     INC: 2_460,
     eHEX: 96_000,
@@ -115,6 +118,7 @@ const BALANCES: Record<ChainId, Record<string, number>> = {
     eBASE: 3_300,
     eTEAM: 2_700,
     ePOLY: 1_400,
+    eWATER: 12.3,
   },
 };
 
@@ -503,9 +507,11 @@ export async function fillWallet(
     for (const { address, symbol } of tokensOn(chainId)) {
       const amount = amountOf(chainId, symbol, tokens[symbol] ?? 0);
       const pool = isVoting(chainId, symbol) && poolOf(chainId, address);
-      if (pool)
+      if (pool) {
         await lab.send(pool, address, erc20Abi, "transfer", [ME, amount]);
-      else await deal(lab, address, ME, amount);
+        // It still counts what it gave, and no swap would work until it doesn't.
+        await lab.send(ME, pool, pulseXPairAbi, "sync", []);
+      } else await deal(lab, address, ME, amount);
     }
     await ask(
       "anvil_setBalance",

@@ -29,7 +29,7 @@ export interface OnchainState {
   fee?: number;
 }
 
-const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
+export const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
 const abi = parseAbi([
   "function name() view returns (string)",
   "function symbol() view returns (string)",

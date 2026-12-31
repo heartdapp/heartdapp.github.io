@@ -10,9 +10,9 @@ import {
 } from "wagmi";
 import { mainnet } from "wagmi/chains";
 import { useTranslate } from "../i18n";
-import { COMPACT_FORMAT, DOLLARS_FORMAT } from "../lib/format";
+import { COMPACT_FORMAT, DOLLARS_FORMAT, numberLocale } from "../lib/format";
 import { useNativePrice } from "../lib/portfolio-query";
-import { denomination } from "../lib/settings";
+import { denomination, language } from "../lib/settings";
 import { useCopy } from "../lib/use-copy";
 import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
@@ -26,6 +26,7 @@ export function AccountPanel({
   onDisconnect: () => void;
 }) {
   const t = useTranslate();
+  const locale = numberLocale(language.use());
   const [copied, copy] = useCopy();
   const chains = useChains();
   const { chainId } = useConnection();
@@ -80,13 +81,13 @@ export function AccountPanel({
           ) : inDollars && price !== undefined ? (
             <NumberFlow
               value={amount * price}
-              locales="en-US"
+              locales={locale}
               format={DOLLARS_FORMAT}
             />
           ) : (
             <NumberFlow
               value={amount}
-              locales="en-US"
+              locales={locale}
               format={COMPACT_FORMAT}
               suffix={` ${balance?.symbol}`}
             />

@@ -5,6 +5,7 @@ import {
   assetOf,
   type ChainSnapshot,
   type PoolState,
+  poolsOn,
   priceBySymbol,
   priceTokens,
   toSlices,
@@ -222,7 +223,7 @@ it("knows what every copy stands for", () => {
   const copies = tokenList.tokens.filter(
     ({ symbol }) => assetOf(symbol) !== symbol,
   );
-  expect(copies).toHaveLength(21);
+  expect(copies).toHaveLength(22);
   for (const { chainId, symbol } of copies) {
     expect(symbol[0], symbol).toBe(chainId === 369 ? "e" : "p");
     // The other chain has the token it is a copy of.
@@ -267,8 +268,10 @@ describe("toSlices", () => {
 describe("TOKEN_COLORS", () => {
   it("gives every asset that can have a price its own color", () => {
     const inPools = new Set(
-      contracts.flatMap(({ chainId, tokens = [] }) =>
-        tokens.map((address) => `${chainId}_${address}`),
+      [1, 369].flatMap((id) =>
+        poolsOn(id).flatMap(({ tokens = [] }) =>
+          tokens.map((address) => `${id}_${address}`),
+        ),
       ),
     );
     const priced = tokenList.tokens

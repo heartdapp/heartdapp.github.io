@@ -11,7 +11,7 @@ import {
   routeFrom,
 } from "../lib/bridge";
 import { isPhone } from "../lib/device";
-import { formatAmount } from "../lib/format";
+import { useFormat } from "../lib/format";
 import { planSend, receiverOf, type SendDraft } from "../lib/send";
 import { tokenInfo } from "../lib/token-info";
 import {
@@ -24,10 +24,11 @@ import { AddressField, useAddressText } from "./address-field";
 import { chainName } from "./asset";
 import { TokenLogo } from "./send-card";
 
-/** A token on a chain, to send from or to. */
-function ChainOption({
+/** A token on a chain, to choose for one side. */
+export function ChainOption({
   chainId,
   symbol,
+  note = chainName(chainId),
   detail,
   chosen,
   disabled,
@@ -35,6 +36,8 @@ function ChainOption({
 }: {
   chainId: ChainId;
   symbol: string;
+  /** Below its name. */
+  note?: string;
   detail?: string;
   chosen: boolean;
   disabled?: boolean;
@@ -52,7 +55,7 @@ function ChainOption({
         <TokenLogo symbol={symbol} chainId={chainId} />
         <span className="asset-name">
           <span>{tokenInfo(symbol).name}</span>
-          <small>{chainName(chainId)}</small>
+          <small>{note}</small>
         </span>
         {detail && <span className="send-option-detail">{detail}</span>}
       </button>
@@ -72,6 +75,7 @@ export function SendFromPanel({
   onDraft: (draft: SendDraft) => void;
   onDone: () => void;
 }) {
+  const fmt = useFormat();
   const plan = planSend(sendable, draft);
   return (
     <ul className="send-options">
@@ -80,7 +84,7 @@ export function SendFromPanel({
           key={`${held.chainId} ${held.symbol}`}
           chainId={held.chainId}
           symbol={held.symbol}
-          detail={formatAmount(toWhole(held.balance, held.decimals))}
+          detail={fmt.amount(toWhole(held.balance, held.decimals))}
           chosen={held === plan?.held}
           onChoose={() => {
             // One that stayed on its chain still does.
@@ -111,6 +115,7 @@ export function SendToPanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const field = useRef<HTMLTextAreaElement>(null);
   const [refused, setRefused] = useState<MessageKey>();
   const { address, lookup } = useAddressText(draft.recipient);
@@ -172,7 +177,9 @@ export function SendToPanel({
           <ChainOption
             chainId={otherChain(here)}
             symbol={route.arrives}
-            detail={t("shortMinutes", { minutes: String(minutesLeft(here)) })}
+            detail={t("shortMinutes", {
+              minutes: fmt.integer(minutesLeft(here)),
+            })}
             chosen={plan.to !== here}
             disabled={lookup.pending}
             onChoose={() => choose(otherChain(here))}

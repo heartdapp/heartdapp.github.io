@@ -2,7 +2,13 @@ import NumberFlow from "@number-flow/react";
 import { Fragment, useLayoutEffect, useState } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { dayNumbers, type RollingKind, rollingParts } from "../lib/format";
+import { isRtl } from "../i18n/languages";
+import {
+  dayNumbers,
+  numberLocale,
+  type RollingKind,
+  rollingParts,
+} from "../lib/format";
 import { language } from "../lib/settings";
 
 const HOLE = "\0";
@@ -19,11 +25,12 @@ export function RollingNumber({
   before?: string;
   after?: string;
 }) {
+  const chosen = language.use();
   const { prefix, ...parts } = rollingParts(value, as);
   return (
     <NumberFlow
       {...parts}
-      locales="en-US"
+      locales={numberLocale(chosen)}
       prefix={before + prefix || undefined}
       suffix={after || undefined}
     />
@@ -64,11 +71,12 @@ export function RollingText({
   wraps?: boolean;
 }) {
   const t = useTranslate();
+  const rtl = isRtl(language.use());
   const hole = unit ? `${HOLE} ${unit}` : HOLE;
   const [start = "", end = ""] = (
     t(message, { ...values, [name]: hole }) + after
   ).split(HOLE);
-  return wraps ? (
+  return wraps || rtl ? (
     <>
       {start}
       <RollingNumber value={value} as={as} />
@@ -89,9 +97,32 @@ export function RollingDate({
   day: number;
 }) {
   const t = useTranslate();
+  const chosen = language.use();
+  const locale = numberLocale(chosen);
   const [start = "", end = ""] = t(message, { date: HOLE }).split(HOLE);
-  const numbers = dayNumbers(language.use(), day);
-  return numbers.map(({ value, before, after }, index) => {
+  const numbers = dayNumbers(chosen, day);
+  if (isRtl(chosen)) {
+    return (
+      <>
+        {start}
+        {numbers.map(({ value, digits, before, after }, index) => (
+          // They stay in the same order.
+          // biome-ignore lint/suspicious/noArrayIndexKey: which number it is, is all that tells them apart
+          <Fragment key={index}>
+            {before}
+            <NumberFlow
+              value={value}
+              locales={locale}
+              format={{ useGrouping: false, minimumIntegerDigits: digits }}
+            />
+            {after}
+          </Fragment>
+        ))}
+        {end}
+      </>
+    );
+  }
+  return numbers.map(({ value, digits, before, after }, index) => {
     const isLast = index === numbers.length - 1;
     const text = isLast ? after + end : after;
     return (
@@ -100,8 +131,8 @@ export function RollingDate({
       <Fragment key={index}>
         <NumberFlow
           value={value}
-          locales="en-US"
-          format={{ useGrouping: false }}
+          locales={locale}
+          format={{ useGrouping: false, minimumIntegerDigits: digits }}
           prefix={(index === 0 ? start : "") + before || undefined}
           suffix={text.trimEnd() || undefined}
         />

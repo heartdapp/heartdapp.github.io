@@ -1,0 +1,28 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": {
+    "$id": "PulseChain Bridge, PLS",
+    "contract": { "deployments": [{ "chainId": 369, "address": "0xf868dA5a5D5f799CEe2205d8FD1f5aD2c4A28499" }] }
+  },
+  "metadata": { "owner": "PulseChain Bridge", "info": { "url": "https://bridge.pulsechain.com" }, "contractName": "WPLSOmnibridgeRouter" },
+  "display": {
+    "formats": {
+      "wrapAndRelayTokens(address _receiver)": {
+        "$id": "wrapAndRelayTokens",
+        "intent": "Bridge PLS to Ethereum",
+        "interpolatedIntent": "Send {@.value} to {_receiver} on Ethereum, where it arrives as WPLS",
+        "fields": [
+          { "path": "@.value", "label": "Amount", "format": "amount", "visible": "always" },
+          {
+            "path": "_receiver",
+            "label": "To, on Ethereum",
+            "format": "addressName",
+            "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          },
+          { "value": "WPLS", "label": "Arrives as", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

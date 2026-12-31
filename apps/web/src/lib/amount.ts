@@ -71,14 +71,20 @@ export function pressAmount(text: string, key: string, units: Units): string {
  * group its digits. "1,000" could be either, so when it is pasted it is refused.
  */
 export function typeAmount(before: string, text: string, units: Units): string {
-  const compact = text.replace(/[\s$]/g, "");
-  const plain = /^\d{1,3}(,\d{3})+\.\d*$/.test(compact)
-    ? compact.replaceAll(",", "")
-    : /^\d{1,3}(\.\d{3})+,\d*$/.test(compact)
-      ? compact.replaceAll(".", "").replace(",", ".")
-      : /^\d*,\d*$/.test(compact) && !/^\d{1,3},\d{3}$/.test(compact)
-        ? compact.replace(",", ".")
-        : compact;
+  const compact = text.replace(/[\s\u200e\u200f]|US\$|\$/g, "");
+  const plain =
+    /^\d{1,3}(,\d{3})+\.\d*$/.test(compact) ||
+    /^\d{1,3}(,\d{3}){2,}$/.test(compact) ||
+    /^\d{1,2}(,\d{2})*,\d{3}\.\d*$/.test(compact) ||
+    /^\d{1,2}(,\d{2})+,\d{3}$/.test(compact)
+      ? compact.replaceAll(",", "")
+      : /^\d{1,3}(\.\d{3})+,\d*$/.test(compact)
+        ? compact.replaceAll(".", "").replace(",", ".")
+        : /^\d{1,3}(\.\d{3}){2,}$/.test(compact)
+          ? compact.replaceAll(".", "")
+          : /^\d*,\d*$/.test(compact) && !/^\d{1,3},\d{3}$/.test(compact)
+            ? compact.replace(",", ".")
+            : compact;
   return tidy(plain, units) ?? before;
 }
 

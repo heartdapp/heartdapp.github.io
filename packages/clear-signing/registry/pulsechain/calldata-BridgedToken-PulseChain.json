@@ -1,0 +1,52 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "includes": "../../ercs/calldata-erc20-tokens.json",
+  "context": {
+    "$id": "Tokens from Ethereum on PulseChain",
+    "contract": {
+      "deployments": [
+        { "chainId": 369, "address": "0xefD766cCb38EaF1dfd701853BFCe31359239F305" },
+        { "chainId": 369, "address": "0x57fde0a71132198BBeC939B98976993d8D89D225" },
+        { "chainId": 369, "address": "0x15D38573d2feeb82e7ad5187aB8c1D52810B1f07" },
+        { "chainId": 369, "address": "0xAbF663531FA10ab8116cbf7d5c6229B018A26Ff9" },
+        { "chainId": 369, "address": "0xb4d363D5dF85f0fBc746c236Fd410d82BF856f78" },
+        { "chainId": 369, "address": "0x0195D5990a7D6d7Ee7a3A4610E357bB660494BA0" },
+        { "chainId": 369, "address": "0x352511c9bC5D47DBC122883Ed9353E987d10A3BA" },
+        { "chainId": 369, "address": "0x189a3CA3cC1337e85c7bC0a43b8d3457FD5AaE89" },
+        { "chainId": 369, "address": "0x8924f56df76CA9e7babB53489D7bEF4fb7caFF19" },
+        { "chainId": 369, "address": "0x0f3C6134F4022D85127476BC4d3787860E5C5569" },
+        { "chainId": 369, "address": "0xda073388422065Fe8D3B5921Ec2AE475Bae57BED" },
+        { "chainId": 369, "address": "0xe986610b69d362493bBa34FbBCA98db430643dB9" },
+        { "chainId": 369, "address": "0xAeb31a146C8968F1cdF324262BCfaD4166800983" },
+        { "chainId": 369, "address": "0x65352b1FC699F341A81d3c78B1e44F51398A5619" }
+      ]
+    }
+  },
+  "metadata": { "owner": "PulseChain Bridge", "info": { "url": "https://bridge.pulsechain.com" }, "contractName": "PermittableToken" },
+  "display": {
+    "formats": {
+      "transferAndCall(address _to, uint256 _value, bytes _data)": {
+        "$id": "bridge",
+        "intent": "Bridge back to Ethereum",
+        "fields": [
+          { "path": "_value", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "@.to" }, "visible": "always" },
+          {
+            "path": "_to",
+            "label": "Bridge",
+            "format": "addressName",
+            "params": { "types": ["contract"] },
+            "visible": { "mustMatch": ["0x4fD0aaa7506f3d9cB8274bdB946Ec42A1b8751Ef"] }
+          },
+          {
+            "path": "_data.[0:20]",
+            "label": "To, on Ethereum",
+            "format": "addressName",
+            "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          },
+          { "path": "_data.[20:]", "label": "Message to receiver", "format": "raw", "visible": { "ifNotIn": ["0x"] } }
+        ]
+      }
+    }
+  }
+}

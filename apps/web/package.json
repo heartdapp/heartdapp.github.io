@@ -35,6 +35,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@heartican/clear-signing": "workspace:*",
     "@heartican/tsconfig": "workspace:*",
     "@types/node": "^24.19.5",
     "@types/react": "19.3.4",

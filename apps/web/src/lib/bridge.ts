@@ -113,8 +113,8 @@ export interface BridgeRoute {
   bridge: Address;
 }
 
-// What a chain's own tokens become. TEAM can't leave PulseChain: nobody has sent it, so nothing on Ethereum
-// stands for it yet.
+// What a chain's own tokens become. TEAM and WATER can't leave PulseChain: nobody has sent them, so nothing on
+// Ethereum stands for them yet.
 const COPIED: Record<ChainId, string[]> = {
   [ETHEREUM]: [
     "HEX",
@@ -128,6 +128,7 @@ const COPIED: Record<ChainId, string[]> = {
     "BASE",
     "TEAM",
     "POLY",
+    "WATER",
   ],
   [PULSECHAIN]: [
     "HEX",

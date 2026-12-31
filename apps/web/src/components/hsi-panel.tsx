@@ -1,7 +1,7 @@
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { formatUsd } from "../lib/format";
+import { useFormat } from "../lib/format";
 import { type HsiAction, loanOffer, salePrice } from "../lib/stake-actions";
 import { type OwnStake, useHexToday, useLoan } from "../lib/stake-query";
 import {
@@ -15,7 +15,7 @@ import {
 import type { ChainSnapshot, PriceOf } from "../lib/valuation";
 import { GasNote } from "./gas-note";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
-import { inTokens } from "./stakes";
+import { useTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
 
 type Hsi = Extract<Stake, { kind: "hsi" }>;
@@ -48,6 +48,8 @@ function Exchange({
   priceOf: PriceOf;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
+  const tokens = useTokens();
   return (
     <dl className="stake-result">
       {parts.flatMap(({ label, amounts }) => [
@@ -56,9 +58,9 @@ function Exchange({
           const price = priceOf(chainId, one.symbol);
           return (
             <dd key={`${label} ${one.symbol}`}>
-              {inTokens(one)}
+              {tokens(one)}
               {price !== undefined && (
-                <small>{formatUsd(one.amount * price)}</small>
+                <small>{fmt.usd(one.amount * price)}</small>
               )}
             </dd>
           );
@@ -107,6 +109,7 @@ export function HsiPanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
+  const tokens = useTokens();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
     useStakeAction(account);
   const { chainId, raw, staked, tokenId } = stake;
@@ -131,7 +134,7 @@ export function HsiPanel({
           onDone();
         }}
       >
-        <span className="sent-detail">{staked && inTokens(staked)}</span>
+        <span className="sent-detail">{staked && tokens(staked)}</span>
       </TransactionStatus>
     );
   }
@@ -166,7 +169,7 @@ export function HsiPanel({
         return t("payNote");
       case "repay":
         return t("repayFirst", {
-          amount: inTokens({ symbol: "HDRN", amount: loan.data ?? 0 }),
+          amount: tokens({ symbol: "HDRN", amount: loan.data ?? 0 }),
         });
       case "sell":
         return undefined;

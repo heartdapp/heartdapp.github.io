@@ -3,6 +3,7 @@ import type { Address as AddressType } from "viem";
 import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import { useFormat } from "../lib/format";
 import {
   type HsiAction,
   hsiActions,
@@ -101,6 +102,7 @@ function StakeActions({
   onChoose: (action: Action) => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const steps =
     isOver && actions.includes("end")
       ? actions.filter((action) => LAST_STEPS.includes(action))
@@ -121,7 +123,7 @@ function StakeActions({
             onClick={() => onChoose(action)}
           >
             {step >= 0 && steps.length > 1 && (
-              <span className="stake-step">{step + 1}</span>
+              <span className="stake-step">{fmt.integer(step + 1)}</span>
             )}
             {t(TITLES[action])}
           </button>

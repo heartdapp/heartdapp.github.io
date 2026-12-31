@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   type Address,
   type Chain,
+  concat,
   createPublicClient,
   type Hash,
   type Hex,
@@ -11,6 +12,8 @@ import {
   numberToHex,
   type PublicClient,
   parseAbi,
+  size,
+  slice,
 } from "viem";
 import { mainnet, pulsechain } from "viem/chains";
 import {
@@ -57,7 +60,52 @@ export interface Recorder {
   codes: Record<Address, Hex>;
   accounts: Cache["accounts"];
   slots: Cache["slots"];
+  /** Keeps it on this computer, for a run that starts from the same block. */
   save(): void;
+  /** Adds what another run read of the same block. */
+  add(more: Omit<Cache, "block" | "hexDays">): void;
+}
+
+/** Returns the storage at each slot in the call data. Put in place of a contract's code, for one call. */
+const READER = "0x60005b80361460145780355481526020016002565b366000f3";
+const SLOTS_PER_CALL = 500;
+
+/**
+ * Reads all that an earlier copy needed, many slots at once. A contract only says which piece of storage it wants
+ * next once it has the last one, so asking for them as they come takes most of an hour.
+ */
+export async function readAhead(
+  { real, source, slots, block }: Recorder,
+  { accounts }: SavedChain,
+  empty: Record<Address, Hash[]>,
+): Promise<void> {
+  const blockNumber = BigInt(block.number as Hex);
+  // One after another, as public servers don't take many questions at once.
+  for (const address of Object.keys(accounts) as Address[]) {
+    await source.account(address);
+    await source.code(address);
+    const known = { ...slots[address] };
+    const wanted = [
+      ...(Object.keys(accounts[address]?.storage ?? {}) as Hash[]),
+      ...(empty[address] ?? []),
+    ].filter((slot) => known[slot] === undefined);
+    for (let from = 0; from < wanted.length; from += SLOTS_PER_CALL) {
+      const some = wanted.slice(from, from + SLOTS_PER_CALL);
+      const { data = "0x" } = await real.call({
+        to: address,
+        data: concat(some.map((slot) => word(slot))),
+        blockNumber,
+        stateOverride: [{ address, code: READER }],
+      });
+      if (size(data) !== some.length * 32)
+        throw new Error(`${address} gave ${size(data)} bytes`);
+      for (const [index, slot] of some.entries())
+        known[slot] = numberToHex(
+          BigInt(slice(data, index * 32, (index + 1) * 32)),
+        );
+    }
+    slots[address] = known;
+  }
 }
 
 /** `blockNumber` picks an earlier run's block, which is then read from this computer. */
@@ -112,6 +160,14 @@ export async function record(
     accounts,
     slots,
     save: () => writeFileSync(file, JSON.stringify(cache)),
+    add(more) {
+      Object.assign(codes, more.codes);
+      Object.assign(accounts, more.accounts);
+      for (const [address, read] of Object.entries(more.slots)) {
+        slots[address as Address] ??= {};
+        Object.assign(slots[address as Address] ?? {}, read);
+      }
+    },
     source: {
       // What earlier runs read of this block.
       known: () =>

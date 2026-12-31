@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
+import { htmlLang } from "../i18n/languages";
 import { isDemo } from "../lib/demo";
 import { useSavedWallets } from "../lib/saved-wallets";
 import { language } from "../lib/settings";
@@ -22,7 +23,9 @@ export function ReceivePanel({
 }) {
   const t = useTranslate();
   const saved = useSavedWallets();
-  const list = new Intl.ListFormat(language.use(), { type: "disjunction" });
+  const list = new Intl.ListFormat(htmlLang(language.use()), {
+    type: "disjunction",
+  });
   const [chosen, setChosen] = useState(accounts[0]);
   if (!chosen) return null;
   // Its code and copy hold the warning too, so nothing real can be sent there.

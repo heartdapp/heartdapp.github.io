@@ -1,6 +1,9 @@
 import NumberFlow from "@number-flow/react";
 import { useBlockNumber, useConfig } from "wagmi";
+import { numberLocale } from "../lib/format";
 import { NetworkProvider } from "../lib/network";
+import { language } from "../lib/settings";
+import { useHydrated } from "../lib/use-hydrated";
 import { isMock } from "../mock/config";
 import { chainName } from "./asset";
 import { DemoMark } from "./demo-badge";
@@ -18,17 +21,20 @@ const newest = (last: unknown, next: unknown) =>
 
 function Latest({ chainId }: { chainId: number }) {
   const config = useConfig();
+  const locale = numberLocale(language.use());
   const { data } = useBlockNumber({
     chainId,
     // Otherwise viem can answer with the block it read last time.
     cacheTime: 0,
     query: {
+      // Before that, it isn't known whether this is Demo, which never asks the real chains.
+      enabled: useHydrated(),
       refetchInterval: isMock(config) ? MOCK_REFRESH_MS : REFRESH_MS,
       structuralSharing: newest,
     },
   });
   return data ? (
-    <NumberFlow value={Number(data)} locales="en-US" />
+    <NumberFlow value={Number(data)} locales={locale} />
   ) : (
     // An element, because client:visible can't tell when bare text is on screen.
     <span>—</span>

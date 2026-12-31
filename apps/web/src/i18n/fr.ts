@@ -10,6 +10,9 @@ export const fr: Messages = {
   disconnect: "Déconnecter",
   wallet: "Portefeuille",
   language: "Langue",
+  searchLanguages: "Rechercher une langue",
+  clearSearch: "Effacer la recherche",
+  noLanguages: "Aucune langue correspondante",
   theme: "Thème",
   system: "Système",
   light: "Clair",
@@ -59,6 +62,7 @@ export const fr: Messages = {
     "Le réseau n'a pas changé. Essayez de le changer dans votre portefeuille.",
   balance: "Solde",
   assets: "Actifs",
+  tokens: "Jetons",
   loading: "Chargement…",
   wallets: "Portefeuilles crypto",
   noWallets: "Aucun portefeuille pour l'instant",
@@ -68,7 +72,6 @@ export const fr: Messages = {
   ensLooking: "Recherche du nom…",
   ensNotFound: "Aucune adresse trouvée pour ce nom. Collez plutôt l'adresse.",
   ensFailed: "Impossible de rechercher ce nom. Réessayez ou collez l'adresse.",
-  scan: "Scanner",
   nameOptional: "Nom (facultatif)",
   nameExample: "Épargne",
   save: "Enregistrer",
@@ -82,6 +85,7 @@ export const fr: Messages = {
   cameraBlocked:
     "La caméra est bloquée. Autorisez-la dans votre navigateur ou collez l'adresse.",
   cameraFailed: "La caméra n'a pas démarré. Collez l'adresse.",
+  cameraNone: "Aucune caméra n'a été trouvée. Collez l'adresse.",
   connectToSee: "Connectez ou ajoutez un portefeuille pour voir vos actifs.",
   noPrices: "Aucun de vos jetons n'a de prix.",
   noTokens: "Vos portefeuilles ne contiennent aucun des jetons répertoriés.",
@@ -109,10 +113,8 @@ export const fr: Messages = {
   stake: "Staker",
   endStake: "Terminer un stake",
   claim: "Réclamer",
-  stakeConnect:
-    "Pour envoyer ou staker, connectez le portefeuille qui détient cet actif.",
   days: "Jours",
-  daysInvalid: "Saisissez un nombre entier de jours, de 1 à 5,555.",
+  daysInvalid: "Saisissez un nombre entier de jours, de 1 à 5\u202f555.",
   stakeWarning:
     "Vos HEX sont bloqués jusque-là. Terminer un stake plus tôt entraîne une pénalité qui peut dépasser ses gains.",
   stakedFor: "{amount} pendant {days} jours",
@@ -191,10 +193,12 @@ export const fr: Messages = {
   restakeBonus: "Bonus de début doublé",
   communisMust: "dont {amount} stakés",
   communisStake:
-    "Les COM stakés gagnent 1.25% tous les 91 jours une fois que vous avez créé un bonus de fin. Vous pouvez les retirer à tout moment, mais pas les remettre.",
+    "Les COM stakés gagnent 1,25\u202f% tous les 91 jours une fois que vous avez créé un bonus de fin. Vous pouvez les retirer à tout moment, mais pas les remettre.",
   send: "Envoyer",
+  bridge: "Pont",
   receive: "Recevoir",
-  sendConnect: "Pour envoyer, connectez le portefeuille qui détient cet actif.",
+  sendConnect:
+    "Pour faire cela, connectez le portefeuille qui détient cet actif.",
   sendNone: "Le portefeuille connecté ne détient pas cet actif.",
   receiveNote: "N'envoyez que du {symbol} sur {networks} à cette adresse.",
   receiveDemo: "Ceci est une adresse de démonstration. N'y envoyez rien.",
@@ -205,7 +209,7 @@ export const fr: Messages = {
   recipientSelf: "C'est le portefeuille depuis lequel vous envoyez.",
   recipientContract:
     "Les jetons envoyés là seraient perdus. Saisissez l'adresse d'un portefeuille.",
-  amountInvalid: "Saisissez un montant, comme 1.5.",
+  amountInvalid: "Saisissez un montant, comme 1,5.",
   amountTooMuch: "C'est plus que ce que contient ce portefeuille.",
   needGas:
     "Il vous faut un peu de {symbol} dans ce portefeuille pour les frais de réseau.",
@@ -245,9 +249,8 @@ export const fr: Messages = {
   bridgeStranded:
     "Cette adresse est un contrat absent de {network}. Les jetons envoyés là seraient perdus.",
   transfer: "Transfert",
-  transfers: "Transferts",
+  noTransfers: "Aucun transfert en cours.",
   toNetwork: "Vers {network}",
-  arrived: "Arrivé",
   notArrived: "Pas arrivé",
   readyToClaim: "Prêt à réclamer",
   claimOn: "Réclamer sur {network}",
@@ -273,6 +276,27 @@ export const fr: Messages = {
   transfersFailed: "Impossible de charger les transferts entre réseaux.",
   showAll: "Tout afficher ({count})",
   sentTo: "{amount} à {address}",
+  swap: "Échanger",
+  chooseToken: "Choisissez un jeton",
+  switchTokens: "Inverser les jetons",
+  swapFinding: "Recherche du meilleur prix…",
+  swapUnknown: "Impossible d'obtenir un prix",
+  swapNone: "Pas de prix pour ce montant",
+  swapTooMuch: "C'est trop pour ce marché",
+  swapLeast: "Vous recevez au moins {amount}, via {name}.",
+  swapWorse:
+    "Peu de gens l'échangent, un montant aussi élevé dégrade donc le prix de {share}. Essayez un montant plus petit.",
+  swapTwice:
+    "Votre portefeuille demande deux fois : d'abord pour laisser {name} prendre ce montant, puis pour l'échanger.",
+  swapped: "Échangé",
+  swappedFor: "{amount} contre environ {received}",
+  swapMoved:
+    "Le prix a bougé plus que votre slippage ne le permet, rien n'a donc été échangé. Vérifiez le nouveau prix et réessayez.",
+  swapFailed:
+    "L'échange a échoué. Vérifiez votre portefeuille avant de réessayer.",
+  swapNoMarket:
+    "Il n'y a pas de marché pour cet actif, il ne peut donc pas être échangé.",
+  bridgeNone: "Le pont ne prend pas en charge cet actif.",
   sendFailed:
     "L'envoi a échoué. Vérifiez votre portefeuille avant de réessayer.",
   sendUnconfirmed:

@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { messages } from "../src/i18n";
-import type { Language } from "../src/i18n/languages";
+import { LANGUAGES, type Language } from "../src/i18n/languages";
 import {
+  currencyAffixes,
   dayFormat,
   dayNumbers,
+  decimalSeparator,
   formatAmount,
   formatCompact,
+  formatInteger,
+  formatPercent,
   formatShare,
+  formatSlippage,
   formatUsd,
+  numberLocale,
+  percentAffixes,
   rollingParts,
 } from "../src/lib/format";
 
@@ -22,11 +29,82 @@ describe("rolling numbers", () => {
     ["usd", formatUsd],
     ["share", formatShare],
     ["compact", formatCompact],
-  ] as const)("spells a %s the way its text does", (as, format) => {
-    for (const amount of AMOUNTS) {
-      const parts = rollingParts(amount, as);
-      const digits = new Intl.NumberFormat("en-US", parts.format);
-      expect(parts.prefix + digits.format(parts.value)).toBe(format(amount));
+  ] as const)(
+    "spells a %s the way its text does in every language",
+    (as, format) => {
+      for (const lang of LANGUAGES) {
+        const locale = numberLocale(lang);
+        for (const amount of AMOUNTS) {
+          const parts = rollingParts(amount, as);
+          const digits = new Intl.NumberFormat(locale, parts.format);
+          expect(parts.prefix + digits.format(parts.value)).toBe(
+            format(amount, lang),
+          );
+        }
+      }
+    },
+  );
+});
+
+describe("localized numbers", () => {
+  it("uses each locale's separators, grouping, compact units and affixes", () => {
+    expect(formatUsd(1_234.56, "en")).toBe("$1,234.56");
+    expect(formatUsd(0.001, "en")).toBe("<$0.01");
+    expect(formatUsd(1_234.56, "de")).toBe("1.234,56\u00a0$");
+    expect(formatUsd(0.001, "de")).toBe("<0,01\u00a0$");
+    expect(formatUsd(1_234.56, "fr")).toBe("1\u202f234,56\u00a0$");
+    expect(formatUsd(1_234.56, "pt-BR")).toBe("$\u00a01.234,56");
+
+    expect(formatAmount(123_456.78, "hi")).toBe("1,23,456.78");
+    expect(formatAmount(0.00001, "de")).toBe("<0,0001");
+    expect(formatCompact(1_482_000, "zh")).toBe("148.2万");
+    expect(formatCompact(1_482_000, "zh-Hant")).toBe("148.2萬");
+    expect(formatCompact(1_482_000, "ko")).toBe("148.2만");
+    expect(formatCompact(1_482_000, "de")).toBe("1,482\u00a0Mio.");
+
+    expect(formatShare(0, "fr")).toBe("0\u00a0%");
+    expect(formatShare(0.0005, "tr")).toBe("<%0,1");
+    expect(formatShare(0.125, "tr")).toBe("%12,5");
+
+    expect(formatInteger(5_555, "en")).toBe("5,555");
+    expect(formatInteger(5_555, "de")).toBe("5.555");
+    expect(formatInteger(5_555, "fr")).toBe("5\u202f555");
+
+    expect(formatSlippage("0.5", "en")).toBe("0.5%");
+    expect(formatSlippage("0.5", "de")).toBe("0,5\u00a0%");
+    expect(formatSlippage("0.5", "tr")).toBe("%0,5");
+
+    expect(formatPercent(0.2, "en")).toBe("20%");
+    expect(formatPercent(0.0369, "de")).toBe("3,69\u00a0%");
+    expect(formatPercent(0.0369, "tr")).toBe("%3,69");
+
+    expect(decimalSeparator("en")).toBe(".");
+    expect(decimalSeparator("de")).toBe(",");
+    expect(decimalSeparator("ar")).toBe(".");
+
+    expect(currencyAffixes("en")).toEqual({
+      before: "$",
+      after: "",
+      decimal: ".",
+    });
+    expect(currencyAffixes("de")).toEqual({
+      before: "",
+      after: "\u00a0$",
+      decimal: ",",
+    });
+    expect(percentAffixes("tr")).toEqual({
+      before: "%",
+      after: "",
+      decimal: ",",
+    });
+  });
+
+  it("always uses ASCII digits for every language so NumberFlow never sees non-Latin numerals", () => {
+    for (const lang of LANGUAGES) {
+      expect(formatAmount(12_345.67, lang)).toMatch(/[0-9]/);
+      expect(formatAmount(12_345.67, lang)).not.toMatch(
+        /[\u0660-\u0669\u0966-\u096f\u0e50-\u0e59]/,
+      );
     }
   });
 });
@@ -35,15 +113,27 @@ describe("rolling dates", () => {
   it.each(Object.keys(messages) as Language[])(
     "spells every day of a year in %s",
     (language) => {
+      const expectedYear = language === "th" ? 2571 : 2028;
       for (let index = 0; index < 366; index += 1) {
         const day = Date.UTC(2028, 0, 1 + index);
         const numbers = dayNumbers(language, day);
-        expect(
-          numbers
-            .map(({ before, value, after }) => before + value + after)
+        const joined = numbers
+          .map(
+            ({ before, value, digits, after }) =>
+              before + String(value).padStart(digits, "0") + after,
+          )
+          .join("");
+        expect(joined).toBe(
+          dayFormat(language)
+            .formatToParts(day)
+            .map(({ value }) => value)
             .join(""),
-        ).toBe(dayFormat(language).format(day));
-        expect(numbers.some(({ value }) => value === 2028)).toBe(true);
+        );
+        // Node/ICU uses U+202F in formatToParts for ru/uk where format() writes an ASCII space.
+        expect(joined.replaceAll("\u202f", " ")).toBe(
+          dayFormat(language).format(day).replaceAll("\u202f", " "),
+        );
+        expect(numbers.some(({ value }) => value === expectedYear)).toBe(true);
       }
     },
   );

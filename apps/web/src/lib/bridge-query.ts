@@ -149,7 +149,16 @@ export interface FollowedTransfer {
   status: BridgeStatus | undefined;
 }
 
-/** The transfers still on their way or waiting to be claimed, and today's others. The newest is first. */
+/** Whether a transfer has something left to say. What arrived is in a balance, and what never left still is. */
+export const isListed = (
+  { transfer, status }: FollowedTransfer,
+  now = Date.now(),
+) =>
+  status && isOpen(status)
+    ? true
+    : (!status || status.stage === "failed") && now - transfer.sentAt < DAY_MS;
+
+/** The transfers still on their way or waiting to be claimed, and those that failed today. The newest is first. */
 export function useBridgeTransfers(accounts: Address[]) {
   const config = useConfig();
   const text = stored.use();
@@ -186,15 +195,11 @@ export function useBridgeTransfers(accounts: Address[]) {
       : statuses[open.indexOf(transfer)]?.data;
     return { transfer, status };
   });
-  const today = Date.now() - DAY_MS;
   return {
     transfers: followed
-      .filter(
-        ({ transfer, status }) =>
-          status?.stage !== "unsent" &&
-          (transfer.sentAt > today || (status && isOpen(status))),
-      )
+      .filter((one) => isListed(one))
       .sort((a, b) => b.transfer.sentAt - a.transfer.sentAt),
+    loading: [...histories, ...statuses].some(({ isPending }) => isPending),
     failed: histories.some(({ isError, data }) => isError && !data),
     retry: () => {
       for (const query of histories) if (query.isError) query.refetch();

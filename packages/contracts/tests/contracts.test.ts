@@ -61,8 +61,18 @@ describe("tokens.json", () => {
 
   it("points logoURI at the token's own PNG", () => {
     for (const { chainId, address, logoURI } of tokenList.tokens) {
-      expect(logoURI).toBe(logoBase + getLogoPath(chainId, address));
+      const path = getLogoPath(chainId, address);
+      expect(logoURI).toBe(path && logoBase + path);
     }
+  });
+
+  it("has a logo for all but WATER, which never had one", () => {
+    const without = tokenList.tokens.filter(({ logoURI }) => !logoURI);
+    expect(without.map(({ symbol }) => symbol)).toEqual([
+      "WATER",
+      "WATER",
+      "eWATER",
+    ]);
   });
 });
 

@@ -2,18 +2,19 @@ import { readFileSync } from "node:fs";
 import { contracts } from "@heartican/contracts";
 import { keccak256 } from "viem";
 import { expect, it } from "vitest";
-import type { SavedChain } from "../../src/mock/chain";
+import { fullCodes, type SavedChain } from "../../src/mock/chain";
 
 /** `bun run verify:contracts` compares the same hashes with the real chains. */
 it.each([1, 369])("Demo runs the real contracts of chain %i", (chainId) => {
-  const { accounts, codes }: SavedChain = JSON.parse(
+  const copy: SavedChain = JSON.parse(
     readFileSync(
       new URL(`../../src/mock/state/${chainId}.json`, import.meta.url),
       "utf8",
     ),
   );
+  const codes = fullCodes(copy.codes);
   const saved = Object.fromEntries(
-    Object.entries(accounts).map(([address, { code }]) => [
+    Object.entries(copy.accounts).map(([address, { code }]) => [
       address,
       code === undefined ? undefined : keccak256(codes[code] ?? "0x"),
     ]),

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { formatAmount, formatShare, formatUsd } from "../lib/format";
+import { useFormat } from "../lib/format";
 import { denomination } from "../lib/settings";
 import { portfolioChains } from "../lib/snapshot";
 import type { Stake } from "../lib/stakes";
@@ -35,6 +35,7 @@ export function AssetOverview({
   parts: WalletPart[];
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const placeOf = useTokenPlace();
   const inUnits = denomination.use() === "units";
   const { usd: totalUsd, amount: total, chains } = asset;
@@ -52,7 +53,7 @@ export function AssetOverview({
       }))
       .sort((a, b) => b.share - a.share);
   const textOf = ({ usd, amount }: { usd?: number; amount: number }) =>
-    usd === undefined || inUnits ? formatAmount(amount) : formatUsd(usd);
+    usd === undefined || inUnits ? fmt.amount(amount) : fmt.usd(usd);
 
   return (
     <>
@@ -63,7 +64,9 @@ export function AssetOverview({
         <section className="asset-chains">
           <h3>
             {t("chains")}
-            <span>{new Set(chains.map((one) => one.chainId)).size}</span>
+            <span>
+              {fmt.integer(new Set(chains.map((one) => one.chainId)).size)}
+            </span>
           </h3>
           <div className="asset-bar" aria-hidden="true">
             {largestFirst(chains).map(({ key, share, color }) => (
@@ -83,7 +86,7 @@ export function AssetOverview({
                       style={{ background: one.color }}
                     />
                     {placeOf(one)}
-                    <span className="asset-share">{formatShare(share)}</span>
+                    <span className="asset-share">{fmt.share(share)}</span>
                     <span className="asset-chain-value">{textOf(one)}</span>
                   </li>
                 ))}
@@ -100,40 +103,39 @@ export interface AssetAction {
   label: MessageKey;
   /** Missing when it isn't possible now. */
   onClick: (() => void) | undefined;
+  /** Said when it isn't possible. */
+  whyNot?: MessageKey;
 }
 
-/** What can be done with an asset, one above the other. */
-export function AssetActions({
-  actions,
-  whyNot,
-}: {
-  actions: AssetAction[];
-  /** Said when one of them isn't possible. */
-  whyNot: MessageKey | undefined;
-}) {
+/** What can be done with an asset. */
+export function AssetActions({ actions }: { actions: AssetAction[] }) {
   const t = useTranslate();
-  const said = whyNot && actions.some(({ onClick }) => !onClick);
+  const reasons = new Set(
+    actions.flatMap(({ onClick, whyNot }) =>
+      onClick || !whyNot ? [] : [whyNot],
+    ),
+  );
   return (
     <>
       <div className="asset-actions">
-        {actions.map(({ label, onClick }) => (
+        {actions.map(({ label, onClick, whyNot }) => (
           <button
             key={label}
             type="button"
             className="wallet-action"
             disabled={!onClick}
-            aria-describedby={said && !onClick ? "asset-why-not" : undefined}
+            aria-describedby={onClick || !whyNot ? undefined : `not-${whyNot}`}
             onClick={onClick}
           >
             {t(label)}
           </button>
         ))}
       </div>
-      {said && (
-        <p id="asset-why-not" className="pairing-hint">
-          {t(whyNot)}
+      {[...reasons].map((reason) => (
+        <p key={reason} id={`not-${reason}`} className="pairing-hint">
+          {t(reason)}
         </p>
-      )}
+      ))}
     </>
   );
 }

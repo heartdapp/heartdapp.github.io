@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { formatAmount, formatShare } from "../lib/format";
+import { useFormat } from "../lib/format";
 import {
   type ChainStaking,
   HEDRON_FIRST_DAY,
@@ -15,7 +15,7 @@ import { toWhole } from "../lib/transfer";
 import type { PriceOf } from "../lib/valuation";
 import { LoanDeadline } from "./hsi-panel";
 import { useDate } from "./stake-action";
-import { inTokens, StakeRow } from "./stakes";
+import { StakeRow, useTokens } from "./stakes";
 import { WalletTag } from "./wallet-tag";
 
 type Fact = [label: MessageKey, value: string];
@@ -23,16 +23,18 @@ type Fact = [label: MessageKey, value: string];
 /** What there is to know about a stake besides what its row says. */
 function useFacts(stake: Stake, chain: ChainStaking | undefined): Fact[] {
   const t = useTranslate();
+  const fmt = useFormat();
+  const tokens = useTokens();
   const dateOf = useDate();
   const hedronDate = (day: number) => dateOf(hexDate(HEDRON_FIRST_DAY + day));
   const { progress = 0 } = stake;
   const daysOf = (served: number, days: number) =>
     t("daysServed", {
-      served: formatAmount(Math.round(served)),
-      days: formatAmount(days),
+      served: fmt.integer(Math.round(served)),
+      days: fmt.integer(days),
     });
   const inCom = (amount: bigint) =>
-    inTokens({ symbol: "COM", amount: toWhole(amount, 12) });
+    tokens({ symbol: "COM", amount: toWhole(amount, 12) });
 
   switch (stake.kind) {
     case "hex":
@@ -43,8 +45,8 @@ function useFacts(stake: Stake, chain: ChainStaking | undefined): Fact[] {
       return [
         ...(stake.kind === "pool"
           ? ([
-              ["poolStake", inTokens({ symbol: "HEX", amount: whole })],
-              ["poolPart", formatShare((staked?.amount ?? 0) / whole)],
+              ["poolStake", tokens({ symbol: "HEX", amount: whole })],
+              ["poolPart", fmt.share((staked?.amount ?? 0) / whole)],
             ] satisfies Fact[])
           : []),
         ...(start !== undefined && status !== "pending"
@@ -73,11 +75,11 @@ function useFacts(stake: Stake, chain: ChainStaking | undefined): Fact[] {
     case "nft":
       return [["started", hedronDate(stake.raw.startDay)]];
     case "locked": {
-      const penalty = Number(lockOf(stake.asset)?.penalty ?? 0n) / 100;
+      const penalty = Number(lockOf(stake.asset)?.penalty ?? 0n) / 10_000;
       return [
         ["pool", stake.raw.pool],
         ...(stake.status === "active"
-          ? ([["penaltyEarly", `${penalty}%`]] satisfies Fact[])
+          ? ([["penaltyEarly", fmt.percent(penalty)]] satisfies Fact[])
           : []),
       ];
     }

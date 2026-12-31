@@ -79,8 +79,11 @@ function poolPrice(
   return reserve0 > 0 ? reserve1 / reserve0 : 0;
 }
 
+/** The pools that set the prices. Swaps go through more of them. */
 export const poolsOn = (chainId: number): Contract[] =>
-  contracts.filter((c) => c.chainId === chainId && c.type === "pool");
+  contracts.filter(
+    (c) => c.chainId === chainId && c.type === "pool" && !c.swapOnly,
+  );
 
 export const tokensOn = (chainId: number) =>
   tokenList.tokens.filter((token) => token.chainId === chainId);

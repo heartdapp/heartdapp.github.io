@@ -87,9 +87,14 @@ export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
     start().catch((error: unknown) => {
       if (disposed) return;
       stop();
-      const blocked =
-        error instanceof DOMException && error.name === "NotAllowedError";
-      setProblem(blocked ? "cameraBlocked" : "cameraFailed");
+      const { name } = error as Error;
+      setProblem(
+        name === "NotAllowedError"
+          ? "cameraBlocked"
+          : name === "NotFoundError"
+            ? "cameraNone"
+            : "cameraFailed",
+      );
     });
     return stop;
   }, []);

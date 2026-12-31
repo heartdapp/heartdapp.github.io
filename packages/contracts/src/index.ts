@@ -21,7 +21,8 @@ export interface Token {
   name: string;
   symbol: string;
   decimals: number;
-  logoURI: string;
+  /** Missing when the project never made a logo. */
+  logoURI?: string;
   tags: string[];
   extensions?: { protocol: string; website: string; color: string };
 }
@@ -52,11 +53,15 @@ export interface Contract {
   implementationCodeHash?: Hash;
   /** The explorer has no verified source, so the ABI is unconfirmed. */
   unverified?: true;
+  /** The project's own page that gives this address, when no token list has it. `verify:contracts` reads it. */
+  listedOn?: string;
   logos?: LogoFormat[];
   /** token0 and token1 of a pool. */
   tokens?: [Address, Address];
   /** Uniswap V3 fee in hundredths of a basis point. */
   fee?: number;
+  /** A pool the site swaps through, but takes no prices from. */
+  swapOnly?: true;
 }
 
 export interface Chain {

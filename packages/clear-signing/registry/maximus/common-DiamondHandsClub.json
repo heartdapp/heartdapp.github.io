@@ -1,0 +1,73 @@
+{
+  "$schema": "../../specs/erc7730-v2.schema.json",
+  "context": { "contract": {} },
+  "metadata": { "owner": "Maximus", "info": { "url": "https://maximusdao.com" }, "contractName": "DiamondHandsClub" },
+  "display": {
+    "formats": {
+      "joinClub(uint256 amount)": {
+        "$id": "joinClub",
+        "intent": "Stake with Diamond Hands",
+        "interpolatedIntent": "Lock {amount} with its Diamond Hands Club until the pool's next stake is over",
+        "fields": [
+          {
+            "path": "amount",
+            "label": "Amount",
+            "format": "tokenAmount",
+            "params": { "token": "$.metadata.constants.token" },
+            "visible": "always"
+          },
+          { "value": "The pool's next stake is over", "label": "Locked until", "format": "raw", "visible": "always" }
+        ]
+      },
+      "earlyEndStakeToken(uint256 stakeID, uint256 amount)": {
+        "$id": "earlyEndStakeToken",
+        "intent": "End stake early",
+        "interpolatedIntent": "Take {amount} out of stake {stakeID} early, and lose part of it",
+        "fields": [
+          {
+            "path": "amount",
+            "label": "Amount",
+            "format": "tokenAmount",
+            "params": { "token": "$.metadata.constants.token" },
+            "visible": "always"
+          },
+          { "path": "stakeID", "label": "Stake ID", "format": "raw", "visible": "always" },
+          { "value": "Part of the amount, for ending early", "label": "Penalty", "format": "raw", "visible": "always" }
+        ]
+      },
+      "endCompletedStake(uint256 stakeID, uint256 amount)": {
+        "$id": "endCompletedStake",
+        "intent": "End stake",
+        "interpolatedIntent": "Take {amount} out of stake {stakeID}",
+        "fields": [
+          {
+            "path": "amount",
+            "label": "Amount",
+            "format": "tokenAmount",
+            "params": { "token": "$.metadata.constants.token" },
+            "visible": "always"
+          },
+          { "path": "stakeID", "label": "Stake ID", "format": "raw", "visible": "always" }
+        ]
+      },
+      "extendStake(uint256 stakeID)": {
+        "$id": "extendStake",
+        "intent": "Extend stake",
+        "interpolatedIntent": "Keep stake {stakeID} locked until the pool's next stake is over",
+        "fields": [
+          { "path": "stakeID", "label": "Stake ID", "format": "raw", "visible": "always" },
+          { "value": "The pool's next stake is over", "label": "Locked until", "format": "raw", "visible": "always" }
+        ]
+      },
+      "restakeExpiredStake(uint256 stakeID)": {
+        "$id": "restakeExpiredStake",
+        "intent": "Restake",
+        "interpolatedIntent": "Lock all of stake {stakeID} again, until the pool's next stake is over",
+        "fields": [
+          { "path": "stakeID", "label": "Stake ID", "format": "raw", "visible": "always" },
+          { "value": "The pool's next stake is over", "label": "Locked until", "format": "raw", "visible": "always" }
+        ]
+      }
+    }
+  }
+}

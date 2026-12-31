@@ -21,7 +21,7 @@ import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
-import { inTokens } from "./stakes";
+import { useTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
 
 interface ActionRow {
@@ -55,6 +55,7 @@ function ActionList({
   onDone?: () => void;
 }) {
   const t = useTranslate();
+  const tokens = useTokens();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
     useStakeAction(account);
   // Kept as it was pressed, because its row is gone once it is done.
@@ -70,7 +71,7 @@ function ActionList({
         done={t(pressed.done)}
         onDone={onDone ?? reset}
       >
-        <span className="sent-detail">{inTokens(pressed.amount)}</span>
+        <span className="sent-detail">{tokens(pressed.amount)}</span>
       </TransactionStatus>
     );
   }
@@ -96,7 +97,7 @@ function ActionList({
               }}
             >
               <span className="stake-line stake-main">
-                <span className="stake-amount">{inTokens(row.amount)}</span>
+                <span className="stake-amount">{tokens(row.amount)}</span>
                 <span className="stake-claim">
                   {isPending && pressed?.key === row.key
                     ? waitingFor()
@@ -148,6 +149,7 @@ type OnceProps = PanelProps & { onDone: () => void };
 /** Mints the HDRN that HEX stakes have earned. */
 export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
+  const tokens = useTokens();
   const { data, isError, refetch } = useMintable(account, stakes);
   if (!data) return <MintsUnread isError={isError} refetch={refetch} />;
   const rows = stakes.flatMap(({ stake }): ActionRow[] => {
@@ -161,7 +163,7 @@ export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
         label: "mint",
         done: "minted",
         details: [
-          stake.staked && inTokens(stake.staked),
+          stake.staked && tokens(stake.staked),
           stake.kind === "hsi" && "HSI",
           chainName(stake.chainId),
         ],
@@ -183,6 +185,7 @@ export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
 /** Mints the COM that HEX stakes can, and stakes it if that is wanted. */
 export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
+  const tokens = useTokens();
   const [staking, setStaking] = useState(false);
   const { data, isError, refetch } = useCommunisMints(account, stakes);
   if (!data) return <MintsUnread isError={isError} refetch={refetch} />;
@@ -207,7 +210,7 @@ export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
         label: staking ? "mintAndStake" : "mint",
         done: "minted",
         details: [
-          stake.staked && inTokens(stake.staked),
+          stake.staked && tokens(stake.staked),
           chainName(stake.chainId),
           t(
             mint.bonus === "end"
@@ -218,7 +221,7 @@ export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
           ),
           !staking &&
             mint.staking > 0n &&
-            t("communisMust", { amount: inTokens(com(mint.staking)) }),
+            t("communisMust", { amount: tokens(com(mint.staking)) }),
         ],
       },
     ];
@@ -251,6 +254,7 @@ export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
 /** Claims what staked COM has earned. */
 export function ClaimBonusPanel({ account, stakes, own, onDone }: OnceProps) {
   const t = useTranslate();
+  const tokens = useTokens();
   const rows = stakes.flatMap(
     ({ stake: { key, chainId, earned, staked } }): ActionRow[] =>
       earned[0]
@@ -261,7 +265,7 @@ export function ClaimBonusPanel({ account, stakes, own, onDone }: OnceProps) {
               amount: earned[0],
               label: "claim",
               done: "claimed",
-              details: [staked && inTokens(staked), chainName(chainId)],
+              details: [staked && tokens(staked), chainName(chainId)],
             },
           ]
         : [],
@@ -286,6 +290,7 @@ export function ClaimRewardsPanel({
   own,
 }: PanelProps & { rewards: (LockReward & Pick<StakeAction, "chainId">)[] }) {
   const t = useTranslate();
+  const tokens = useTokens();
   const rows = rewards.map(({ chainId, ...reward }): ActionRow => {
     const { stakeId, period, ticker, amount } = reward;
     const staked = stakes.find(
@@ -300,7 +305,7 @@ export function ClaimRewardsPanel({
       amount: { symbol: ticker, amount },
       label: "claim",
       done: "claimed",
-      details: [staked && inTokens(staked), chainName(chainId)],
+      details: [staked && tokens(staked), chainName(chainId)],
     };
   });
   return (

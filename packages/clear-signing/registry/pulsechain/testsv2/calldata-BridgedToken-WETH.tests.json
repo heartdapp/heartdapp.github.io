@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-BridgedToken-WETH.json",
+  "dataProvider": {
+    "tokens": {
+      "0x02dcdd04e3f455d838cd1249292c58f3b79e3c3c": {
+        "symbol": "WETH",
+        "decimals": 18,
+        "name": "Wrapped Ether from Ethereum"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on PulseChain",
+      "rawTx": "0x02f864820171808080809402dcdd04e3f455d838cd1249292c58f3b79e3c3c80b844a9059cbb0000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000012dfb0cb5e88006c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.085000000000000006 WETH"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on PulseChain",
+      "rawTx": "0x02f864820171808080809402dcdd04e3f455d838cd1249292c58f3b79e3c3c80b844095ea7b3000000000000000000000000da9aba4eacf54e0273f56dffee6b8f1e20b23bba000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0xDA9aBA4eACF54E0273f56dfFee6B8F1e20B23Bba"
+          },
+          {
+            "label": "Amount",
+            "value": "0.000000001 WETH"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on PulseChain",
+      "rawTx": "0x02f884820171808080809402dcdd04e3f455d838cd1249292c58f3b79e3c3c80b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.000000001 WETH"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferAndCall on PulseChain",
+      "rawTx": "0x02f8e4820171808080809402dcdd04e3f455d838cd1249292c58f3b79e3c3c80b8c44000aea00000000000000000000000004fd0aaa7506f3d9cb8274bdb946ec42a1b8751ef000000000000000000000000000000000000000000000000012dfb0cb5e88006000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000288ac4ae65b3656e26dc4e0e69108b392283350f551234567890123456789012345678901234567890000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Bridge back to Ethereum",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.085000000000000006 WETH"
+          },
+          {
+            "label": "To, on Ethereum",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "Arrives as",
+            "value": "ETH"
+          }
+        ]
+      }
+    }
+  ]
+}

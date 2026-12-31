@@ -1,5 +1,6 @@
-import { type Address, erc20Abi, formatUnits } from "viem";
+import { type Address, erc20Abi, formatUnits, parseUnits } from "viem";
 import type { Config } from "wagmi";
+import { allow } from "../src/lib/allowance";
 import {
   BRIDGE_ROUTES,
   type BridgeRoute,
@@ -12,7 +13,7 @@ import {
 } from "../src/lib/bridge";
 import { readCommunisMints } from "../src/lib/communis";
 import { DEMO_ACCOUNT, DEMO_RECIPIENT } from "../src/lib/demo";
-import { portfolioChains, readSnapshot } from "../src/lib/snapshot";
+import { pairAbi, portfolioChains, readSnapshot } from "../src/lib/snapshot";
 import {
   endQuote,
   hsiActions,
@@ -40,8 +41,22 @@ import {
   type Stake,
   type StakeAmount,
 } from "../src/lib/stakes";
-import { sendToken, type TokenBalance } from "../src/lib/transfer";
-import { tokensOn } from "../src/lib/valuation";
+import {
+  canSwap,
+  EXCHANGES,
+  encodePath,
+  isExhausted,
+  isRevert,
+  outOf,
+  poolsOf,
+  readSwapQuote,
+  type SwapHop,
+  type SwapQuote,
+  sendSwap,
+  swapAbis,
+} from "../src/lib/swap";
+import { sendToken, type TokenBalance, tokensIn } from "../src/lib/transfer";
+import { type PriceOf, priceBySymbol, tokensOn } from "../src/lib/valuation";
 import { signBridge } from "../src/mock/bridge";
 import { storeDay } from "../src/mock/days";
 import { readMockHistory } from "../src/mock/history";
@@ -97,7 +112,11 @@ export async function readEverything(config: Config, chainId: ChainId) {
 }
 
 /** They don't depend on each other, so they can run side by side. */
-export const PARTS = [1, 369, "bridge"] as const;
+export const PARTS = [1, 369, "bridge", "swaps"] as const;
+
+/** All that was in these pools has been bought, so they only take the other token now. */
+const SOLD_OUT = ["1 Uniswap V3 MAXI to USDC", "1 swap TEAM for USDC"];
+class NoPrice extends Error {}
 
 export async function tryEverything(
   part: (typeof PARTS)[number],
@@ -115,6 +134,11 @@ export async function tryEverything(
       try {
         await run();
       } catch (error) {
+        if (
+          error instanceof NoPrice &&
+          SOLD_OUT.includes(`${lab.chainId} ${name}`)
+        )
+          return;
         const { shortMessage, message, details } = error as Error & {
           shortMessage?: string;
           details?: string;
@@ -346,21 +370,8 @@ export async function tryEverything(
           ),
       );
 
-    const tokens = tokensOn(chainId).map(
-      ({ symbol, address, decimals }): TokenBalance => ({
-        chainId,
-        symbol,
-        token: address,
-        decimals,
-        balance: snapshot.balances.get(address) ?? 0n,
-      }),
-    );
-    const coin: TokenBalance = {
-      chainId,
-      symbol: snapshot.native.symbol,
-      decimals: 18,
-      balance: snapshot.native.balance,
-    };
+    const [coin, ...tokens] = tokensIn([snapshot]);
+    if (!coin) throw new Error("No tokens");
     for (const held of [coin, ...tokens].filter(({ balance }) => balance > 0n))
       await attempt(lab, `send ${held.symbol}`, async () => {
         const value = held.token ? held.balance : held.balance / 2n;
@@ -481,7 +492,156 @@ export async function tryEverything(
     );
   };
 
-  if (part === "bridge") {
+  /** Swaps, and checks that it takes and pays what was said, to the last digit. */
+  const swap = async (lab: Lab, quote: SwapQuote) => {
+    const { chainId, exchange, from, to, amountIn, amountOut } = quote;
+    // Before the balances are read, so nothing but the swap costs gas in between.
+    if (from.token)
+      await allow(
+        config,
+        ME,
+        {
+          chainId,
+          token: from.token,
+          spender: exchange.router,
+          amount: amountIn,
+        },
+        () => {},
+      );
+    const read = () =>
+      Promise.all([balanceOf(lab, from.symbol), balanceOf(lab, to.symbol)]);
+    const before = await read();
+    const hash = await sendSwap(config, ME, { quote, minimum: amountOut });
+    const receipt = await lab.client.getTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error("Reverted");
+    const after = await read();
+    const gas = receipt.gasUsed * receipt.effectiveGasPrice;
+    const took = before[0] - after[0] - (from.token ? 0n : gas);
+    const paid = after[1] - before[1] + (to.token ? 0n : gas);
+    if (took !== amountIn) throw new Error(`It took ${took} of ${amountIn}`);
+    if (paid !== amountOut)
+      throw new Error(`It paid ${paid}, and the page said ${amountOut}`);
+    if ((await balanceOf(lab, to.symbol, exchange.router)) > 0n)
+      throw new Error("Some was left behind");
+  };
+
+  /** Goes through every pool both ways, so that Demo has all of what it takes. */
+  const tryPools = async (
+    lab: Lab,
+    tokens: TokenBalance[],
+    prices: PriceOf,
+  ) => {
+    const { chainId, client } = lab;
+    const at = (address: Address) => {
+      const token = tokens.find((one) => one.token === address);
+      if (!token) throw new Error(`${address} isn't listed`);
+      return token;
+    };
+    for (const exchange of EXCHANGES.filter((one) => one.chainId === chainId))
+      for (const pool of poolsOf(exchange))
+        for (const [from, to] of [
+          pool.tokens,
+          [pool.tokens[1], pool.tokens[0]] as const,
+        ]) {
+          const hops: SwapHop[] = [{ pool, from, to }];
+          const held = at(from);
+          const wanted = at(to);
+          const pays = async (amount: bigint) => {
+            if (exchange.quoter) {
+              const quoted = await client
+                .simulateContract({
+                  address: exchange.quoter,
+                  abi: swapAbis.quoter,
+                  functionName: "quoteExactInput",
+                  args: [encodePath(hops), amount],
+                })
+                .catch((error: unknown) => {
+                  if (isRevert(error)) return undefined;
+                  throw error;
+                });
+              return !quoted || quoted.result[1].some(isExhausted)
+                ? 0n
+                : quoted.result[0];
+            }
+            const [reserve0, reserve1] = await client.readContract({
+              address: pool.address,
+              abi: pairAbi,
+              functionName: "getReserves",
+            });
+            return outOf(
+              amount,
+              from === pool.tokens[0]
+                ? [reserve0, reserve1]
+                : [reserve1, reserve0],
+              pool.fee,
+            );
+          };
+          await attempt(
+            lab,
+            `${exchange.name} ${pool.version} ${held.symbol} to ${wanted.symbol}`,
+            async () => {
+              // More than the wallet is worth, so nothing it can try goes further than this.
+              const price = prices(chainId, held.symbol);
+              if (pool.version === "V3")
+                await pays(
+                  price
+                    ? parseUnits(
+                        (25_000 / price).toFixed(held.decimals),
+                        held.decimals,
+                      )
+                    : held.balance * 4n,
+                );
+              // As much as the pool can take.
+              for (let amount = held.balance; amount > 0n; amount /= 4n) {
+                const amountOut = await pays(amount);
+                if (amountOut === 0n) continue;
+                await swap(lab, {
+                  chainId,
+                  exchange,
+                  hops,
+                  from: held,
+                  to: wanted,
+                  amountIn: amount,
+                  amountOut,
+                  fee: 0,
+                  impact: 0,
+                });
+                return;
+              }
+              if (held.balance > 0n) throw new NoPrice("It takes nothing");
+            },
+          );
+        }
+  };
+
+  /** Swaps every token for the main ones and back, the way the page does. */
+  const trySwaps = async (lab: Lab) => {
+    const { chainId } = lab;
+    const { snapshot } = await readEverything(config, chainId);
+    const tokens = tokensIn([snapshot]);
+    say(`${chainId}: swaps of ${tokens.length} tokens`);
+    await tryPools(lab, tokens, priceBySymbol([snapshot]));
+    const main = tokens.filter(({ symbol, token }) =>
+      token ? ["HEX", chainId === 1 ? "USDC" : "DAI"].includes(symbol) : true,
+    );
+    for (const from of tokens.filter(({ balance }) => balance > 0n))
+      for (const to of tokens) {
+        if (!canSwap(from, to)) continue;
+        if (!main.includes(to) && from.token) continue;
+        await attempt(lab, `swap ${from.symbol} for ${to.symbol}`, async () => {
+          let amount = from.token ? from.balance : from.balance / 2n;
+          for (; amount > 0n; amount /= 4n) {
+            const quote = await readSwapQuote(config, { from, to, amount });
+            if (quote) return swap(lab, quote);
+          }
+          throw new NoPrice("No price");
+        });
+      }
+  };
+
+  if (part === "swaps") {
+    for (const lab of Object.values(labs)) await trySwaps(lab);
+  } else if (part === "bridge") {
     say(`The bridge: ${BRIDGE_ROUTES.length} ways across`);
     for (const route of BRIDGE_ROUTES) await tryRoute(route);
   } else {

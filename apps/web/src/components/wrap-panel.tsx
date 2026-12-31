@@ -10,7 +10,7 @@ import { AmountField } from "./amount-field";
 import { GasNote } from "./gas-note";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError, useStakeAction } from "./stake-action";
-import { inTokens } from "./stakes";
+import { useTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
 
 const DECIMALS = 18;
@@ -50,6 +50,7 @@ export function WrapPanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
+  const tokens = useTokens();
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const [back, setBack] = useState(first === "unwrap");
@@ -75,7 +76,7 @@ export function WrapPanel({
         onDone={onDone}
       >
         <span className="sent-detail">
-          {inTokens({ symbol: from, amount: toWhole(amount, DECIMALS) })}
+          {tokens({ symbol: from, amount: toWhole(amount, DECIMALS) })}
         </span>
       </TransactionStatus>
     );

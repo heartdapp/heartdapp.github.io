@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-WPLSOmnibridgeRouter.json",
+  "tests": [
+    {
+      "description": "wrapAndRelayTokens on PulseChain",
+      "rawTx": "0x02f84e8201718080808094f868da5a5d5f799cee2205d8fd1f5ad2c4a284998b30f8166e38fd5a08000000a4f52cbf0e0000000000000000000000001234567890123456789012345678901234567890c0",
+      "expected": {
+        "intent": "Bridge PLS to Ethereum",
+        "interpolatedIntent": "Send 59200000 PLS to 0x1234567890123456789012345678901234567890 on Ethereum, where it arrives as WPLS",
+        "owner": "PulseChain Bridge",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "59200000 PLS"
+          },
+          {
+            "label": "To, on Ethereum",
+            "value": "0x1234567890123456789012345678901234567890"
+          },
+          {
+            "label": "Arrives as",
+            "value": "WPLS"
+          }
+        ]
+      }
+    }
+  ]
+}

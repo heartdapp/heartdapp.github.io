@@ -3,6 +3,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { type Address, formatUnits } from "viem";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
+import { useFormat } from "../lib/format";
 import {
   type EndQuote,
   endQuote,
@@ -39,7 +40,7 @@ import { HsiPanel } from "./hsi-panel";
 import { RollingDate, RollingNumber, RollingText } from "./rolling-text";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
-import { inTokens } from "./stakes";
+import { useTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
 
 const ICOSA_KINDS: Record<string, IcosaStake["kind"]> = {
@@ -112,6 +113,7 @@ function IcosaTerms({
   supply: bigint;
   hexDay: number;
 }) {
+  const tokens = useTokens();
   const days = icosaTerm(amount + (existing?.amount ?? 0n), supply);
   return (
     <StakeTerms
@@ -123,7 +125,7 @@ function IcosaTerms({
         value={days}
         values={
           existing && {
-            amount: inTokens({ symbol, amount: toWhole(existing.amount, 9) }),
+            amount: tokens({ symbol, amount: toWhole(existing.amount, 9) }),
           }
         }
         wraps
@@ -140,6 +142,7 @@ function LockTerms({
   chain: ChainStaking;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const lock = lockOf(symbol);
   const pool = lock && pools[lock.pool];
   if (!pool) return null;
@@ -157,7 +160,7 @@ function LockTerms({
     >
       {t("lockTerm", {
         pool: lock.pool,
-        share: `${Number(lock.penalty) / 100}%`,
+        share: fmt.percent(Number(lock.penalty) / 10_000),
       })}
     </StakeTerms>
   );
@@ -181,6 +184,8 @@ export function StakePanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
+  const tokens = useTokens();
   const id = useId();
   const amountField = useRef<HTMLInputElement>(null);
   const daysField = useRef<HTMLInputElement>(null);
@@ -206,7 +211,7 @@ export function StakePanel({
 
   if (sent?.request.type === "stake") {
     const { chainId, amount: staked, days: term } = sent.request;
-    const text = inTokens({
+    const text = tokens({
       symbol,
       amount: toWhole(staked, held?.decimals ?? 8),
     });
@@ -223,7 +228,7 @@ export function StakePanel({
           {term
             ? t("stakedFor", {
                 amount: text,
-                days: term.toLocaleString("en-US"),
+                days: fmt.integer(term),
               })
             : text}
         </span>
@@ -322,7 +327,7 @@ export function StakePanel({
               inputMode="numeric"
               autoComplete="off"
               enterKeyHint="done"
-              placeholder={`1–${MAX_STAKE_DAYS.toLocaleString("en-US")}`}
+              placeholder={`${fmt.integer(1)}–${fmt.integer(MAX_STAKE_DAYS)}`}
               value={days}
               aria-invalid={!!refused.days}
               aria-describedby={refused.days && `${id}-days-error`}
@@ -482,6 +487,7 @@ function EndWarnings({
   unminted: StakeAmount[] | undefined;
 }) {
   const t = useTranslate();
+  const tokens = useTokens();
   const dateOf = useDate();
   const warnings: string[] = [];
   if (quote.early && stake.status === "active" && stake.end !== undefined)
@@ -493,18 +499,18 @@ function EndWarnings({
     const needed = toWhole(stake.raw.needed, 12);
     if (stake.earned[0])
       warnings.push(
-        t("communisClaimFirst", { amount: inTokens(stake.earned[0]) }),
+        t("communisClaimFirst", { amount: tokens(stake.earned[0]) }),
       );
     else if (left > 0 && left < needed)
       warnings.push(
         t("communisBelow", {
-          amount: inTokens({ symbol: "COM", amount: needed }),
+          amount: tokens({ symbol: "COM", amount: needed }),
         }),
       );
   }
   if (!unminted) warnings.push(t("endUnmintedUnknown"));
   for (const one of unminted ?? [])
-    warnings.push(t("endUnminted", { amount: inTokens(one) }));
+    warnings.push(t("endUnminted", { amount: tokens(one) }));
   return warnings.map((text) => (
     <p key={text} className="stake-warning">
       {text}
@@ -535,6 +541,7 @@ export function EndPanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
+  const tokens = useTokens();
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const { stake, chain } = chosen;
@@ -575,9 +582,7 @@ export function EndPanel({
         done={t("stakeFinished")}
         onDone={onDone}
       >
-        <span className="sent-detail">
-          {returned.map(inTokens).join(" + ")}
-        </span>
+        <span className="sent-detail">{returned.map(tokens).join(" + ")}</span>
       </TransactionStatus>
     );
   }

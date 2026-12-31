@@ -24,12 +24,20 @@ export interface SavedAccount {
   storage?: Record<Hex, Hex>;
 }
 
+/** Code that is the same as another's but for a few places, such as the tokens of a pool. */
+export interface SimilarCode {
+  /** The other's place in the list, which comes before this one's. */
+  like: number;
+  /** Where it differs, and what is there instead. */
+  parts: [start: number, text: string][];
+}
+
 export interface SavedChain {
   chainId: number;
   /** The last block of the copy. The chain goes on from here. */
   block: RpcObject;
   /** Contracts that are the same share their code. */
-  codes: Hex[];
+  codes: (Hex | SimilarCode)[];
   accounts: Record<Address, SavedAccount>;
   /** What HEX paid each day, whose slots are worked out here instead of saved. */
   hexDays: Hex[];
@@ -96,13 +104,30 @@ interface AccountInfo {
 export const hexDaySlots = (days: Hex[]): Record<Hash, Hex> =>
   Object.fromEntries(days.map((value, day) => [hexDaySlot(day), word(value)]));
 
+/** The list of code in full. */
+export function fullCodes(codes: SavedChain["codes"]): Hex[] {
+  const full: Hex[] = [];
+  for (const code of codes) {
+    if (typeof code === "string") {
+      full.push(code);
+      continue;
+    }
+    let text: string = full[code.like] ?? "0x";
+    for (const [start, part] of code.parts)
+      text = text.slice(0, start) + part + text.slice(start + part.length);
+    full.push(text as Hex);
+  }
+  return full;
+}
+
 /** Answers from a saved copy. What isn't in it was empty on the real chain, or was never read. */
 export function savedSource(
   saved: SavedChain,
   /** Hears of everything that isn't in it. Without a slot, it is the whole account. */
   onMissing?: (address: Address, slot?: Hash) => void,
 ): StateSource {
-  const { accounts, codes } = saved;
+  const { accounts } = saved;
+  const codes = fullCodes(saved.codes);
   const load = (address: Address): LoadedAccount => {
     const {
       balance = "0x0",

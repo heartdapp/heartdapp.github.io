@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { show } from "@heartican/clear-signing";
 import {
   type Address,
   type ChainId,
@@ -7,7 +8,12 @@ import {
   getContract,
 } from "@heartican/contracts";
 import * as abis from "@heartican/contracts/abis";
-import { type Abi, type AbiParameter, erc20Abi } from "viem";
+import {
+  type Abi,
+  type AbiParameter,
+  erc20Abi,
+  toFunctionSelector,
+} from "viem";
 import { describe, expect, it } from "vitest";
 import { nftAbi } from "../src/lib/allowance";
 import {
@@ -37,7 +43,7 @@ import {
   WAATSA,
 } from "../src/lib/stake-reads";
 import { LOCKS } from "../src/lib/stakes";
-import { poolsOn } from "../src/lib/valuation";
+import { EXCHANGES, swapAbis } from "../src/lib/swap";
 import { validatorAbi } from "../src/mock/bridge";
 import { storeDayAbi } from "../src/mock/days";
 
@@ -124,7 +130,12 @@ const tokenBridges = ([1, 369] as const).flatMap((id) => [
   ...at(BRIDGE[id].tokens, [id]),
   ...at(BRIDGE[id].pls, [id]),
 ]);
-const pools = ([1, 369] as const).flatMap((id) => poolsOn(id));
+const pools = contracts.filter(({ type }) => type === "pool");
+const v3Pools = pools.filter(({ fee }) => fee !== undefined);
+const routers = (...names: string[]) =>
+  EXCHANGES.filter(({ name }) => names.includes(name)).flatMap(
+    ({ router, chainId }) => at(router, [chainId]),
+  );
 
 /** Every ABI in the site's code, with the contracts it is used on. */
 const USED: [name: string, abi: Abi, on: Contract[]][] = [
@@ -179,7 +190,19 @@ const USED: [name: string, abi: Abi, on: Contract[]][] = [
   ],
   ["Multicall3", multicallAbi, every("multicall3")],
   ["V2 pools", pairAbi, pools.filter(({ fee }) => fee === undefined)],
-  ["V3 pools", v3Abi, pools.filter(({ fee }) => fee !== undefined)],
+  ["V3 pools", v3Abi, v3Pools],
+  ["V3 pools, reading what is in them", swapAbis.v3Pool, v3Pools],
+  ["swap routers", swapAbis.router, routers("Uniswap", "PulseX", "9mm")],
+  ["swaps through V3 pools", swapAbis.v3Router, routers("Uniswap", "9mm")],
+  ["swaps through Uniswap V2", swapAbis.uniswapRouter, routers("Uniswap")],
+  ["swaps through PulseX", swapAbis.pulseXRouter, routers("PulseX")],
+  [
+    "what swaps would pay",
+    swapAbis.quoter,
+    EXCHANGES.flatMap(({ quoter, chainId }) =>
+      quoter ? at(quoter, [chainId]) : [],
+    ),
+  ],
   [
     "bridge messages on Ethereum",
     bridgeAbis.foreignAmb,
@@ -248,6 +271,25 @@ const USED: [name: string, abi: Abi, on: Contract[]][] = [
   ],
 ];
 
+/** Whether a visitor's wallet is asked to sign what is sent with it. */
+const isSigned = (name: string, { chainId }: Contract) =>
+  ![
+    "HEX, storing days in Demo",
+    "bridge validators in Demo",
+    "what swaps would pay",
+  ].includes(name) &&
+  // A claim on Ethereum has these inside. On PulseChain, the bridge brings them by itself.
+  !(name.endsWith("tell each other") && chainId === 369);
+/** What a wallet shows of a call, if packages/clear-signing has a file about it. */
+const isDescribed = async (item: Item, { chainId, address }: Contract) => {
+  if (item.type !== "function") throw new Error("Only functions are called");
+  const data = toFunctionSelector(item);
+  const { problems } = await show({ chainId, to: address, data });
+  return !problems.some((problem) =>
+    /NO_DESCRIPTOR|NO_FORMAT_MATCH/.test(problem),
+  );
+};
+
 describe("the site's own ABIs", () => {
   it.each(USED)("match the contracts: %s", (_, abi, on) => {
     expect(abi).not.toHaveLength(0);
@@ -274,9 +316,34 @@ describe("the site's own ABIs", () => {
       "lib/snapshot.ts",
       "lib/stake-actions.ts",
       "lib/stake-reads.ts",
+      "lib/swap.ts",
       "mock/bridge.ts",
       "mock/days.ts",
     ]);
+  });
+
+  it.each(USED)("can be signed clearly: %s", async (name, abi, on) => {
+    const sent = abi.filter(
+      (item) =>
+        item.type === "function" &&
+        ["payable", "nonpayable"].includes(item.stateMutability),
+    );
+    // When this fails, describe the new call in packages/clear-signing.
+    for (const item of sent)
+      for (const contract of on.filter((one) => isSigned(name, one)))
+        expect(
+          await isDescribed(item, contract),
+          `${"name" in item && item.name} of ${contract.name} on ${contract.chainId}`,
+        ).toBe(true);
+  });
+
+  it("would notice a call that nobody described", async () => {
+    const [hex] = at(HEX, [1]);
+    const [stakeStart] = pick(stakeActionAbis.hex, "stakeStart");
+    const [storeDay] = storeDayAbi;
+    if (!hex || !stakeStart) throw new Error("No HEX");
+    expect(await isDescribed(stakeStart, hex)).toBe(true);
+    expect(await isDescribed(storeDay, hex)).toBe(false);
   });
 
   it("would notice a wrong one", () => {

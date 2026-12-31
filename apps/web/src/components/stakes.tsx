@@ -1,8 +1,7 @@
 import type { ComponentProps } from "react";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { formatAmount, formatShare, formatUsd } from "../lib/format";
-import { language } from "../lib/settings";
+import { formatAmount, useFormat } from "../lib/format";
 import {
   bySoonest,
   type Stake,
@@ -14,8 +13,13 @@ import { chainName } from "./asset";
 import { WalletTag } from "./wallet-tag";
 import "./stakes.css";
 
-export const inTokens = ({ symbol, amount }: StakeAmount) =>
-  `${formatAmount(amount)} ${symbol}`;
+export const inTokens = ({ symbol, amount }: StakeAmount, lang = "en") =>
+  `${formatAmount(amount, lang)} ${symbol}`;
+
+export function useTokens() {
+  const fmt = useFormat();
+  return (one: StakeAmount) => inTokens(one, fmt.language);
+}
 
 /** Icosa and Diamond Hands stakes unlock. HEX stakes end, and cost more the later they are ended. */
 function statusKey({ kind, status, staked }: Stake): MessageKey {
@@ -39,7 +43,8 @@ export function StakeRow({
   onClick?: () => void;
 }) {
   const t = useTranslate();
-  const chosen = language.use();
+  const fmt = useFormat();
+  const tokens = (one: StakeAmount) => inTokens(one, fmt.language);
   const { kind, chainId, tokenId, staked, earned, tShares, status } = stake;
   const day = status === "pending" ? stake.start : stake.end;
   const nft = tokenId === undefined ? "" : ` #${tokenId}`;
@@ -51,7 +56,7 @@ export function StakeRow({
         : undefined;
   // One that holds only earnings of this asset goes by its name.
   const title = staked
-    ? inTokens(staked)
+    ? tokens(staked)
     : kind === "nft"
       ? `WAATSA${nft}`
       : (name ?? stake.asset);
@@ -60,7 +65,7 @@ export function StakeRow({
     kind === "pool" && t("poolShare"),
     kind === "locked" && stake.asset !== "TEAM" && "Diamond Hands",
     chainName(chainId),
-    tShares && t("tShares", { amount: formatAmount(tShares) }),
+    tShares && t("tShares", { amount: fmt.amount(tShares) }),
     stake.isLoaned && t("loaned"),
   ].filter(Boolean);
 
@@ -68,7 +73,7 @@ export function StakeRow({
     <>
       <span className="stake-line stake-main">
         <span className="stake-amount">{title}</span>
-        {usd !== undefined && <span>{formatUsd(usd)}</span>}
+        {usd !== undefined && <span>{fmt.usd(usd)}</span>}
       </span>
       <span className="stake-details">{details.join(" · ")}</span>
       {earned.length > 0 && (
@@ -76,7 +81,7 @@ export function StakeRow({
           <span>{t("earned")}</span>
           <span className="stake-earned">
             {earned.map((one) => (
-              <span key={one.symbol}>+{inTokens(one)}</span>
+              <span key={one.symbol}>+{tokens(one)}</span>
             ))}
           </span>
         </span>
@@ -90,22 +95,17 @@ export function StakeRow({
         <span>
           {t(statusKey(stake), {
             // Contracts count days in UTC.
-            date: day
-              ? new Intl.DateTimeFormat(chosen, {
-                  dateStyle: "medium",
-                  timeZone: "UTC",
-                }).format(day)
-              : "—",
+            date: day ? fmt.date(day) : "—",
           })}
         </span>
         {status === "active" && stake.progress !== undefined && (
-          <span className="stake-progress">{formatShare(stake.progress)}</span>
+          <span className="stake-progress">{fmt.share(stake.progress)}</span>
         )}
       </span>
       {stake.latePenalty && (
         <span className="stake-late">
           {t("latePenalty", {
-            amount: inTokens({ symbol: "HEX", amount: stake.latePenalty }),
+            amount: tokens({ symbol: "HEX", amount: stake.latePenalty }),
           })}
         </span>
       )}
@@ -137,13 +137,14 @@ export function WalletStakes({
   priceOf?: PriceOf;
   onChoose: (stake: Stake) => void;
 }) {
+  const fmt = useFormat();
   return parts.map(({ account, held: { usd } }) => {
     const own = stakes.filter(({ owner }) => owner === account);
     return (
       own.length > 0 && (
         <div key={account} className="wallet-group">
           <WalletTag address={account}>
-            {priceOf && parts.length > 1 && usd !== undefined && formatUsd(usd)}
+            {priceOf && parts.length > 1 && usd !== undefined && fmt.usd(usd)}
           </WalletTag>
           <ul className="stakes">
             {own.sort(bySoonest).map((stake) => (
@@ -164,13 +165,14 @@ export function WalletStakes({
 /** Every stake of a token, by wallet. */
 export function StakesList(props: ComponentProps<typeof WalletStakes>) {
   const t = useTranslate();
+  const fmt = useFormat();
   const { length } = props.stakes;
   if (length === 0) return <p className="drawer-note">{t("noStakes")}</p>;
   return (
     <section className="stakes-section">
       <h3 className="stakes-title">
         {t("stakes")}
-        <span className="stakes-count">{length}</span>
+        <span className="stakes-count">{fmt.integer(length)}</span>
       </h3>
       <WalletStakes {...props} />
     </section>

@@ -1,0 +1,228 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-Communis.json",
+  "dataProvider": {
+    "tokens": {
+      "0x5a9780bfe63f3ec57f01b087cd65bd656c9034a8": {
+        "symbol": "COM",
+        "decimals": 12,
+        "name": "Communis"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on Ethereum",
+      "rawTx": "0x02f8620180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b844a9059cbb00000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000004e950851be0c2ebf000000c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "95000000000000 COM"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f8620180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b844095ea7b30000000000000000000000001715a3e4a142d8b698131108995174f37aeba10d0000000000000000000000000000000000000000000069e10de76676d0800000c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0x1715a3E4A142d8b698131108995174F37aEBA10D"
+          },
+          {
+            "label": "Amount",
+            "value": "500000000000 COM"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f8820180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "0.001 COM"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintStartBonus on Ethereum",
+      "rawTx": "0x02f8c20180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b8a467350ffe000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ccb340000000000000000000000000000000000000000000000000000000000000000000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Mint COM start bonus",
+        "interpolatedIntent": "Mint the COM start bonus of HEX stake 838452, and stake 0 COM of it, with 0xde30DE30DE30De30DE30De30De30DE30de30DE30 as the referrer",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "For HEX stake ID",
+            "value": "838452"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Staked right away",
+            "value": "0 COM"
+          },
+          {
+            "label": "Use restake bonus",
+            "value": "No"
+          },
+          {
+            "label": "Referrer, paid 1%",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintStartBonus on PulseChain",
+      "rawTx": "0x02f8c482017180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b8a467350ffe000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ea4b20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Mint COM start bonus",
+        "interpolatedIntent": "Mint the COM start bonus of HEX stake 959666, and stake 0 COM of it, with 0xde30DE30DE30De30DE30De30De30DE30de30DE30 as the referrer",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "For HEX stake ID",
+            "value": "959666"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Staked right away",
+            "value": "0 COM"
+          },
+          {
+            "label": "Use restake bonus",
+            "value": "No"
+          },
+          {
+            "label": "Referrer, paid 1%",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintEndBonus on Ethereum",
+      "rawTx": "0x02f8a20180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b884e107625d000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000ccb36000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Mint COM end bonus",
+        "interpolatedIntent": "Mint the COM end bonus of HEX stake 838454, and stake 0 COM of it, with 0xde30DE30DE30De30DE30De30De30DE30de30DE30 as the referrer",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "For HEX stake ID",
+            "value": "838454"
+          },
+          {
+            "label": "Index in your list",
+            "value": "2"
+          },
+          {
+            "label": "Staked right away",
+            "value": "0 COM"
+          },
+          {
+            "label": "Referrer, paid 1%",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintEndBonus on PulseChain",
+      "rawTx": "0x02f8a482017180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880b884e107625d000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000ea4b4000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000000000000000000000000000000000000000000000c0",
+      "expected": {
+        "intent": "Mint COM end bonus",
+        "interpolatedIntent": "Mint the COM end bonus of HEX stake 959668, and stake 0 COM of it, with 0xde30DE30DE30De30DE30De30De30DE30de30DE30 as the referrer",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "For HEX stake ID",
+            "value": "959668"
+          },
+          {
+            "label": "Index in your list",
+            "value": "2"
+          },
+          {
+            "label": "Staked right away",
+            "value": "0 COM"
+          },
+          {
+            "label": "Referrer, paid 1%",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          }
+        ]
+      }
+    },
+    {
+      "description": "mintStakeBonus on PulseChain",
+      "rawTx": "0x02e382017180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a88084bf607ab8c0",
+      "expected": {
+        "intent": "Mint bonus for staked COM",
+        "owner": "Communis",
+        "fields": []
+      }
+    },
+    {
+      "description": "withdrawStakedCodeak on Ethereum",
+      "rawTx": "0x02f8410180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880a48efd25c30000000000000000000000000000000000000000002116545850052128000000c0",
+      "expected": {
+        "intent": "Unstake COM",
+        "interpolatedIntent": "Unstake 40000000000000 COM. It can't be staked again",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "40000000000000 COM"
+          }
+        ]
+      }
+    },
+    {
+      "description": "withdrawStakedCodeak on PulseChain",
+      "rawTx": "0x02f84382017180808080945a9780bfe63f3ec57f01b087cd65bd656c9034a880a48efd25c30000000000000000000000000000000000000000002d7eb3f96e070d97000000c0",
+      "expected": {
+        "intent": "Unstake COM",
+        "interpolatedIntent": "Unstake 55000000000000 COM. It can't be staked again",
+        "owner": "Communis",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "55000000000000 COM"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -10,6 +10,9 @@ export const es: Messages = {
   disconnect: "Desconectar",
   wallet: "Billetera",
   language: "Idioma",
+  searchLanguages: "Buscar idiomas",
+  clearSearch: "Borrar búsqueda",
+  noLanguages: "No hay idiomas que coincidan",
   theme: "Tema",
   system: "Sistema",
   light: "Claro",
@@ -56,6 +59,7 @@ export const es: Messages = {
   networkFailed: "La red no cambió. Prueba a cambiarla en tu billetera.",
   balance: "Saldo",
   assets: "Activos",
+  tokens: "Tokens",
   loading: "Cargando…",
   wallets: "Billeteras",
   noWallets: "Aún no hay billeteras",
@@ -67,7 +71,6 @@ export const es: Messages = {
     "No se encontró una dirección para ese nombre. Pega la dirección.",
   ensFailed:
     "No se pudo buscar el nombre. Inténtalo de nuevo o pega la dirección.",
-  scan: "Escanear",
   nameOptional: "Nombre (opcional)",
   nameExample: "Ahorros",
   save: "Guardar",
@@ -81,6 +84,7 @@ export const es: Messages = {
   cameraBlocked:
     "La cámara está bloqueada. Permítela en tu navegador o pega la dirección.",
   cameraFailed: "La cámara no se inició. Pega la dirección.",
+  cameraNone: "No se encontró ninguna cámara. Pega la dirección.",
   connectToSee: "Conecta o agrega una billetera para ver tus activos.",
   noPrices: "Ninguno de tus tokens tiene precio.",
   noTokens: "Tus billeteras no tienen ninguno de los tokens listados.",
@@ -108,10 +112,8 @@ export const es: Messages = {
   stake: "Hacer stake",
   endStake: "Terminar stake",
   claim: "Reclamar",
-  stakeConnect:
-    "Para enviar o hacer stake, conecta la billetera que tiene este activo.",
   days: "Días",
-  daysInvalid: "Ingresa un número entero de días, de 1 a 5,555.",
+  daysInvalid: "Ingresa un número entero de días, de 1 a 5.555.",
   stakeWarning:
     "Tu HEX queda bloqueado hasta entonces. Terminar un stake antes tiene una penalización que puede superar lo que ganó.",
   stakedFor: "{amount} por {days} días",
@@ -187,10 +189,11 @@ export const es: Messages = {
   restakeBonus: "Bono inicial doble",
   communisMust: "{amount} quedan en stake",
   communisStake:
-    "El COM en stake gana 1.25% cada 91 días una vez que has acuñado un bono final. Puedes sacarlo en cualquier momento, pero no volver a ponerlo.",
+    "El COM en stake gana 1,25 % cada 91 días una vez que has acuñado un bono final. Puedes sacarlo en cualquier momento, pero no volver a ponerlo.",
   send: "Enviar",
+  bridge: "Puente",
   receive: "Recibir",
-  sendConnect: "Para enviar, conecta la billetera que tiene este activo.",
+  sendConnect: "Para hacer esto, conecta la billetera que tiene este activo.",
   sendNone: "La billetera conectada no tiene este activo.",
   receiveNote: "Envía solo {symbol} en {networks} a esta dirección.",
   receiveDemo: "Esta es una dirección de demostración. No le envíes nada.",
@@ -201,7 +204,7 @@ export const es: Messages = {
   recipientSelf: "Es la billetera desde la que envías.",
   recipientContract:
     "Los tokens enviados ahí se perderían. Escribe la dirección de una billetera.",
-  amountInvalid: "Escribe una cantidad, como 1.5.",
+  amountInvalid: "Escribe una cantidad, como 1,5.",
   amountTooMuch: "Es más de lo que tiene esta billetera.",
   needGas:
     "Necesitas algo de {symbol} en esta billetera para la comisión de red.",
@@ -240,9 +243,8 @@ export const es: Messages = {
   bridgeStranded:
     "Esa dirección es un contrato que no está en {network}. Los tokens enviados allí se perderían.",
   transfer: "Transferencia",
-  transfers: "Transferencias",
+  noTransfers: "No hay transferencias en curso.",
   toNetwork: "A {network}",
-  arrived: "Llegó",
   notArrived: "No llegó",
   readyToClaim: "Listo para reclamar",
   claimOn: "Reclamar en {network}",
@@ -268,6 +270,27 @@ export const es: Messages = {
   transfersFailed: "No se pudieron cargar las transferencias entre redes.",
   showAll: "Mostrar los {count}",
   sentTo: "{amount} a {address}",
+  swap: "Intercambiar",
+  chooseToken: "Elige un token",
+  switchTokens: "Invertir los tokens",
+  swapFinding: "Buscando el mejor precio…",
+  swapUnknown: "No se pudo obtener un precio",
+  swapNone: "No hay precio para esta cantidad",
+  swapTooMuch: "Es demasiado para este mercado",
+  swapLeast: "Recibes al menos {amount}, a través de {name}.",
+  swapWorse:
+    "Pocas personas lo negocian, así que una cantidad tan grande empeora el precio un {share}. Prueba con una menor.",
+  swapTwice:
+    "Tu billetera pregunta dos veces: primero para permitir que {name} tome esta cantidad y luego para intercambiarla.",
+  swapped: "Intercambiado",
+  swappedFor: "{amount} por unos {received}",
+  swapMoved:
+    "El precio cambió más de lo que permite tu deslizamiento, así que no se intercambió nada. Revisa el nuevo precio e inténtalo de nuevo.",
+  swapFailed:
+    "No se intercambió. Revisa tu billetera antes de intentarlo de nuevo.",
+  swapNoMarket:
+    "No hay mercado para este activo, así que no se puede intercambiar.",
+  bridgeNone: "El puente no admite este activo.",
   sendFailed: "No se envió. Revisa tu billetera antes de intentarlo de nuevo.",
   sendUnconfirmed:
     "Se envió a la red, pero no está confirmado. Revisa la transacción antes de intentarlo de nuevo.",

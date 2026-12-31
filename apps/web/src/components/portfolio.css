@@ -64,7 +64,7 @@
   line-height: 1.2;
 }
 .portfolio-balance {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-family: var(--mono);
   font-size: 1.5rem;
   font-weight: 700;
@@ -213,6 +213,17 @@
 .portfolio-note {
   margin: 1.25rem 0 0;
   font-size: 0.875rem;
+}
+.page-section {
+  margin-top: 1.75rem;
+}
+/* Starts where the text in the cards does. */
+.page-section h2 {
+  margin: 0;
+  padding-inline: 1.25rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.35;
 }
 .portfolio-actions {
   display: grid;

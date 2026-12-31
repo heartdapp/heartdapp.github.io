@@ -2,13 +2,9 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { type Address, getAddress } from "viem";
 import { useConnection } from "wagmi";
 import { useTranslate } from "../i18n";
+import { htmlLang } from "../i18n/languages";
 import { DEMO_ACCOUNT } from "../lib/demo";
-import {
-  formatCompact,
-  formatShare,
-  formatUsd,
-  type RollingKind,
-} from "../lib/format";
+import { type RollingKind, useFormat } from "../lib/format";
 import { NetworkProvider } from "../lib/network";
 import { portfolioAccounts, useSnapshots } from "../lib/portfolio-query";
 import { useSavedWallets } from "../lib/saved-wallets";
@@ -56,10 +52,11 @@ function Distribution({
   onOpen: () => void;
 }) {
   const t = useTranslate();
+  const fmt = useFormat();
   const inUnits = denomination.use() === "units";
   // "Other" mixes tokens, so its total is always in dollars.
   const format = ({ usd, amount }: { usd: number; amount?: number }) =>
-    inUnits && amount !== undefined ? formatCompact(amount) : formatUsd(usd);
+    inUnits && amount !== undefined ? fmt.compact(amount) : fmt.usd(usd);
   const nameOf = ({ symbol, includes }: Slice) =>
     includes ? t("other") : symbol;
   const [active, setActive] = useState<number>();
@@ -84,7 +81,7 @@ function Distribution({
                   background: colorOf(slice),
                 } as CSSProperties
               }
-              aria-label={`${nameOf(slice)}: ${format(slice)}, ${formatShare(slice.share)}`}
+              aria-label={`${nameOf(slice)}: ${format(slice)}, ${fmt.share(slice.share)}`}
               onPointerEnter={() => setActive(index)}
               onPointerLeave={() => setActive(undefined)}
               onFocus={() => setActive(index)}
@@ -97,14 +94,15 @@ function Distribution({
           <div
             className="portfolio-tooltip"
             // Shifting by the same percentage keeps the tooltip inside the card at both ends.
-            style={{ left: `${middle}%`, translate: `-${middle}% 0` }}
+            style={{
+              insetInlineStart: `${middle}%`,
+              translate: `calc(var(--dir, 1) * -${middle}%) 0`,
+            }}
           >
             <strong>{format(shown)}</strong>
             <span>
               {nameOf(shown)} ·{" "}
-              <span className="portfolio-share">
-                {formatShare(shown.share)}
-              </span>
+              <span className="portfolio-share">{fmt.share(shown.share)}</span>
             </span>
             {shown.includes?.map((holding) => (
               <span key={holding.symbol} className="portfolio-tooltip-row">
@@ -130,13 +128,13 @@ function Distribution({
               <LegendNumber
                 value={slice.amount}
                 as="compact"
-                text={formatCompact(slice.amount)}
+                text={fmt.compact(slice.amount)}
               />
             ) : (
               <LegendNumber
                 value={slice.share}
                 as="share"
-                text={formatShare(slice.share)}
+                text={fmt.share(slice.share)}
               />
             )}
           </li>
@@ -185,6 +183,7 @@ const MOST_COPIES = 2;
 /** Names whatever has no price, and so isn't in the total. */
 function useUncounted(holdings: Holding[]) {
   const t = useTranslate();
+  const fmt = useFormat();
   const placeOf = useTokenPlace();
   const missing = ({ chains }: Holding) =>
     chains.filter(({ usd }) => usd === undefined);
@@ -205,7 +204,7 @@ function useUncounted(holdings: Holding[]) {
   });
   return listsAll
     ? names
-    : [...names, t("bridgedTokens", { count: String(copies) })];
+    : [...names, t("bridgedTokens", { count: fmt.integer(copies) })];
 }
 
 function PortfolioCard() {
@@ -326,7 +325,7 @@ function PortfolioCard() {
         {!loading && failed.length > 0 && (
           <p className="portfolio-note" role="alert">
             {t(snapshots.length > 0 ? "loadFailedPartial" : "loadFailed", {
-              networks: new Intl.ListFormat(chosen, {
+              networks: new Intl.ListFormat(htmlLang(chosen), {
                 type: "disjunction",
               }).format(failed.map(({ name }) => name)),
             })}{" "}

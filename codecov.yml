@@ -1,0 +1,6 @@
+# Codecov only counts. It doesn't mark commits or comment on pull requests.
+comment: false
+coverage:
+  status:
+    project: off
+    patch: off

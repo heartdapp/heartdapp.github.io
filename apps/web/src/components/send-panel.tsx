@@ -1,15 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Address, Hash } from "viem";
 import { useEstimateFeesPerGas } from "wagmi";
 import { useTranslate } from "../i18n";
-import {
-  amountText,
-  amountValue,
-  NO_AMOUNT,
-  pressAmount,
-  testAmount,
-  typeAmount,
-} from "../lib/amount";
+import { amountText, testAmount } from "../lib/amount";
 import {
   arrivesByItself,
   type BridgeRoute,
@@ -29,9 +22,8 @@ import {
 } from "../lib/bridge-query";
 import { isDeclined } from "../lib/declined";
 import { isDemo } from "../lib/demo";
-import { formatAmount } from "../lib/format";
+import { useFormat } from "../lib/format";
 import { planSend, receiverOf, type SendDraft } from "../lib/send";
-import { denomination } from "../lib/settings";
 import {
   type ChainId,
   recipientProblem,
@@ -40,6 +32,7 @@ import {
   type Transfer,
   toWhole,
 } from "../lib/transfer";
+import { useAmount } from "../lib/use-amount";
 import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot, PriceOf } from "../lib/valuation";
 import { shortAddress } from "./address";
@@ -114,10 +107,7 @@ export function SendPanel({
   onDone: () => void;
 }) {
   const t = useTranslate();
-  const field = useRef<HTMLInputElement>(null);
-  const [amount, setAmount] = useState(NO_AMOUNT);
-  const setting = denomination.use();
-  const [chosenUnits, setChosenUnits] = useState(setting);
+  const fmt = useFormat();
   const [step, setStep] = useState<BridgeStep>();
   const { address, lookup } = useAddressText(draft.recipient);
 
@@ -133,6 +123,8 @@ export function SendPanel({
     },
   );
 
+  const amount = useAmount(isPending, reset);
+
   const plan = planSend(sendable, draft);
   const route = plan?.route;
   const to = plan && receiverOf(plan, from, { text: draft.recipient, address });
@@ -144,28 +136,6 @@ export function SendPanel({
   const feePerGas = fees?.maxFeePerGas;
   const terms = useBridgeTerms(route);
   const stranded = useStranded(route?.from, to);
-
-  // Typing goes to the amount without choosing it first.
-  useEffect(() => {
-    const onKeyDown = ({ key, metaKey, ctrlKey, altKey }: KeyboardEvent) => {
-      const { activeElement } = document;
-      const input = field.current;
-      if (
-        !input ||
-        input.closest("[inert]") ||
-        activeElement?.matches("input, textarea") ||
-        metaKey ||
-        ctrlKey ||
-        altKey ||
-        !/^([\d.,]|Backspace)$/.test(key)
-      )
-        return;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(input.value.length, input.value.length);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   if (sent) {
     const transfer = sentTransfer(sent.request, sent.hash);
@@ -191,7 +161,7 @@ export function SendPanel({
       >
         <span className="sent-detail" title={to}>
           {t("sentTo", {
-            amount: `${formatAmount(toWhole(value, held.decimals))} ${held.symbol}`,
+            amount: `${fmt.amount(toWhole(value, held.decimals))} ${held.symbol}`,
             address: shortAddress(to),
           })}
         </span>
@@ -204,13 +174,11 @@ export function SendPanel({
   const { held } = plan;
   const { chainId, symbol, balance, decimals } = held;
   const price = priceOf(chainId, symbol);
-  const inDollars = chosenUnits === "usd" && price !== undefined;
-  const units = { decimals, price: inDollars ? price : undefined };
-  const value = amountValue(amount, units);
+  const { value, text, inDollars, onText, onKey, onFlip } = amount.of({
+    decimals,
+    price,
+  });
   const tokens = toWhole(value, decimals);
-  // What an exact amount is worth moves with the price.
-  const text =
-    amount.exact === undefined ? amount.text : amountText(amount.exact, units);
 
   const reserved = RESERVED_GAS[route ? "bridge" : "transfer"];
   const max = isNative ? feePerGas && balance - reserved * feePerGas : balance;
@@ -243,7 +211,7 @@ export function SendPanel({
         ? "addressInvalid"
         : undefined);
   const inTokens = (amount: bigint, name = symbol) =>
-    `${formatAmount(toWhole(amount, decimals))} ${name}`;
+    `${fmt.amount(toWhole(amount, decimals))} ${name}`;
   /** Why it can't be sent yet. */
   const waitingFor = () => {
     if (value === 0n) return t("enterAmount");
@@ -252,7 +220,7 @@ export function SendPanel({
     const { data } = terms;
     if (terms.isError && !data) return t("bridgeUnknown");
     if (!data || stranded.isLoading) return t("bridgeChecking");
-    if (stranded.data) return t("send");
+    if (stranded.data) return t("bridge");
     if (data.max < data.min) return t("bridgeFull");
     if (value < data.min) return t("bridgeMin", { amount: inTokens(data.min) });
     if (value > data.max) return t("bridgeMax", { amount: inTokens(data.max) });
@@ -261,17 +229,7 @@ export function SendPanel({
   const waiting = waitingFor();
   const needsAddress = !to || !!recipientError;
 
-  const change = (next: typeof amount) => {
-    if (isPending) return;
-    setAmount(next);
-    reset();
-  };
-  const flipUnits = () => {
-    // The amount stays the same, to the last digit.
-    setAmount(value === 0n ? NO_AMOUNT : { text, exact: value });
-    setChosenUnits(inDollars ? "units" : "usd");
-  };
-  const amountProps = { inDollars, onFlip: flipUnits };
+  const amountProps = { inDollars, onFlip };
 
   const notes = route
     ? [
@@ -318,14 +276,13 @@ export function SendPanel({
                   type="button"
                   className="send-pill"
                   onClick={() =>
-                    change({
-                      text: "0",
-                      exact: testAmount(
+                    amount.setExact(
+                      testAmount(
                         balance,
                         { decimals, price },
                         route && terms.data?.min,
                       ),
-                    })
+                    )
                   }
                 >
                   <TestIcon />
@@ -335,7 +292,7 @@ export function SendPanel({
                   type="button"
                   className="send-pill"
                   disabled={!max || max <= 0n}
-                  onClick={() => max && change({ text: "0", exact: max })}
+                  onClick={() => max && amount.setExact(max)}
                 >
                   {t("max")}
                 </button>
@@ -346,12 +303,12 @@ export function SendPanel({
         >
           <SendAmount
             {...amountProps}
-            field={field}
+            field={amount.field}
             text={text}
             tokens={tokens}
             usd={price && tokens * price}
             symbol={symbol}
-            onText={(next) => change({ text: typeAmount(text, next, units) })}
+            onText={onText}
           />
         </SendCard>
         <button
@@ -361,7 +318,7 @@ export function SendPanel({
           disabled={!flipped}
           onClick={() => {
             onDraft({ ...draft, from: flipped, to: chainId });
-            change(NO_AMOUNT);
+            amount.clear();
           }}
         >
           <FlipIcon />
@@ -384,7 +341,7 @@ export function SendPanel({
                 <span className="send-pill">
                   <ClockIcon />
                   {t("shortMinutes", {
-                    minutes: String(minutesLeft(chainId)),
+                    minutes: fmt.integer(minutesLeft(chainId)),
                   })}
                 </span>
                 <span>
@@ -439,11 +396,7 @@ export function SendPanel({
       )}
       <GasNote chainId={chainId} own={own} />
       <div className="send-footer">
-        <Keypad
-          className="send-keypad"
-          disabled={isPending}
-          onKey={(key) => change({ text: pressAmount(text, key, units) })}
-        />
+        <Keypad className="send-keypad" disabled={isPending} onKey={onKey} />
         {terms.isError && !terms.data && (
           <button
             type="button"
@@ -468,7 +421,7 @@ export function SendPanel({
               ? t("ensLooking")
               : needsAddress
                 ? t("enterAddress")
-                : (waiting ?? t("send"))}
+                : (waiting ?? t(route ? "bridge" : "send"))}
         </button>
       </div>
     </form>

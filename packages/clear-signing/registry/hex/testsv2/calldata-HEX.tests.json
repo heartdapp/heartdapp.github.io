@@ -1,0 +1,157 @@
+{
+  "$schema": "../../../specs/erc7730-tests-v2.schema.json",
+  "descriptor": "../calldata-HEX.json",
+  "dataProvider": {
+    "tokens": {
+      "0x2b591e99afe9f32eaa6214f7b7629768c40eeb39": {
+        "symbol": "HEX",
+        "decimals": 8,
+        "name": "HEX"
+      }
+    }
+  },
+  "tests": [
+    {
+      "description": "transfer on Ethereum",
+      "rawTx": "0x02f8620180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b844a9059cbb0000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000086d1a9058c80c0",
+      "expected": {
+        "intent": "Send",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "1482350.42 HEX"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "approve on Ethereum",
+      "rawTx": "0x02f8620180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b844095ea7b30000000000000000000000008bd3d1472a656e312e94fb1bbdd599b8c51d18e3000000000000000000000000000000000000000000000000000021b46a416320c0",
+      "expected": {
+        "intent": "Approve",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Spender",
+            "value": "0x8BD3d1472A656e312E94fB1BbdD599B8C51D18e3"
+          },
+          {
+            "label": "Amount",
+            "value": "370587.605 HEX"
+          }
+        ]
+      }
+    },
+    {
+      "description": "transferFrom on Ethereum",
+      "rawTx": "0x02f8820180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b86423b872dd000000000000000000000000de30de30de30de30de30de30de30de30de30de300000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00c0",
+      "expected": {
+        "intent": "Send from another account",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "10 HEX"
+          },
+          {
+            "label": "From",
+            "value": "0xde30DE30DE30De30DE30De30De30DE30de30DE30"
+          },
+          {
+            "label": "To",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
+    },
+    {
+      "description": "stakeStart on Ethereum",
+      "rawTx": "0x02f8620180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b84452a438b8000000000000000000000000000000000000000000000000000021b46a4163200000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Stake HEX",
+        "interpolatedIntent": "Lock 370587.605 HEX in a stake for 1 days",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "370587.605 HEX"
+          },
+          {
+            "label": "Locked for",
+            "value": "1 days"
+          }
+        ]
+      }
+    },
+    {
+      "description": "stakeStart on PulseChain",
+      "rawTx": "0x02f86482017180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b84452a438b800000000000000000000000000000000000000000000000000001c1fb5bee3300000000000000000000000000000000000000000000000000000000000000001c0",
+      "expected": {
+        "intent": "Stake HEX",
+        "interpolatedIntent": "Lock 309225.1875 HEX in a stake for 1 days",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Amount",
+            "value": "309225.1875 HEX"
+          },
+          {
+            "label": "Locked for",
+            "value": "1 days"
+          }
+        ]
+      }
+    },
+    {
+      "description": "stakeEnd on Ethereum",
+      "rawTx": "0x02f8620180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b844343009a2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ccb34c0",
+      "expected": {
+        "intent": "End HEX stake",
+        "interpolatedIntent": "End HEX stake 838452, with a penalty if it is early or over 14 days late",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "838452"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Penalty",
+            "value": "If ended early, or over 14 days late"
+          }
+        ]
+      }
+    },
+    {
+      "description": "stakeEnd on PulseChain",
+      "rawTx": "0x02f86482017180808080942b591e99afe9f32eaa6214f7b7629768c40eeb3980b844343009a2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ea4b2c0",
+      "expected": {
+        "intent": "End HEX stake",
+        "interpolatedIntent": "End HEX stake 959666, with a penalty if it is early or over 14 days late",
+        "owner": "HEX",
+        "fields": [
+          {
+            "label": "Stake ID",
+            "value": "959666"
+          },
+          {
+            "label": "Index in your list",
+            "value": "0"
+          },
+          {
+            "label": "Penalty",
+            "value": "If ended early, or over 14 days late"
+          }
+        ]
+      }
+    }
+  ]
+}
