@@ -6,7 +6,7 @@ export const ru: Messages = {
   back: "Назад",
   close: "Закрыть",
   connect: "Подключить",
-  add: "Добавить",
+  connectWallet: "Подключить кошелёк",
   disconnect: "Отключить",
   wallet: "Кошелёк",
   language: "Язык",
@@ -24,6 +24,7 @@ export const ru: Messages = {
   transaction: "Транзакция",
   mode: "Режим",
   demo: "Демо",
+  tryDemo: "Попробовать демо",
   live: "Реальный",
   readOnly:
     "Реальный режим пока только для просмотра. Чтобы попробовать, переключитесь на «Демо» в меню.",

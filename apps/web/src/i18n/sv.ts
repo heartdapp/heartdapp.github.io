@@ -6,7 +6,7 @@ export const sv: Messages = {
   back: "Tillbaka",
   close: "Stäng",
   connect: "Anslut",
-  add: "Lägg till",
+  connectWallet: "Anslut plånbok",
   disconnect: "Koppla från",
   wallet: "Plånbok",
   language: "Språk",
@@ -24,6 +24,7 @@ export const sv: Messages = {
   transaction: "Transaktion",
   mode: "Läge",
   demo: "Demo",
+  tryDemo: "Testa demo",
   live: "Live",
   readOnly:
     "Live är skrivskyddat just nu. Byt till Demo i menyn för att testa det här.",

@@ -6,7 +6,7 @@ export const ptBR: Messages = {
   back: "Voltar",
   close: "Fechar",
   connect: "Conectar",
-  add: "Adicionar",
+  connectWallet: "Conectar carteira",
   disconnect: "Desconectar",
   wallet: "Carteira",
   language: "Idioma",
@@ -24,6 +24,7 @@ export const ptBR: Messages = {
   transaction: "Transação",
   mode: "Modo",
   demo: "Demo",
+  tryDemo: "Testar demo",
   live: "Real",
   readOnly:
     "O modo Real é só leitura por enquanto. Para testar, mude para Demo no menu.",

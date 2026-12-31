@@ -6,7 +6,7 @@ export const el: Messages = {
   back: "Πίσω",
   close: "Κλείσιμο",
   connect: "Σύνδεση",
-  add: "Προσθήκη",
+  connectWallet: "Σύνδεση πορτοφολιού",
   disconnect: "Αποσύνδεση",
   wallet: "Πορτοφόλι",
   language: "Γλώσσα",
@@ -24,6 +24,7 @@ export const el: Messages = {
   transaction: "Συναλλαγή",
   mode: "Λειτουργία",
   demo: "Demo",
+  tryDemo: "Δοκιμάστε το Demo",
   live: "Live",
   readOnly:
     "Η λειτουργία Live είναι μόνο για προβολή προς το παρόν. Για να το δοκιμάσετε, αλλάξτε σε Demo από το μενού.",

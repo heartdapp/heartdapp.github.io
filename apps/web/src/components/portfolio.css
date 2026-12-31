@@ -227,7 +227,6 @@
 }
 .portfolio-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
   margin-top: 1.25rem;
   /* They wait for the saved wallets to load, so they fade in rather than popping. */
@@ -257,7 +256,27 @@
   background: CanvasText;
   color: Canvas;
 }
-.portfolio-action:focus-visible {
+/* Yellow, like Demo's badges. Bright yellow letters can't be read on a light page, so there it is darker. */
+.portfolio-demo {
+  justify-self: center;
+  min-height: 2.75rem;
+  /* The room to tap it would leave a gap under it. */
+  margin-bottom: -0.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: light-dark(#6f5d00, var(--gold));
+  font: inherit;
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  transition: text-decoration-color 0.15s ease;
+}
+.portfolio-action:focus-visible,
+.portfolio-demo:focus-visible {
   outline: 2px solid CanvasText;
   outline-offset: 2px;
 }
@@ -271,6 +290,9 @@
   .portfolio-action-primary:hover {
     background: CanvasText;
     opacity: 0.85;
+  }
+  .portfolio-demo:hover {
+    text-decoration-color: currentColor;
   }
 }
 @media (prefers-reduced-motion: reduce) {

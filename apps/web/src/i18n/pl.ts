@@ -6,7 +6,7 @@ export const pl: Messages = {
   back: "Wstecz",
   close: "Zamknij",
   connect: "Połącz",
-  add: "Dodaj",
+  connectWallet: "Połącz portfel",
   disconnect: "Rozłącz",
   wallet: "Portfel",
   language: "Język",
@@ -24,6 +24,7 @@ export const pl: Messages = {
   transaction: "Transakcja",
   mode: "Tryb",
   demo: "Demo",
+  tryDemo: "Wypróbuj demo",
   live: "Na żywo",
   readOnly:
     "Tryb na żywo działa na razie tylko do odczytu. Aby to wypróbować, przełącz się na Demo w menu.",

@@ -6,7 +6,7 @@ export const hi: Messages = {
   back: "वापस",
   close: "बंद करें",
   connect: "कनेक्ट करें",
-  add: "जोड़ें",
+  connectWallet: "वॉलेट कनेक्ट करें",
   disconnect: "डिस्कनेक्ट करें",
   wallet: "वॉलेट",
   language: "भाषा",
@@ -24,6 +24,7 @@ export const hi: Messages = {
   transaction: "लेनदेन",
   mode: "मोड",
   demo: "डेमो",
+  tryDemo: "डेमो आज़माएं",
   live: "लाइव",
   readOnly:
     "लाइव मोड अभी सिर्फ़ देखने के लिए है। इसे आज़माने के लिए मेनू में डेमो पर स्विच करें।",

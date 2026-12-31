@@ -1,13 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
+import { mode } from "../lib/settings";
 import { startWalletConnect } from "../lib/walletconnect";
 import { FloatingDrawer } from "./floating-drawer";
 import { MenuScreens } from "./menu-drawer";
 
 /**
- * Two ways to start when there are no wallets. Each opens the menu at its own screen. Keep this
- * mounted when `shown` turns false, so the drawer can slide away after adding the first wallet.
+ * Three ways to start when there are no wallets. The first two open the menu at their own screen.
+ * Keep this mounted when `shown` turns false, so the drawer can slide away after adding the first
+ * wallet.
  */
 export function WalletActions({ shown }: { shown: boolean }) {
   const t = useTranslate();
@@ -23,7 +25,7 @@ export function WalletActions({ shown }: { shown: boolean }) {
         <div className="portfolio-actions">
           <button
             type="button"
-            className="portfolio-action"
+            className="portfolio-action portfolio-action-primary"
             aria-haspopup="dialog"
             onClick={({ currentTarget }) => {
               button.current = currentTarget;
@@ -32,11 +34,11 @@ export function WalletActions({ shown }: { shown: boolean }) {
               setOpen(true);
             }}
           >
-            {t("connect")}
+            {t("connectWallet")}
           </button>
           <button
             type="button"
-            className="portfolio-action portfolio-action-primary"
+            className="portfolio-action"
             aria-haspopup="dialog"
             onClick={({ currentTarget }) => {
               button.current = currentTarget;
@@ -44,7 +46,14 @@ export function WalletActions({ shown }: { shown: boolean }) {
               setOpen(true);
             }}
           >
-            {t("add")}
+            {t("addWallet")}
+          </button>
+          <button
+            type="button"
+            className="portfolio-demo"
+            onClick={() => mode.set("demo")}
+          >
+            {t("tryDemo")}
           </button>
         </div>
       )}

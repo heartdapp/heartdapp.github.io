@@ -6,7 +6,7 @@ export const uk: Messages = {
   back: "Назад",
   close: "Закрити",
   connect: "Підключити",
-  add: "Додати",
+  connectWallet: "Підключити гаманець",
   disconnect: "Відключити",
   wallet: "Гаманець",
   language: "Мова",
@@ -24,6 +24,7 @@ export const uk: Messages = {
   transaction: "Транзакція",
   mode: "Режим",
   demo: "Демо",
+  tryDemo: "Спробувати демо",
   live: "Реальний",
   readOnly:
     "Реальний режим зараз лише для перегляду. Щоб спробувати, перемкніться на «Демо» в меню.",

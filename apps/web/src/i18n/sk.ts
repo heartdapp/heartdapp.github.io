@@ -6,7 +6,7 @@ export const sk: Messages = {
   back: "Späť",
   close: "Zavrieť",
   connect: "Pripojiť",
-  add: "Pridať",
+  connectWallet: "Pripojiť peňaženku",
   disconnect: "Odpojiť",
   wallet: "Peňaženka",
   language: "Jazyk",
@@ -24,6 +24,7 @@ export const sk: Messages = {
   transaction: "Transakcia",
   mode: "Režim",
   demo: "Demo",
+  tryDemo: "Vyskúšať demo",
   live: "Ostrý",
   readOnly:
     "Ostrý režim je zatiaľ len na čítanie. Ak si to chcete vyskúšať, prepnite v menu na Demo.",

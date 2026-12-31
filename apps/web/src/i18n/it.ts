@@ -6,7 +6,7 @@ export const it: Messages = {
   back: "Indietro",
   close: "Chiudi",
   connect: "Collega",
-  add: "Aggiungi",
+  connectWallet: "Collega wallet",
   disconnect: "Scollega",
   wallet: "Wallet",
   language: "Lingua",
@@ -24,6 +24,7 @@ export const it: Messages = {
   transaction: "Transazione",
   mode: "Modalità",
   demo: "Demo",
+  tryDemo: "Prova la demo",
   live: "Live",
   readOnly:
     "Per ora la modalità Live è in sola lettura. Per provare, passa a Demo nel menu.",

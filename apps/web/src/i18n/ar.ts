@@ -6,7 +6,7 @@ export const ar: Messages = {
   back: "رجوع",
   close: "إغلاق",
   connect: "ربط",
-  add: "إضافة",
+  connectWallet: "ربط محفظة",
   disconnect: "فصل",
   wallet: "المحفظة",
   language: "اللغة",
@@ -24,6 +24,7 @@ export const ar: Messages = {
   transaction: "المعاملة",
   mode: "الوضع",
   demo: "تجريبي",
+  tryDemo: "جرّب الوضع التجريبي",
   live: "مباشر",
   readOnly:
     "الوضع المباشر للقراءة فقط حالياً. لتجربة هذا، انتقل إلى الوضع التجريبي من القائمة.",

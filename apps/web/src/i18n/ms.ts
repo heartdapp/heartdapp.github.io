@@ -6,7 +6,7 @@ export const ms: Messages = {
   back: "Kembali",
   close: "Tutup",
   connect: "Sambung",
-  add: "Tambah",
+  connectWallet: "Sambung dompet",
   disconnect: "Putuskan",
   wallet: "Dompet",
   language: "Bahasa",
@@ -24,6 +24,7 @@ export const ms: Messages = {
   transaction: "Transaksi",
   mode: "Mod",
   demo: "Demo",
+  tryDemo: "Cuba Demo",
   live: "Langsung",
   readOnly:
     "Mod Langsung hanya boleh dibaca buat masa ini. Untuk mencubanya, tukar ke Demo di menu.",

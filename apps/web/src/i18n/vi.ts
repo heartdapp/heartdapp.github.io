@@ -6,7 +6,7 @@ export const vi: Messages = {
   back: "Quay lại",
   close: "Đóng",
   connect: "Kết nối",
-  add: "Thêm",
+  connectWallet: "Kết nối ví",
   disconnect: "Ngắt kết nối",
   wallet: "Ví",
   language: "Ngôn ngữ",
@@ -24,6 +24,7 @@ export const vi: Messages = {
   transaction: "Giao dịch",
   mode: "Chế độ",
   demo: "Dùng thử",
+  tryDemo: "Dùng thử",
   live: "Trực tiếp",
   readOnly:
     "Chế độ Trực tiếp hiện chỉ cho xem. Để thử, hãy chuyển sang Dùng thử trong menu.",

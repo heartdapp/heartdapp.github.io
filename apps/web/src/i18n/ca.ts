@@ -6,7 +6,7 @@ export const ca: Messages = {
   back: "Enrere",
   close: "Tanca",
   connect: "Connecta",
-  add: "Afegeix",
+  connectWallet: "Connecta una cartera",
   disconnect: "Desconnecta",
   wallet: "Cartera",
   language: "Idioma",
@@ -24,6 +24,7 @@ export const ca: Messages = {
   transaction: "Transacció",
   mode: "Mode",
   demo: "Demo",
+  tryDemo: "Prova la demo",
   live: "Real",
   readOnly:
     "El mode Real ara mateix és només de lectura. Per provar-ho, canvia a Demo al menú.",

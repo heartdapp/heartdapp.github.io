@@ -6,7 +6,7 @@ export const cs: Messages = {
   back: "Zpět",
   close: "Zavřít",
   connect: "Připojit",
-  add: "Přidat",
+  connectWallet: "Připojit peněženku",
   disconnect: "Odpojit",
   wallet: "Peněženka",
   language: "Jazyk",
@@ -24,6 +24,7 @@ export const cs: Messages = {
   transaction: "Transakce",
   mode: "Režim",
   demo: "Demo",
+  tryDemo: "Vyzkoušet demo",
   live: "Ostrý",
   readOnly:
     "Ostrý režim je zatím jen pro čtení. Pokud si to chcete vyzkoušet, přepněte v menu na Demo.",
