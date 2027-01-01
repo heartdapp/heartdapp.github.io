@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useTranslate } from "../i18n";
 import { currencyAffixes, numberLocale, useFormat } from "../lib/format";
+import { useSavedWallets } from "../lib/saved-wallets";
 import { language } from "../lib/settings";
 import { decimalsIn } from "../lib/slippage";
 import { portfolioChains } from "../lib/snapshot";
@@ -82,6 +83,9 @@ export function SendParty({
   symbol: string;
 }) {
   const { logo, name } = tokenInfo(symbol, chainId);
+  const saved = useSavedWallets().find(
+    (one) => one.address.toLowerCase() === address.toLowerCase(),
+  )?.name;
   return (
     <span className="send-party">
       <span className="send-stack" aria-hidden="true">
@@ -92,7 +96,11 @@ export function SendParty({
         {logo ? <img src={logo} alt="" /> : <span>{symbol.charAt(0)}</span>}
       </span>
       <span className="send-names">
-        <ShortAddress address={address} />
+        {saved ? (
+          <span title={address}>{saved}</span>
+        ) : (
+          <ShortAddress address={address} />
+        )}
         <span>{chainName(chainId)}</span>
         <strong>{name}</strong>
       </span>

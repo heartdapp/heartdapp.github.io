@@ -102,6 +102,10 @@ const addressFieldMocks = vi.hoisted(() => ({
   },
 }));
 
+const savedWalletsMock = vi.hoisted(() => ({
+  wallets: [] as Array<{ address: Address; name: string }>,
+}));
+
 const sendActionMock = vi.hoisted(() => vi.fn());
 const sendTokenMock = vi.hoisted(() => vi.fn());
 const sendBridgeMock = vi.hoisted(() => vi.fn());
@@ -197,6 +201,15 @@ vi.mock("../src/components/address-field", async (importOriginal) => {
   };
 });
 
+vi.mock("../src/lib/saved-wallets", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/lib/saved-wallets")>();
+  return {
+    ...actual,
+    useSavedWallets: () => savedWalletsMock.wallets,
+  };
+});
+
 vi.mock("../src/lib/stake-actions", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../src/lib/stake-actions")>();
@@ -244,10 +257,13 @@ import {
   SendParty,
 } from "../src/components/send-card";
 import {
+  applyPickedWallet,
   ChainOption,
   nextFromTarget,
+  pickableWallets,
   SendFromPanel,
   SendToPanel,
+  SendWalletsPanel,
 } from "../src/components/send-options";
 import { formatBridgeLimit, SendPanel } from "../src/components/send-panel";
 import {
@@ -615,6 +631,128 @@ describe("send-options (G2-5, M47a, M56, M61, M70)", () => {
     expect(hexHtml).toContain(
       "It arrives as pHEX, a different token from the HEX on Ethereum.",
     );
+  });
+
+  it("supports picking watched wallets from SendToPanel and renders saved names in AddressField and SendParty", () => {
+    const wallets = [
+      { address: ACCOUNT, name: "Main" },
+      { address: RECIPIENT, name: "Savings" },
+    ];
+    expect(pickableWallets(wallets, ACCOUNT, false)).toEqual([
+      { address: RECIPIENT, name: "Savings" },
+    ]);
+    expect(pickableWallets(wallets, ACCOUNT, true)).toEqual(wallets);
+
+    // Picking a watched wallet clears any stale EIP-681 targetChain lock.
+    expect(
+      applyPickedWallet(
+        { recipient: `ethereum:${ACCOUNT}@369`, targetChain: 369, to: 369 },
+        RECIPIENT,
+        { from: ACCOUNT, here: 1, canBridge: true },
+      ),
+    ).toEqual({
+      recipient: RECIPIENT,
+      targetChain: undefined,
+      to: 369,
+    });
+
+    // Picking your own watched wallet on a bridgeable asset switches `to` to the other chain.
+    expect(
+      applyPickedWallet(
+        { recipient: RECIPIENT, from: ETH_HEX_BALANCE, to: 1 },
+        ACCOUNT,
+        { from: ACCOUNT, here: 1, canBridge: true },
+      ),
+    ).toEqual({
+      recipient: ACCOUNT,
+      from: ETH_HEX_BALANCE,
+      targetChain: undefined,
+      to: 369,
+    });
+
+    try {
+      // Without saved wallets, SendToPanel hides the Wallets push row and SendWalletsPanel shows the empty state.
+      savedWalletsMock.wallets = [];
+      const withoutWallets = renderToStaticMarkup(
+        createElement(SendToPanel, {
+          from: ACCOUNT,
+          sendable: [ETH_HEX_BALANCE],
+          draft: { recipient: "", from: ETH_HEX_BALANCE },
+          onDraft: vi.fn(),
+          onScan: vi.fn(),
+          onWallets: vi.fn(),
+          onDone: vi.fn(),
+        }),
+      );
+      expect(withoutWallets).not.toContain(">Wallets<");
+      expect(
+        renderToStaticMarkup(
+          createElement(SendWalletsPanel, {
+            from: ACCOUNT,
+            canBridge: true,
+            onPick: vi.fn(),
+          }),
+        ),
+      ).toContain("No wallets yet");
+
+      // With saved wallets, SendToPanel renders the Wallets push row with the pickable count and shows the saved name note.
+      savedWalletsMock.wallets = wallets;
+      const bridgeToHtml = renderToStaticMarkup(
+        createElement(SendToPanel, {
+          from: ACCOUNT,
+          sendable: [ETH_HEX_BALANCE],
+          draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE },
+          onDraft: vi.fn(),
+          onScan: vi.fn(),
+          onWallets: vi.fn(),
+          onDone: vi.fn(),
+        }),
+      );
+      expect(bridgeToHtml).toContain(">Wallets<");
+      expect(bridgeToHtml).toContain(">2<");
+      expect(bridgeToHtml).toContain(">Savings<");
+
+      // Non-bridgeable asset excludes sender `from`, leaving count 1.
+      const sameChainToHtml = renderToStaticMarkup(
+        createElement(SendToPanel, {
+          from: ACCOUNT,
+          sendable: [PLS_TEAM_BALANCE],
+          draft: { recipient: "", from: PLS_TEAM_BALANCE },
+          onDraft: vi.fn(),
+          onScan: vi.fn(),
+          onWallets: vi.fn(),
+          onDone: vi.fn(),
+        }),
+      );
+      expect(sameChainToHtml).toContain(">Wallets<");
+      expect(sameChainToHtml).toContain(">1<");
+
+      // SendWalletsPanel marks the currently selected recipient with aria-pressed="true".
+      const pickerHtml = renderToStaticMarkup(
+        createElement(SendWalletsPanel, {
+          from: ACCOUNT,
+          canBridge: true,
+          selected: RECIPIENT,
+          onPick: vi.fn(),
+        }),
+      );
+      expect(pickerHtml).toContain("Main");
+      expect(pickerHtml).toContain("Savings");
+      expect(pickerHtml).toContain('aria-pressed="true"');
+
+      // SendParty renders the saved wallet name instead of only a truncated address.
+      const partyHtml = renderToStaticMarkup(
+        createElement(SendParty, {
+          address: RECIPIENT,
+          chainId: 1,
+          symbol: "HEX",
+        }),
+      );
+      expect(partyHtml).toContain("Savings");
+      expect(partyHtml).toContain(`title="${RECIPIENT}"`);
+    } finally {
+      savedWalletsMock.wallets = [];
+    }
   });
 });
 

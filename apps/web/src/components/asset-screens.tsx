@@ -4,6 +4,7 @@ import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { otherChain, routeFrom } from "../lib/bridge";
+import { parsePaymentTarget } from "../lib/saved-wallets";
 import { planSend, type SendDraft } from "../lib/send";
 import { portfolioChains } from "../lib/snapshot";
 import { usePoolShares } from "../lib/stake-query";
@@ -22,7 +23,12 @@ import { type AssetAction, AssetActions, AssetPanel } from "./asset-panel";
 import { DrawerScreens, useScreens } from "./floating-drawer";
 import { ReceivePanel } from "./receive-panel";
 import { ScanPanel } from "./scan-panel";
-import { SendFromPanel, SendToPanel } from "./send-options";
+import {
+  applyPickedWallet,
+  SendFromPanel,
+  SendToPanel,
+  SendWalletsPanel,
+} from "./send-options";
 import { SendPanel } from "./send-panel";
 import { SlippagePanel } from "./slippage-panel";
 import { StakeDetail } from "./stake-detail";
@@ -41,6 +47,7 @@ type View =
   | "send"
   | "from"
   | "to"
+  | "wallets"
   | "receive"
   | "wrap"
   | "scan";
@@ -55,6 +62,7 @@ const TITLES: Record<Exclude<View, "asset">, MessageKey> = {
   send: "send",
   from: "from",
   to: "to",
+  wallets: "wallets",
   receive: "receive",
   wrap: "wrap",
   scan: "scanTitle",
@@ -296,11 +304,40 @@ export function AssetScreens({
                 draft={draft}
                 onDraft={setDraft}
                 onScan={() => push("scan")}
+                onWallets={() => push("wallets")}
                 onDone={back}
               />
             ) : (
               <p className="drawer-note">{t("sendConnect")}</p>
             );
+          case "wallets": {
+            if (!connected)
+              return <p className="drawer-note">{t("sendConnect")}</p>;
+            const plan = planSend(sendable, draft);
+            const here = plan?.held.chainId;
+            const canBridge =
+              plan !== undefined &&
+              !!routeFrom(plan.held.chainId, plan.held.symbol);
+            const selected = parsePaymentTarget(draft.recipient)?.address;
+            return (
+              <SendWalletsPanel
+                key={connected}
+                from={connected}
+                canBridge={canBridge}
+                selected={selected}
+                onPick={(picked) => {
+                  setDraft((current) =>
+                    applyPickedWallet(current, picked, {
+                      from: connected,
+                      here,
+                      canBridge,
+                    }),
+                  );
+                  back();
+                }}
+              />
+            );
+          }
           case "receive":
             return accounts.length > 0 ? (
               <ReceivePanel
