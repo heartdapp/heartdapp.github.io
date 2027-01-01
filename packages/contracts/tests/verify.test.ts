@@ -470,10 +470,10 @@ describe("cli verification gates and error handling (M90, M94, M96)", () => {
 
   it("uses audited Ethereum RPCs instead of rpc.mevblocker.io (M90)", () => {
     expect(rpcUrls[1]).not.toContain("https://rpc.mevblocker.io");
-    expect(rpcUrls[1]).toEqual([
-      "https://ethereum-rpc.publicnode.com",
-      "https://eth.drpc.org",
-    ]);
+    expect(rpcUrls[1].length).toBeGreaterThanOrEqual(2);
+    expect(rpcUrls[1]).toContain("https://ethereum-rpc.publicnode.com");
+    expect(rpcUrls[1]).toContain("https://ethereum-public.nodies.app");
+    expect(rpcUrls[1]).toContain("https://eth.drpc.org");
   });
 
   it("records WrongChainError and comparison exceptions as hard problems, never unchecked (M90)", async () => {
@@ -486,13 +486,55 @@ describe("cli verification gates and error handling (M90, M94, M96)", () => {
         if (url.includes("publicnode")) throw new WrongChainError(1, 369);
         throw new Error("socket hang up");
       },
-      rpcUrls[1],
+      ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"],
     );
     expect(onchain.succeededOperators).toBe(0);
     expect(reports[0]?.problems).toEqual([
       "ethereum-rpc.publicnode.com: serves chain 369, expected 1",
     ]);
     expect(reports[0]?.unchecked).toEqual(["eth.drpc.org: socket hang up"]);
+
+    // Audited backup completes the 2-operator quorum on transient outage without marking contracts unchecked.
+    const backupReports = [mkReport()];
+    const backup = await checkOnchain(
+      1,
+      [usdc],
+      backupReports,
+      async (url) => {
+        if (url.includes("drpc")) throw new Error("HTTP 429");
+        return [good];
+      },
+      [
+        "https://ethereum-rpc.publicnode.com",
+        "https://eth.drpc.org",
+        "https://ethereum-public.nodies.app",
+      ],
+    );
+    expect(backup.succeededOperators).toBe(2);
+    expect(backup.expectedOperators).toBe(2);
+    expect(backup.skippedOperators).toEqual(["eth.drpc.org: HTTP 429"]);
+    expect(backupReports[0]?.problems).toEqual([]);
+    expect(backupReports[0]?.unchecked).toEqual([]);
+
+    // WrongChainError is NEVER masked by audited backup operators.
+    const wrongChainReports = [mkReport()];
+    await checkOnchain(
+      1,
+      [usdc],
+      wrongChainReports,
+      async (url) => {
+        if (url.includes("publicnode")) throw new WrongChainError(1, 369);
+        return [good];
+      },
+      [
+        "https://ethereum-rpc.publicnode.com",
+        "https://eth.drpc.org",
+        "https://ethereum-public.nodies.app",
+      ],
+    );
+    expect(wrongChainReports[0]?.problems).toEqual([
+      "ethereum-rpc.publicnode.com: serves chain 369, expected 1",
+    ]);
 
     // Comparison exception (bad ABI name) is also a hard problem, not unchecked.
     const badAbiContract = {

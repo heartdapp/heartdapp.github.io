@@ -425,6 +425,30 @@ describe("origin security and two-operator invariants (M91, M95, M96, G3-7)", ()
       mkClient(1, team.address),
     ] as unknown as Parameters<typeof readLinks>[3]);
     expect(agreed.names.get(hex.address)?.has(team.address)).toBe(true);
+
+    // Transient failure on 2nd operator falls back to 3rd audited operator while still requiring 2-operator agreement.
+    const flakyClient = {
+      getChainId: async () => {
+        throw new Error("HTTP 429");
+      },
+      multicall: async () => [],
+      getCode: async () => "0x6000" as Hex,
+    };
+    const recovered = await readLinks(1, [hex, team], abiOf, [
+      mkClient(1, team.address),
+      flakyClient,
+      mkClient(1, team.address),
+    ] as unknown as Parameters<typeof readLinks>[3]);
+    expect(recovered.names.get(hex.address)?.has(team.address)).toBe(true);
+
+    // WrongChainError is never masked by a 3rd backup operator.
+    await expect(
+      readLinks(1, [hex, team], abiOf, [
+        mkClient(369),
+        mkClient(1, team.address),
+        mkClient(1, team.address),
+      ] as unknown as Parameters<typeof readLinks>[3]),
+    ).rejects.toThrow(WrongChainError);
   });
 
   it("never marks CoinGecko-listed bridged tokens ok when links failed, and scopes missing per source (M91, M95)", () => {

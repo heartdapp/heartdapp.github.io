@@ -9,16 +9,53 @@ import {
 } from "viem";
 import type { Address, ChainId, Contract } from "../src/index.js";
 
-/** Two audited operators per chain, so one bad endpoint cannot vouch for a contract. */
-export const rpcUrls: Record<ChainId, [string, string]> = {
-  1: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"],
-  369: ["https://rpc.pulsechain.com", "https://pulsechain-rpc.publicnode.com"],
+/** Minimum independent audited operators that must verify every chain. */
+export const REQUIRED_ONCHAIN_OPERATORS = 2;
+
+/**
+ * Audited operators per chain (from `@heartdapp/smart-rpc`'s audited registries), ordered by
+ * keyless batch reliability. At least `REQUIRED_ONCHAIN_OPERATORS` independent operators must
+ * succeed and agree; backups are tried only on transient transport outages, never to mask a
+ * `WrongChainError` or contract mismatch.
+ */
+export const rpcUrls: Record<ChainId, readonly string[]> = {
+  1: [
+    "https://ethereum-rpc.publicnode.com",
+    "https://ethereum-public.nodies.app",
+    "https://eth.drpc.org",
+    "https://mainnet.rpc.sentio.xyz",
+    "https://mainnet.gateway.tenderly.co",
+  ],
+  369: [
+    "https://rpc.pulsechain.com",
+    "https://pulsechain-rpc.publicnode.com",
+    "https://builder.pulsonic.cloud/rpc",
+  ],
 };
 
 /** Per-endpoint JSON-RPC batch caps from `packages/smart-rpc/src/ethereum/registry.ts`. */
 const RPC_BATCH_SIZE: Record<string, number> = {
   "https://eth.drpc.org": 3,
+  "https://mainnet.rpc.sentio.xyz": 5,
 };
+
+/** Runs async work over `items` in bounded sequential chunks so keyless RPCs are not rate-limited by burst floods. */
+export async function mapInChunks<T, R>(
+  items: readonly T[],
+  chunkSize: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const size = Math.max(1, chunkSize);
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += size) {
+    const chunk = items.slice(start, start + size);
+    const chunkResults = await Promise.all(
+      chunk.map((item, offset) => fn(item, start + offset)),
+    );
+    results.push(...chunkResults);
+  }
+  return results;
+}
 
 /** Thrown when an RPC endpoint serves a different chainId than requested (hard failure, never an outage). */
 export class WrongChainError extends Error {
@@ -38,8 +75,9 @@ export function createRpcClient(url: string): PublicClient {
     transport: http(url, {
       batch: { batchSize: RPC_BATCH_SIZE[url] ?? 10 },
       retryCount: 4,
+      retryDelay: 250,
       // They answer in under a second. Now and then a request hangs, and asking again is quicker.
-      timeout: 8_000,
+      timeout: 10_000,
     }),
   });
 }
@@ -214,8 +252,17 @@ export async function readContracts(
   const servedChain = await client.getChainId();
   if (servedChain !== chainId) throw new WrongChainError(chainId, servedChain);
 
+  const batchSize = RPC_BATCH_SIZE[url] ?? 10;
+  const codeChunkSize = batchSize * 2;
+  const slotChunkSize = Math.max(
+    1,
+    Math.floor((batchSize * 2) / (IMPLEMENTATION_SLOTS.length + 1)),
+  );
+
   const [codes, answers] = await Promise.all([
-    Promise.all(contracts.map(({ address }) => client.getCode({ address }))),
+    mapInChunks(contracts, codeChunkSize, ({ address }) =>
+      client.getCode({ address }),
+    ),
     client.multicall({
       multicallAddress: MULTICALL3,
       contracts: contracts.flatMap(({ address }) =>
@@ -224,34 +271,32 @@ export async function readContracts(
     }),
   ]);
 
-  return Promise.all(
-    contracts.map(async (contract, index) => {
-      const get = (getter: (typeof GETTERS)[number]) =>
-        answers[index * GETTERS.length + GETTERS.indexOf(getter)]?.result;
-      const state: OnchainState = {
-        code: codes[index],
-        codeHash: hashOf(codes[index]),
-        name: get("name") as string | undefined,
-        symbol: get("symbol") as string | undefined,
-        decimals: get("decimals") as number | undefined,
-        fee: get("fee") as number | undefined,
-      };
-      const token0 = get("token0") as string | undefined;
-      const token1 = get("token1") as string | undefined;
-      if (token0 && token1) state.tokens = [lower(token0), lower(token1)];
+  return mapInChunks(contracts, slotChunkSize, async (contract, index) => {
+    const get = (getter: (typeof GETTERS)[number]) =>
+      answers[index * GETTERS.length + GETTERS.indexOf(getter)]?.result;
+    const state: OnchainState = {
+      code: codes[index],
+      codeHash: hashOf(codes[index]),
+      name: get("name") as string | undefined,
+      symbol: get("symbol") as string | undefined,
+      decimals: get("decimals") as number | undefined,
+      fee: get("fee") as number | undefined,
+    };
+    const token0 = get("token0") as string | undefined;
+    const token1 = get("token1") as string | undefined;
+    if (token0 && token1) state.tokens = [lower(token0), lower(token1)];
 
-      const { implementation, issues } = await resolveProxyImplementation(
-        client,
-        contract,
-        get("implementation") as string | undefined,
-      );
-      if (issues.length) state.proxyIssues = issues;
-      if (implementation) {
-        state.implementation = implementation;
-        state.code = await client.getCode({ address: implementation });
-        state.implementationCodeHash = hashOf(state.code);
-      }
-      return state;
-    }),
-  );
+    const { implementation, issues } = await resolveProxyImplementation(
+      client,
+      contract,
+      get("implementation") as string | undefined,
+    );
+    if (issues.length) state.proxyIssues = issues;
+    if (implementation) {
+      state.implementation = implementation;
+      state.code = await client.getCode({ address: implementation });
+      state.implementationCodeHash = hashOf(state.code);
+    }
+    return state;
+  });
 }

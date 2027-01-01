@@ -20,6 +20,8 @@ import { readBoundedText } from "./explorers.js";
 import {
   createRpcClient,
   MULTICALL3,
+  mapInChunks,
+  REQUIRED_ONCHAIN_OPERATORS,
   rpcUrls,
   WrongChainError,
 } from "./onchain.js";
@@ -779,10 +781,8 @@ export async function readLinksFrom(
         })),
       })
       .then(answersOf),
-    Promise.all(
-      speakers.map(({ address, implementation }) =>
-        client.getCode({ address: implementation ?? address }),
-      ),
+    mapInChunks(speakers, 10, ({ address, implementation }) =>
+      client.getCode({ address: implementation ?? address }),
     ),
   ]);
 
@@ -873,8 +873,9 @@ export function compareLinks(a: Links, b: Links): string[] {
 }
 
 /**
- * Queries BOTH RPC operators for `chainId`, verifies `getChainId() === chainId` on each,
- * and throws `LinksDisagreementError` if the two operators disagree.
+ * Queries at least `requiredOperators` (default 2) independent audited RPC operators for `chainId`,
+ * verifies `getChainId() === chainId` on every queried operator, falls back across the audited pool
+ * only on transient transport outages, and throws `LinksDisagreementError` on any disagreement.
  */
 export async function readLinks(
   chainId: ChainId,
@@ -884,21 +885,50 @@ export async function readLinks(
     PublicClient,
     "getChainId" | "multicall" | "getCode"
   >[] = rpcUrls[chainId].map(createRpcClient),
+  requiredOperators: number = REQUIRED_ONCHAIN_OPERATORS,
 ): Promise<Links> {
-  if (clients.length < 2) {
+  if (clients.length < requiredOperators) {
     throw new Error(
-      `readLinks requires at least 2 RPC operators for chain ${chainId}`,
+      `readLinks requires at least ${requiredOperators} RPC operators for chain ${chainId}`,
     );
   }
-  const results = await Promise.all(
-    clients.map(async (client) => {
-      const servedChain = await client.getChainId();
-      if (servedChain !== chainId) {
-        throw new WrongChainError(chainId, servedChain);
+  const results: Links[] = [];
+  let nextIndex = 0;
+  let lastTransientError: unknown;
+  let hardError: WrongChainError | undefined;
+
+  const worker = async () => {
+    while (nextIndex < clients.length && !hardError) {
+      const client = clients[nextIndex++];
+      if (!client) break;
+      try {
+        const servedChain = await client.getChainId();
+        if (servedChain !== chainId) {
+          hardError = new WrongChainError(chainId, servedChain);
+          return;
+        }
+        results.push(await readLinksFrom(client, contracts, abiOf));
+        return;
+      } catch (error) {
+        if (error instanceof WrongChainError) {
+          hardError = error;
+          return;
+        }
+        lastTransientError = error;
       }
-      return readLinksFrom(client, contracts, abiOf);
-    }),
-  );
+    }
+  };
+
+  await Promise.all(Array.from({ length: requiredOperators }, worker));
+  if (hardError) throw hardError;
+  if (results.length < requiredOperators) {
+    throw (
+      lastTransientError ??
+      new Error(
+        `readLinks only got ${results.length}/${requiredOperators} RPC operators for chain ${chainId}`,
+      )
+    );
+  }
   const [first, ...rest] = results;
   if (!first) throw new Error(`no RPC operators queried for chain ${chainId}`);
   for (const other of rest) {

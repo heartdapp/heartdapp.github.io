@@ -28,6 +28,7 @@ import {
 } from "./explorers.js";
 import {
   type OnchainState,
+  REQUIRED_ONCHAIN_OPERATORS,
   readContracts,
   rpcUrls,
   WrongChainError,
@@ -150,49 +151,82 @@ export async function checkOnchain(
     contracts: Contract[],
   ) => Promise<OnchainState[]> = readContracts,
   urls: readonly string[] = rpcUrls[chainId],
-): Promise<{ succeededOperators: number; expectedOperators: number }> {
+  requiredOperators: number = Math.min(REQUIRED_ONCHAIN_OPERATORS, urls.length),
+): Promise<{
+  succeededOperators: number;
+  expectedOperators: number;
+  skippedOperators: string[];
+}> {
   let succeededOperators = 0;
-  await Promise.all(
-    urls.map(async (url) => {
-      const { host } = new URL(url);
-      let states: OnchainState[];
-      try {
-        states = await reader(url, chainId, list);
-      } catch (error) {
-        // Wrong-chain RPC is ALWAYS a hard problem, never an outage.
-        if (error instanceof WrongChainError) {
-          for (const report of reports) {
-            report.problems.push(`${host}: ${reason(error)}`);
-          }
-        } else {
-          for (const report of reports) {
-            report.unchecked.push(`${host}: ${reason(error)}`);
-          }
-        }
-        return;
-      }
+  let nextIndex = 0;
+  const transientErrors: string[] = [];
 
-      succeededOperators += 1;
-      // Comparison logic runs outside the RPC I/O try/catch so comparison bugs/exceptions are ALWAYS hard problems.
-      list.forEach((contract, index) => {
-        const report = reports[index];
-        if (!report) return;
-        try {
-          const token = getToken(chainId, contract.address);
-          const state = states[index] ?? {};
-          for (const problem of [
-            ...compareOnchain(contract, token, state),
-            ...compareBytecode(contract, abiOf(contract), state.code),
-          ]) {
-            report.problems.push(`${host}: ${problem}`);
-          }
-        } catch (error) {
-          report.problems.push(`${host}: comparison error: ${reason(error)}`);
+  const tryOperator = async (url: string): Promise<boolean> => {
+    const { host } = new URL(url);
+    let states: OnchainState[];
+    try {
+      states = await reader(url, chainId, list);
+    } catch (error) {
+      // Wrong-chain RPC is ALWAYS a hard problem, never an outage or masked by fallback.
+      if (error instanceof WrongChainError) {
+        for (const report of reports) {
+          report.problems.push(`${host}: ${reason(error)}`);
         }
-      });
-    }),
+        return false;
+      }
+      transientErrors.push(`${host}: ${reason(error)}`);
+      return false;
+    }
+
+    succeededOperators += 1;
+    // Comparison logic runs outside the RPC I/O try/catch so comparison bugs/exceptions are ALWAYS hard problems.
+    list.forEach((contract, index) => {
+      const report = reports[index];
+      if (!report) return;
+      try {
+        const token = getToken(chainId, contract.address);
+        const state = states[index] ?? {};
+        for (const problem of [
+          ...compareOnchain(contract, token, state),
+          ...compareBytecode(contract, abiOf(contract), state.code),
+        ]) {
+          report.problems.push(`${host}: ${problem}`);
+        }
+      } catch (error) {
+        report.problems.push(`${host}: comparison error: ${reason(error)}`);
+      }
+    });
+    return true;
+  };
+
+  const worker = async () => {
+    while (nextIndex < urls.length) {
+      const url = urls[nextIndex++];
+      if (!url) break;
+      if (await tryOperator(url)) return;
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(requiredOperators, urls.length) }, worker),
   );
-  return { succeededOperators, expectedOperators: urls.length };
+
+  // Only mark contracts unchecked for transient transport errors if we could not meet the
+  // required multi-operator quorum across the audited pool.
+  if (succeededOperators < requiredOperators) {
+    for (const transient of transientErrors) {
+      for (const report of reports) {
+        report.unchecked.push(transient);
+      }
+    }
+  }
+
+  return {
+    succeededOperators,
+    expectedOperators: requiredOperators,
+    skippedOperators:
+      succeededOperators >= requiredOperators ? transientErrors : [],
+  };
 }
 
 export async function checkExplorer(
@@ -471,6 +505,11 @@ async function checkChain(
     checkExplorer(chainId, list, reports),
     originData.then((data) => checkOrigin(chainId, list, reports, data)),
   ]);
+  if (onchain.skippedOperators.length) {
+    console.error(
+      `${chains[chainId].slug}: used audited backup RPC after transient outage (${onchain.skippedOperators.join("; ")})`,
+    );
+  }
 
   const lines = [`\n${chains[chainId].slug}: ${list.length} contracts`];
   let failed = extraParityProblems.length;
