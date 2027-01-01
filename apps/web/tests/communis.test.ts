@@ -1,6 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { type CommunisWallet, communisMint } from "../src/lib/communis";
-import type { HexStake } from "../src/lib/stakes";
+import { type Config, readContract } from "@wagmi/core";
+import { zeroAddress } from "viem";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type CommunisWallet,
+  communisMint,
+  communisMintsFor,
+  readCommunisMints,
+} from "../src/lib/communis";
+import type { HexStake, Stake } from "../src/lib/stakes";
+
+vi.mock("@wagmi/core", () => ({
+  getBlock: vi.fn(),
+  readContract: vi.fn(),
+}));
 
 const stakeOf = (
   hearts: bigint,
@@ -158,5 +170,122 @@ describe("communisMint", () => {
     expect(mint(20000000000000000n, 2500, 179)).toBeUndefined();
     expect(mint(20000000000000000n, 2501, 180)).toBeUndefined();
     expect(mint(9_999n, 2500, 180)).toBeUndefined();
+  });
+
+  it("guards zero denominators cleanly instead of throwing BigInt division by zero (M35)", () => {
+    expect(
+      communisMint(stakeOf(0n, 20000000000000000n, 2500, 365), unpaid, wallet, {
+        hexDay: 2500,
+        shareRate,
+      }),
+    ).toBeUndefined();
+    expect(
+      communisMint(stakeOf(500000000000000n, 0n, 2500, 365), unpaid, wallet, {
+        hexDay: 2500,
+        shareRate,
+      }),
+    ).toBeUndefined();
+    expect(
+      communisMint(
+        stakeOf(500000000000000n, 20000000000000000n, 2500, 0),
+        unpaid,
+        wallet,
+        {
+          hexDay: 2500,
+          shareRate,
+        },
+      ),
+    ).toBeUndefined();
+    expect(
+      communisMint(year.stake, unpaid, wallet, {
+        hexDay: 2505,
+        shareRate: 0n,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("multi-stake Communis mints (M36b, M36c, M37)", () => {
+  beforeEach(() => {
+    vi.mocked(readContract).mockReset();
+  });
+
+  it("awards single-use restake debt to at most one qualifying stake (M36b)", () => {
+    const small = { ...year.stake, id: 1 };
+    const large = {
+      ...year.stake,
+      id: 2,
+      hearts: year.stake.hearts * 2n,
+      shares: year.stake.shares * 2n,
+    };
+    const restakeWallet: CommunisWallet = {
+      ...wallet,
+      ended: { stakedDays: 364, day: 2499, shares: year.stake.shares },
+    };
+    const mints = communisMintsFor(
+      [
+        { key: "k1", stake: small, paid: unpaid },
+        { key: "k2", stake: large, paid: unpaid },
+      ],
+      restakeWallet,
+      { hexDay: 2500, shareRate },
+    );
+    // Larger gain wins restake; smaller falls back to normal start bonus (no double-count).
+    expect(mints.get("k2")).toMatchObject({ bonus: "start", restake: true });
+    expect(mints.get("k1")).toMatchObject({ bonus: "start", restake: false });
+    expect(mints.get("k1")?.amount).toBe(withReferral(year.start));
+  });
+
+  it("isolates per-stake RPC errors and batches reads in readCommunisMints (M36c, M37)", async () => {
+    const makeHexStake = (id: number): Stake => ({
+      key: `369 ${zeroAddress} hex HEX ${id}`,
+      owner: zeroAddress,
+      chainId: 369,
+      kind: "hex",
+      asset: "HEX",
+      id,
+      raw: { ...year.stake, id },
+      earned: [],
+      status: "active",
+    });
+    const firstStake = makeHexStake(1);
+    const secondStake = makeHexStake(2);
+    const stakes = [firstStake, secondStake];
+    vi.mocked(readContract).mockImplementation(async (_c, rawParams) => {
+      const params = rawParams as {
+        functionName: string;
+        args?: readonly unknown[];
+      };
+      switch (params.functionName) {
+        case "globalInfo":
+          return [0n, 0n, shareRate, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n];
+        case "currentDay":
+          return 2500n;
+        case "addressRestakeEndDebt":
+          return [0, 0, 0n];
+        case "stakeIdStartBonusPayout":
+          if (params.args?.[0] === 2n) throw new Error("RPC hiccup on stake 2");
+          return 0n;
+        case "stakeIdEndBonusPayout":
+          return 0n;
+        default:
+          throw new Error(`unexpected ${params.functionName}`);
+      }
+    });
+
+    const partial = await readCommunisMints(
+      {} as Config,
+      zeroAddress,
+      369,
+      stakes,
+      wallet,
+    );
+    expect(partial.size).toBe(1);
+    expect(partial.get(firstStake.key)?.amount).toBe(withReferral(year.start));
+
+    // If all stake reads fail, throw rather than silently returning empty Map.
+    await expect(
+      readCommunisMints({} as Config, zeroAddress, 369, [secondStake], wallet),
+    ).rejects.toThrow("RPC hiccup on stake 2");
   });
 });

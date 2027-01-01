@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  type Amount,
   amountText,
   amountValue,
   NO_AMOUNT,
@@ -9,12 +10,31 @@ import {
 } from "./amount";
 import { denomination } from "./settings";
 
-/** A large amount that is typed in dollars or in tokens. Typing goes to it without choosing it first. */
-export function useAmount(isLocked: boolean, onChange: () => void) {
+/**
+ * A large amount that is typed in dollars or in tokens. Typing goes to it without choosing it first.
+ * Pass `resetKey` (e.g. `"${chainId}:${symbol}"`) to reset `{ text, exact }` automatically on token switches.
+ */
+export function useAmount(
+  isLocked: boolean,
+  onChange: () => void,
+  resetKey?: string,
+) {
   const field = useRef<HTMLInputElement>(null);
-  const [amount, setAmount] = useState(NO_AMOUNT);
+  const [state, setState] = useState<{
+    key: string | undefined;
+    amount: Amount;
+  }>({ key: resetKey, amount: NO_AMOUNT });
   const setting = denomination.use();
   const [chosen, setChosen] = useState(setting);
+
+  // Immediately mask stale state during render when resetKey changes, and clear stored state in an effect
+  // so switching back to a previous token never resurrects an older amount.
+  const amount = state.key === resetKey ? state.amount : NO_AMOUNT;
+  useEffect(() => {
+    setState((prev) =>
+      prev.key === resetKey ? prev : { key: resetKey, amount: NO_AMOUNT },
+    );
+  }, [resetKey]);
 
   useEffect(() => {
     const onKeyDown = ({ key, metaKey, ctrlKey, altKey }: KeyboardEvent) => {
@@ -37,9 +57,9 @@ export function useAmount(isLocked: boolean, onChange: () => void) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const change = (next: typeof amount) => {
+  const change = (next: Amount) => {
     if (isLocked) return;
-    setAmount(next);
+    setState({ key: resetKey, amount: next });
     onChange();
   };
 
@@ -62,12 +82,23 @@ export function useAmount(isLocked: boolean, onChange: () => void) {
         inDollars,
         value,
         text,
-        onText: (next: string) =>
-          change({ text: typeAmount(text, next, units) }),
-        onKey: (key: string) => change({ text: pressAmount(text, key, units) }),
+        onText: (typed: string) => {
+          const next = typeAmount(text, typed, units);
+          if (next !== text) change({ text: next });
+        },
+        onKey: (key: string) => {
+          const next = pressAmount(text, key, units);
+          if (next !== text) change({ text: next });
+          else if (key === "delete" && amount.exact !== undefined)
+            change(NO_AMOUNT);
+        },
         onFlip() {
+          if (price === undefined) return;
           // The amount stays the same, to the last digit.
-          setAmount(value === 0n ? NO_AMOUNT : { text, exact: value });
+          setState({
+            key: resetKey,
+            amount: value === 0n ? NO_AMOUNT : { text, exact: value },
+          });
           setChosen(inDollars ? "units" : "usd");
         },
       };

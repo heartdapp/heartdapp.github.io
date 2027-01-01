@@ -26,8 +26,14 @@ export function ReceivePanel({
   const list = new Intl.ListFormat(htmlLang(language.use()), {
     type: "disjunction",
   });
-  const [chosen, setChosen] = useState(accounts[0]);
-  if (!chosen) return null;
+  const [picked, setPicked] = useState<Address>();
+  const chosen =
+    (picked &&
+      accounts.find(
+        (address) => address.toLowerCase() === picked.toLowerCase(),
+      )) ??
+    accounts[0];
+  if (!chosen) return <p className="drawer-note">{t("noWallets")}</p>;
   // Its code and copy hold the warning too, so nothing real can be sent there.
   const warning = isDemo(chosen) ? t("receiveDemo") : undefined;
 
@@ -36,7 +42,9 @@ export function ReceivePanel({
       {accounts.length > 1 && (
         <div className="menu">
           {accounts.map((address) => {
-            const name = saved.find((one) => one.address === address)?.name;
+            const name = saved.find(
+              (one) => one.address.toLowerCase() === address.toLowerCase(),
+            )?.name;
             return (
               <button
                 key={address}
@@ -44,7 +52,7 @@ export function ReceivePanel({
                 className="menu-row saved-wallet"
                 title={address}
                 aria-pressed={address === chosen}
-                onClick={() => setChosen(address)}
+                onClick={() => setPicked(address)}
               >
                 <span className="menu-row-icon">
                   <AddressAvatar address={address} />

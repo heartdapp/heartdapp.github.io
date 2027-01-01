@@ -1,13 +1,46 @@
 import { contracts, tokenList } from "@heartdapp/contracts";
-import { describe, expect, it } from "vitest";
+import {
+  estimateGas,
+  getConnection,
+  readContract,
+  sendTransaction,
+  simulateContract,
+  switchChain,
+  waitForTransactionReceipt,
+  writeContract,
+} from "@wagmi/core";
+import { getAddress, type Hash } from "viem";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { allow } from "../src/lib/allowance";
+import { DEMO_ACCOUNT, DEMO_RECIPIENT } from "../src/lib/demo";
 import {
   balancesOf,
+  CONFIRM_TIMEOUT_MS,
   chainsOf,
+  confirmTransaction,
   parseAmount,
   recipientProblem,
+  sendToken,
   tidyAmount,
+  tokensIn,
 } from "../src/lib/transfer";
 import type { ChainSnapshot } from "../src/lib/valuation";
+import { createMockConfig } from "../src/mock/config";
+
+vi.mock("@wagmi/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wagmi/core")>();
+  return {
+    ...actual,
+    estimateGas: vi.fn(),
+    getConnection: vi.fn(),
+    readContract: vi.fn(),
+    sendTransaction: vi.fn(),
+    simulateContract: vi.fn(),
+    switchChain: vi.fn(),
+    waitForTransactionReceipt: vi.fn(),
+    writeContract: vi.fn(),
+  };
+});
 
 const addressOf = (chainId: number, symbol: string) => {
   const found = tokenList.tokens.find(
@@ -34,6 +67,27 @@ const snapshot = (
     ]),
   ),
   pools: new Map(),
+});
+
+const HASH = `0x${"11".repeat(32)}` as Hash;
+const NEW_HASH = `0x${"22".repeat(32)}` as Hash;
+const nothing = async () => null;
+const mockConfig = createMockConfig(DEMO_ACCOUNT, { 1: nothing, 369: nothing });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getConnection).mockReturnValue({
+    chainId: 1,
+    address: DEMO_ACCOUNT,
+    status: "connected",
+  } as never);
+  vi.mocked(estimateGas).mockResolvedValue(21_000n as never);
+  vi.mocked(simulateContract).mockResolvedValue({
+    request: {},
+    result: true,
+  } as never);
+  vi.mocked(writeContract).mockResolvedValue(HASH);
+  vi.mocked(sendTransaction).mockResolvedValue(HASH);
 });
 
 describe("parseAmount", () => {
@@ -118,8 +172,40 @@ describe("balancesOf", () => {
     ]);
   });
 
+  it("sorts native PulseChain WPLS/PLSX/INC before unprefixed bridged Ethereum copies", () => {
+    const wallet = [
+      snapshot(1, 0n, { WPLS: 1n, PLSX: 2n, INC: 3n, DAI: 4n, USDC: 5n }),
+      snapshot(369, 0n, {
+        WPLS: 10n,
+        PLSX: 20n,
+        INC: 30n,
+        DAI: 40n,
+        USDC: 50n,
+      }),
+    ];
+    for (const symbol of ["WPLS", "PLSX", "INC"]) {
+      expect(balancesOf(wallet, symbol).map(({ chainId }) => chainId)).toEqual([
+        369, 1,
+      ]);
+    }
+    for (const symbol of ["DAI", "USDC"]) {
+      expect(balancesOf(wallet, symbol).map(({ chainId }) => chainId)).toEqual([
+        1, 369,
+      ]);
+    }
+  });
+
   it("leaves out chains that hold none", () => {
     expect(balancesOf([snapshot(1, 5n)], "HEX")).toEqual([]);
+  });
+
+  it("refuses multi-wallet snapshots with duplicate chainIds", () => {
+    expect(() => tokensIn([snapshot(1, 5n), snapshot(1, 10n)])).toThrow(
+      "duplicate chainId",
+    );
+    expect(() =>
+      balancesOf([snapshot(369, 5n), snapshot(369, 10n)], "PLS"),
+    ).toThrow("duplicate chainId");
   });
 });
 
@@ -138,12 +224,185 @@ describe("recipientProblem", () => {
     expect(recipientProblem(other, me)).toBeUndefined();
   });
 
-  it("refuses the sender, the zero address and every contract the site knows", () => {
+  it("refuses the sender, burn addresses, proxy implementations, and every contract the site knows", () => {
     expect(recipientProblem(me, me)).toBe("recipientSelf");
-    const known = [...tokenList.tokens, ...contracts].map((c) => c.address);
-    known.push("0x0000000000000000000000000000000000000000");
+    const known = [
+      ...tokenList.tokens.map((c) => c.address),
+      ...contracts.flatMap((c) =>
+        c.implementation ? [c.address, c.implementation] : [c.address],
+      ),
+      "0x0000000000000000000000000000000000000000" as const,
+      "0x000000000000000000000000000000000000dEaD" as const,
+      "0x0000000000000000000000000000000000000369" as const,
+    ];
     for (const address of known) {
-      expect(recipientProblem(address, me)).toBe("recipientContract");
+      expect(recipientProblem(getAddress(address), me)).toBe(
+        "recipientContract",
+      );
     }
+  });
+});
+
+describe("sendToken boundary guards", () => {
+  const nativeHeld = {
+    chainId: 1 as const,
+    symbol: "ETH",
+    decimals: 18,
+    balance: 100n,
+  };
+
+  it("rejects zero value and invalid recipients before touching RPC or wallet", async () => {
+    await expect(
+      sendToken(mockConfig, {
+        from: DEMO_ACCOUNT,
+        to: DEMO_RECIPIENT,
+        value: 0n,
+        held: nativeHeld,
+      }),
+    ).rejects.toThrow("greater than zero");
+
+    await expect(
+      sendToken(mockConfig, {
+        from: DEMO_ACCOUNT,
+        to: DEMO_ACCOUNT,
+        value: 10n,
+        held: nativeHeld,
+      }),
+    ).rejects.toThrow("recipientSelf");
+
+    await expect(
+      sendToken(mockConfig, {
+        from: DEMO_ACCOUNT,
+        to: "0x000000000000000000000000000000000000dEaD",
+        value: 10n,
+        held: nativeHeld,
+      }),
+    ).rejects.toThrow("recipientContract");
+
+    expect(estimateGas).not.toHaveBeenCalled();
+    expect(switchChain).not.toHaveBeenCalled();
+    expect(sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it("pre-flight simulates native transfers via estimateGas before switchTo/sendTransaction", async () => {
+    vi.mocked(estimateGas).mockRejectedValueOnce(
+      new Error("insufficient funds"),
+    );
+    await expect(
+      sendToken(mockConfig, {
+        from: DEMO_ACCOUNT,
+        to: DEMO_RECIPIENT,
+        value: 100n,
+        held: { ...nativeHeld, chainId: 369, symbol: "PLS" },
+      }),
+    ).rejects.toThrow("insufficient funds");
+
+    expect(estimateGas).toHaveBeenCalledOnce();
+    expect(switchChain).not.toHaveBeenCalled();
+    expect(sendTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmTransaction", () => {
+  it("calls onHash only on repriced, never on cancelled or replaced, and passes explicit timeout", async () => {
+    vi.mocked(waitForTransactionReceipt).mockImplementationOnce(
+      async (_config, params) => {
+        expect(params.timeout).toBe(CONFIRM_TIMEOUT_MS);
+        params.onReplaced?.({
+          reason: "repriced",
+          transaction: { hash: NEW_HASH },
+        } as never);
+        return {} as never;
+      },
+    );
+    const onRepriced = vi.fn();
+    await confirmTransaction(
+      mockConfig,
+      { chainId: 1, hash: HASH },
+      onRepriced,
+    );
+    expect(onRepriced).toHaveBeenCalledWith(NEW_HASH);
+
+    for (const reason of ["cancelled", "replaced"] as const) {
+      vi.mocked(waitForTransactionReceipt).mockImplementationOnce(
+        async (_config, params) => {
+          params.onReplaced?.({
+            reason,
+            transaction: { hash: NEW_HASH },
+          } as never);
+          return {} as never;
+        },
+      );
+      const onHash = vi.fn();
+      await expect(
+        confirmTransaction(mockConfig, { chainId: 1, hash: HASH }, onHash),
+      ).rejects.toThrow("Transaction replaced");
+      expect(onHash).not.toHaveBeenCalled();
+    }
+  });
+
+  it("aborts cleanly when AbortSignal fires", async () => {
+    const controller = new AbortController();
+    vi.mocked(waitForTransactionReceipt).mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
+    const pending = confirmTransaction(
+      mockConfig,
+      { chainId: 1, hash: HASH },
+      vi.fn(),
+      { signal: controller.signal },
+    );
+    controller.abort(new Error("user closed drawer"));
+    await expect(pending).rejects.toThrow("user closed drawer");
+  });
+});
+
+describe("allow()", () => {
+  const token = addressOf(1, "HEX");
+
+  it("retries transient RPC errors in the post-confirmation polling loop instead of aborting", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(readContract)
+        .mockResolvedValueOnce(0n as never) // initial check: needs approval
+        .mockRejectedValueOnce(new Error("429 rate limited")) // poll 1: transient error
+        .mockRejectedValueOnce(new Error("502 bad gateway")) // poll 2: transient error
+        .mockResolvedValueOnce(100n as never); // poll 3: confirmed!
+      vi.mocked(waitForTransactionReceipt).mockResolvedValueOnce({} as never);
+
+      const steps: string[] = [];
+      const promise = allow(
+        mockConfig,
+        DEMO_ACCOUNT,
+        { chainId: 1, token, spender: DEMO_RECIPIENT, amount: 50n },
+        (step) => steps.push(step),
+      );
+      await vi.advanceTimersByTimeAsync(4_000);
+      await expect(promise).resolves.toBe(true);
+      expect(steps).toEqual(["allow", "allowing"]);
+      expect(readContract).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("aborts before writeContract when AbortSignal is aborted", async () => {
+    const controller = new AbortController();
+    vi.mocked(readContract).mockResolvedValueOnce(0n as never);
+    vi.mocked(simulateContract).mockImplementationOnce(async () => {
+      controller.abort(new Error("cancelled"));
+      return { request: {}, result: true } as never;
+    });
+
+    await expect(
+      allow(
+        mockConfig,
+        DEMO_ACCOUNT,
+        { chainId: 1, token, spender: DEMO_RECIPIENT, amount: 50n },
+        vi.fn(),
+        controller.signal,
+      ),
+    ).rejects.toThrow("cancelled");
+    expect(writeContract).not.toHaveBeenCalled();
   });
 });

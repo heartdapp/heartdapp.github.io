@@ -71,7 +71,7 @@ export function ConnectPanel({
               <button
                 type="button"
                 className="wallet-row"
-                disabled={waiting}
+                disabled={isPending}
                 onClick={() => {
                   if (pushes) {
                     onWalletConnect();
@@ -86,14 +86,22 @@ export function ConnectPanel({
                   {waiting && <small>{t("approveInWallet")}</small>}
                   {pushes && <small>{t("walletConnectDetail")}</small>}
                 </span>
-                {pushes && <ForwardIcon />}
+                {pushes && (
+                  <span className="icon-directional">
+                    <ForwardIcon />
+                  </span>
+                )}
               </button>
             </li>
           );
         })}
         {phantom && (
           <li>
-            <a className="wallet-row" href={phantom}>
+            <a
+              className="wallet-row"
+              href={isPending ? undefined : phantom}
+              aria-disabled={isPending || undefined}
+            >
               <WalletIcon src={phantomIcon} name="Phantom" />
               <span>
                 Phantom

@@ -7,21 +7,22 @@ import { useFormat } from "../lib/format";
 import {
   type EndQuote,
   endQuote,
-  isHexStake,
   MAX_STAKE_DAYS,
   newTShares,
   takerOf,
 } from "../lib/stake-actions";
 import {
+  canMint,
   type OwnStake,
   useCommunisMints,
   useHexToday,
   useMintable,
-  useSupply,
+  useSupplyQuery,
   useWalletStaking,
 } from "../lib/stake-query";
 import {
   type ChainStaking,
+  type CommunisStake,
   hexDate,
   type IcosaStake,
   icosaTerm,
@@ -32,7 +33,7 @@ import {
   unlockDay,
 } from "../lib/stakes";
 import { parseAmount, type TokenBalance, toWhole } from "../lib/transfer";
-import type { ChainSnapshot, PriceOf } from "../lib/valuation";
+import { type ChainSnapshot, type PriceOf, tokensOn } from "../lib/valuation";
 import { AmountField } from "./amount-field";
 import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
@@ -47,6 +48,48 @@ const ICOSA_KINDS: Record<string, IcosaStake["kind"]> = {
   HDRN: "hdrn",
   ICSA: "icsa",
 };
+
+const THOUSANDS_SPACE = /^\d{1,3}(?:[\s\u00a0\u202f]\d{3})+$/;
+const THOUSANDS_COMMA = /^\d{1,3}(?:,\d{3})+$/;
+
+/**
+ * Parses a whole number of HEX stake days, accepting only whole digits or valid thousands grouping
+ * with whitespace (or `,` when `,` is not the locale's decimal separator). Rejects decimals like `36.5` or `1,5`.
+ */
+export function parseStakeDays(raw: string, decimal = "."): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  let digits: string;
+  if (/^\d+$/.test(trimmed)) {
+    digits = trimmed;
+  } else if (
+    THOUSANDS_SPACE.test(trimmed) ||
+    (decimal !== "," && THOUSANDS_COMMA.test(trimmed))
+  ) {
+    digits = trimmed.replace(/[\s\u00a0\u202f,]/g, "");
+  } else {
+    return undefined;
+  }
+  const value = Number(digits);
+  return Number.isSafeInteger(value) ? value : undefined;
+}
+
+/** Canonical ERC-20 decimals for a staked token on a chain, independent of current wallet balance. */
+export function stakeTokenDecimals(
+  chainId: number,
+  symbol: string,
+): number | undefined {
+  return tokensOn(chainId).find((token) => token.symbol === symbol)?.decimals;
+}
+
+/** Exact 12-decimal check for whether a partial COM withdrawal drops the remaining stake below `needed`. */
+export function communisFallsBelow(
+  stake: Pick<CommunisStake, "staked" | "needed">,
+  taken: bigint,
+): boolean {
+  const left = stake.staked - taken;
+  return left > 0n && left < stake.needed;
+}
 
 /** When a new stake can end, and what ending it sooner costs. */
 function StakeTerms({
@@ -190,6 +233,10 @@ export function StakePanel({
   const amountField = useRef<HTMLInputElement>(null);
   const daysField = useRef<HTMLInputElement>(null);
   const [chosenChain, setChosenChain] = useState(balances[0]?.chainId);
+  if (chosenChain === undefined && balances[0]) {
+    setChosenChain(balances[0].chainId);
+  }
+  const submittedDecimals = useRef<number>(undefined);
   const [amount, setAmount] = useState("");
   const [days, setDays] = useState("");
   const [asHsi, setAsHsi] = useState(false);
@@ -202,18 +249,33 @@ export function StakePanel({
 
   const isHex = symbol === "HEX";
   const icosaKind = ICOSA_KINDS[symbol];
+  // Strictly match chosenChain so emptying it never silently falls back to another chain.
   const held =
-    balances.find(({ chainId }) => chainId === chosenChain) ?? balances[0];
+    chosenChain === undefined
+      ? undefined
+      : balances.find(({ chainId }) => chainId === chosenChain);
   const readFrom = held?.chainId ?? 1;
-  const { shareRate, today } = useHexToday(readFrom, isHex && !!held);
+  const hexToday = useHexToday(readFrom, isHex && !!held);
+  const { shareRate, today } = hexToday;
   const staking = useWalletStaking(account, readFrom, !isHex && !!held);
-  const supply = useSupply(readFrom, symbol);
+  const supplyQuery = useSupplyQuery(readFrom, held ? symbol : "");
+  const supply = supplyQuery.data;
 
   if (sent?.request.type === "stake") {
-    const { chainId, amount: staked, days: term } = sent.request;
+    const {
+      chainId,
+      symbol: sentSymbol,
+      amount: staked,
+      days: term,
+    } = sent.request;
+    const sentDecimals =
+      stakeTokenDecimals(chainId, sentSymbol) ??
+      submittedDecimals.current ??
+      held?.decimals ??
+      8;
     const text = tokens({
-      symbol,
-      amount: toWhole(staked, held?.decimals ?? 8),
+      symbol: sentSymbol,
+      amount: toWhole(staked, sentDecimals),
     });
     return (
       <TransactionStatus
@@ -222,7 +284,10 @@ export function StakePanel({
         isSuccess={isSuccess}
         error={error}
         done={t("stakeStarted")}
-        onDone={onDone}
+        onDone={() => {
+          reset();
+          onDone();
+        }}
       >
         <span className="sent-detail">
           {term
@@ -243,10 +308,24 @@ export function StakePanel({
   const existing =
     icosaKind && wallet?.icosa.find(({ kind }) => kind === icosaKind);
   const value = parseAmount(amount, decimals);
-  const term = /^\d+$/.test(days) ? Number(days) : 0;
+  const term = parseStakeDays(days, fmt.decimal) ?? 0;
   const validTerm = !isHex || (term >= 1 && term <= MAX_STAKE_DAYS);
   // Without its terms, nobody could tell what they agree to.
-  const known = isHex || (wallet && chain && (!icosaKind || supply));
+  const known = isHex
+    ? shareRate !== undefined && shareRate > 0n && today !== undefined
+    : Boolean(wallet && chain && (!icosaKind || supply !== undefined));
+  const termsError = isHex
+    ? hexToday.isError && !known
+    : staking.isError ||
+      (Boolean(icosaKind) && supplyQuery.isError && supply === undefined);
+  const retryTerms = () => {
+    if (isHex) {
+      hexToday.refetch();
+    } else {
+      if (staking.isError) staking.refetch();
+      if (icosaKind && supplyQuery.isError) supplyQuery.refetch();
+    }
+  };
   const change = () => {
     setRefused({});
     reset();
@@ -278,10 +357,13 @@ export function StakePanel({
         setRefused({ amount: amountError, days: daysError });
         if (amountError) amountField.current?.focus();
         else if (daysError) daysField.current?.focus();
-        else if (value) mutate(request(value));
+        else if (value) {
+          submittedDecimals.current = decimals;
+          mutate(request(value));
+        }
       }}
     >
-      {balances.length > 1 && (
+      {balances.length > 1 ? (
         <SegmentedControl
           label={t("network")}
           options={balances.map((one) => ({
@@ -295,6 +377,13 @@ export function StakePanel({
             change();
           }}
         />
+      ) : (
+        <dl className="stake-result">
+          <div className="stake-fact">
+            <dt>{t("network")}</dt>
+            <dd>{chainName(chainId)}</dd>
+          </div>
+        </dl>
       )}
       <fieldset className="send-fields" disabled={isPending}>
         <AmountField
@@ -332,7 +421,7 @@ export function StakePanel({
               aria-invalid={!!refused.days}
               aria-describedby={refused.days && `${id}-days-error`}
               onChange={({ target }) => {
-                setDays(target.value.replace(/[\s,.]/g, ""));
+                setDays(target.value);
                 change();
               }}
             />
@@ -360,15 +449,19 @@ export function StakePanel({
         />
       )}
       {asHsi && <p className="stake-summary">{t("hsiNote")}</p>}
-      {isHex && value && validTerm && shareRate && today !== undefined && (
-        <HexTerms
-          amount={value}
-          days={term}
-          shareRate={shareRate}
-          today={today}
-        />
-      )}
-      {icosaKind && value && supply && wallet && chain && (
+      {isHex &&
+        value &&
+        validTerm &&
+        shareRate !== undefined &&
+        today !== undefined && (
+          <HexTerms
+            amount={value}
+            days={term}
+            shareRate={shareRate}
+            today={today}
+          />
+        )}
+      {icosaKind && value && supply !== undefined && wallet && chain && (
         <IcosaTerms
           symbol={symbol}
           amount={value}
@@ -384,13 +477,13 @@ export function StakePanel({
         <p className="pairing-hint">{t("stakeTwice", { name: taker })}</p>
       )}
       <ActionError error={error} />
-      {staking.isError && (
+      {termsError && (
         <p className="wallet-error" role="alert">
           {t("termsFailed")}{" "}
           <button
             type="button"
             className="portfolio-retry"
-            onClick={staking.refetch}
+            onClick={retryTerms}
           >
             {t("tryAgain")}
           </button>
@@ -479,12 +572,20 @@ function EndResult({
 function EndWarnings({
   chosen: { stake },
   quote,
+  taken,
   unminted,
+  unmintedFailed,
+  onRetryUnminted,
 }: {
   chosen: OwnStake;
   quote: EndQuote;
-  /** What it can still mint. Missing when that couldn't be read. */
-  unminted: StakeAmount[] | undefined;
+  /** Exact withdrawal amount in base units for stakes that can be ended in part. */
+  taken?: bigint;
+  /** Known unminted amounts (shown even if another mint query failed). */
+  unminted: StakeAmount[];
+  /** Whether any relevant mint check failed to load. */
+  unmintedFailed: boolean;
+  onRetryUnminted?: () => void;
 }) {
   const t = useTranslate();
   const tokens = useTokens();
@@ -495,27 +596,48 @@ function EndWarnings({
   if (stake.kind === "nft") warnings.push(t("endNft"));
   if (stake.kind === "communis") {
     warnings.push(t("endCommunis"));
-    const left = toWhole(stake.raw.staked, 12) - (quote.staked?.amount ?? 0);
-    const needed = toWhole(stake.raw.needed, 12);
     if (stake.earned[0])
       warnings.push(
         t("communisClaimFirst", { amount: tokens(stake.earned[0]) }),
       );
-    else if (left > 0 && left < needed)
+    if (communisFallsBelow(stake.raw, taken ?? stake.raw.staked))
       warnings.push(
         t("communisBelow", {
-          amount: tokens({ symbol: "COM", amount: needed }),
+          amount: tokens({
+            symbol: "COM",
+            amount: toWhole(stake.raw.needed, 12),
+          }),
         }),
       );
   }
-  if (!unminted) warnings.push(t("endUnmintedUnknown"));
-  for (const one of unminted ?? [])
+  for (const one of unminted)
     warnings.push(t("endUnminted", { amount: tokens(one) }));
-  return warnings.map((text) => (
-    <p key={text} className="stake-warning">
-      {text}
-    </p>
-  ));
+  return (
+    <>
+      {warnings.map((text) => (
+        <p key={text} className="stake-warning">
+          {text}
+        </p>
+      ))}
+      {unmintedFailed && (
+        <p className="stake-warning">
+          {t("endUnmintedUnknown")}
+          {onRetryUnminted && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="portfolio-retry"
+                onClick={onRetryUnminted}
+              >
+                {t("tryAgain")}
+              </button>
+            </>
+          )}
+        </p>
+      )}
+    </>
+  );
 }
 
 /** The ones that can be ended in part, in their token's smallest unit. */
@@ -529,16 +651,21 @@ const partOf = (stake: Stake) =>
 /** Shows what ending a stake pays and costs before asking the wallet to end it. */
 export function EndPanel({
   account,
+  sender,
+  readOnly = false,
   chosen,
   own,
   priceOf,
   onDone,
 }: {
   account: Address;
+  /** Connected wallet allowed to sign; omitted in preview/read-only mode. */
+  sender?: Address;
+  readOnly?: boolean;
   chosen: OwnStake;
   own: ChainSnapshot[];
   priceOf: PriceOf;
-  onDone: () => void;
+  onDone: (ended?: boolean) => void;
 }) {
   const t = useTranslate();
   const tokens = useTokens();
@@ -559,32 +686,56 @@ export function EndPanel({
   const [undoing, setUndoing] = useState<"repay" | "unwrap" | undefined>(
     blocked,
   );
+  // Tracks a completed prerequisite action while ["stakes"] is still refetching so it isn't re-enabled.
+  const [undone, setUndone] = useState<"repay" | "unwrap">();
+  if (undone && blocked !== undone) {
+    setUndone(undefined);
+  }
   const [refused, setRefused] = useState<MessageKey>();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
-    useStakeAction(account);
-  const hexOnly = isHexStake(stake) ? [chosen] : [];
-  const mintable = useMintable(account, hexOnly);
-  const communis = useCommunisMints(account, hexOnly);
+    useStakeAction(readOnly ? undefined : (sender ?? account));
+  const needsMintable = canMint(chosen);
+  const needsCommunis = stake.kind === "hex";
+  const mintable = useMintable(
+    needsMintable ? account : undefined,
+    needsMintable ? [chosen] : [],
+  );
+  const communis = useCommunisMints(
+    needsCommunis ? account : undefined,
+    needsCommunis ? [chosen] : [],
+  );
 
   if (sent?.request.type === "end") {
-    const { stake: ended, amount: taken } = sent.request;
+    const { chainId: sentChainId, stake: ended, amount: taken } = sent.request;
+    const endedPart = partOf(ended);
+    const isFullEnd =
+      !endedPart || taken === undefined || taken >= endedPart.whole;
     const { returned } = endQuote(
       ended,
       chain,
-      taken === undefined ? undefined : toWhole(taken, part?.decimals ?? 0),
+      taken === undefined
+        ? undefined
+        : toWhole(taken, endedPart?.decimals ?? 0),
     );
     return (
       <TransactionStatus
-        chainId={chainId}
+        chainId={sentChainId}
         hash={sent.hash}
         isSuccess={isSuccess}
         error={error}
         done={t("stakeFinished")}
-        onDone={onDone}
+        onDone={() => {
+          reset();
+          onDone(isFullEnd);
+        }}
       >
         <span className="sent-detail">{returned.map(tokens).join(" + ")}</span>
       </TransactionStatus>
     );
+  }
+
+  if (stake.kind === "hsi" && undone && blocked === undone) {
+    return <p className="drawer-note">{t("loading")}</p>;
   }
 
   const how = undoing ?? blocked;
@@ -592,11 +743,16 @@ export function EndPanel({
     return (
       <HsiPanel
         account={account}
+        sender={sender}
+        readOnly={readOnly}
         chosen={{ stake, chain }}
         how={how}
         own={own}
         priceOf={priceOf}
-        onDone={() => setUndoing(undefined)}
+        onDone={(completed) => {
+          if (completed) setUndone(how);
+          setUndoing(undefined);
+        }}
       />
     );
 
@@ -608,21 +764,27 @@ export function EndPanel({
       : value > part.whole
         ? "amountTooMuch"
         : undefined);
+  const taken = part ? (problem ? 0n : (value ?? 0n)) : undefined;
   const quote = endQuote(
     stake,
     chain,
     part && (problem ? 0 : toWhole(value ?? 0n, part.decimals)),
   );
-  const checked = !mintable.isPending && !communis.isPending;
-  const hdrn = mintable.data?.get(stake.key);
-  const com = communis.data?.get(stake.key);
-  const unminted =
-    mintable.data && communis.data
-      ? [
-          ...(com ? [{ symbol: "COM", amount: toWhole(com.amount, 12) }] : []),
-          ...(hdrn ? [{ symbol: "HDRN", amount: hdrn }] : []),
-        ]
-      : undefined;
+  const checked =
+    (!needsMintable || !mintable.isPending) &&
+    (!needsCommunis || !communis.isPending);
+  const hdrn = needsMintable ? mintable.data?.get(stake.key) : undefined;
+  const com = needsCommunis ? communis.data?.get(stake.key) : undefined;
+  const unminted: StakeAmount[] = [
+    ...(com ? [{ symbol: "COM", amount: toWhole(com.amount, 12) }] : []),
+    ...(hdrn ? [{ symbol: "HDRN", amount: hdrn }] : []),
+  ];
+  const unmintedFailed =
+    (needsMintable && !mintable.data) || (needsCommunis && !communis.data);
+  const retryUnminted = () => {
+    if (needsMintable && !mintable.data) mintable.refetch();
+    if (needsCommunis && !communis.data) communis.refetch();
+  };
 
   return (
     <form
@@ -630,7 +792,7 @@ export function EndPanel({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (isPending || !checked) return;
+        if (readOnly || isPending || !checked) return;
         setRefused(problem);
         if (problem) field.current?.focus();
         else mutate({ type: "end", chainId, stake, amount: value });
@@ -664,7 +826,14 @@ export function EndPanel({
       )}
       <EndResult chainId={chainId} quote={quote} priceOf={priceOf} />
       {checked && (
-        <EndWarnings chosen={chosen} quote={quote} unminted={unminted} />
+        <EndWarnings
+          chosen={chosen}
+          quote={quote}
+          taken={taken}
+          unminted={unminted}
+          unmintedFailed={unmintedFailed}
+          onRetryUnminted={retryUnminted}
+        />
       )}
       <ActionError error={error} />
       <GasNote chainId={chainId} own={own} />
@@ -672,7 +841,7 @@ export function EndPanel({
         type="submit"
         className="wallet-action"
         // Not before it is known what else ending it gives up.
-        disabled={isPending || !checked}
+        disabled={readOnly || isPending || !checked}
       >
         {isPending ? waitingFor() : t("endStake")}
       </button>

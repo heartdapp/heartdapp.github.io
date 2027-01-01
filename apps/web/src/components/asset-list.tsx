@@ -83,7 +83,15 @@ export function AssetList({
       <FloatingDrawer
         open={open}
         onOpenChange={setOpen}
-        returnFocus={() => row.current?.focus({ preventScroll: true })}
+        returnFocus={() => {
+          const next = row.current?.isConnected
+            ? row.current
+            : (document.querySelector<HTMLElement>(".assets button") ??
+              document.querySelector<HTMLElement>(".portfolio-open") ??
+              document.querySelector<HTMLElement>(".portfolio-action") ??
+              document.querySelector<HTMLElement>(".connect-button"));
+          next?.focus({ preventScroll: true });
+        }}
       >
         {shown?.staked && (
           <StakedScreens

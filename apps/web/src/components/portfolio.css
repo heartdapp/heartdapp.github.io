@@ -4,6 +4,12 @@
   --bar: 1.125rem;
   --other: light-dark(#a9a9ae, #6b6b70);
   --track: light-dark(#0000000f, #ffffff12);
+  --portfolio-hover: light-dark(#ececec, #26272a);
+  --tooltip-border: light-dark(#0000001f, #ffffff24);
+  --tooltip-bg: light-dark(#ffffff, #232428);
+  --action-bg: light-dark(#0000000f, #ffffff12);
+  --action-hover: light-dark(#0000001a, #ffffff1f);
+  --demo-link: light-dark(#6f5d00, var(--gold));
   position: relative;
   box-sizing: border-box;
   padding: 1.25rem;
@@ -45,7 +51,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .portfolio:has(:is(.portfolio-open, .portfolio-segment):hover) {
-    background: light-dark(#ececec, #26272a);
+    background: var(--portfolio-hover);
   }
 }
 .portfolio-header {
@@ -149,9 +155,9 @@
   display: grid;
   width: max-content;
   padding: 0.5rem 0.75rem;
-  border: 1px solid light-dark(#0000001f, #ffffff24);
+  border: 1px solid var(--tooltip-border);
   border-radius: 0.625rem;
-  background: light-dark(#ffffff, #232428);
+  background: var(--tooltip-bg);
   box-shadow: 0 4px 16px #00000029;
   color: var(--text-muted);
   font-size: 0.8125rem;
@@ -242,7 +248,7 @@
   padding: 0 1rem;
   border: 0;
   border-radius: 999px;
-  background: light-dark(#0000000f, #ffffff12);
+  background: var(--action-bg);
   color: CanvasText;
   font: inherit;
   font-weight: 500;
@@ -266,7 +272,7 @@
   border: 0;
   border-radius: 999px;
   background: none;
-  color: light-dark(#6f5d00, var(--gold));
+  color: var(--demo-link);
   font: inherit;
   font-weight: 500;
   text-decoration-line: underline;
@@ -285,7 +291,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .portfolio-action:hover {
-    background: light-dark(#0000001a, #ffffff1f);
+    background: var(--action-hover);
   }
   .portfolio-action-primary:hover {
     background: CanvasText;
@@ -358,7 +364,45 @@
 }
 @media (forced-colors: active) {
   .portfolio-segment,
-  .portfolio-dot {
+  .portfolio-dot,
+  .breakdown-meter span {
     forced-color-adjust: none;
+  }
+}
+@supports not (color: light-dark(white, black)) {
+  .portfolio {
+    --text-muted: #666666;
+    --other: #a9a9ae;
+    --track: #0000000f;
+    --portfolio-hover: #ececec;
+    --tooltip-border: #0000001f;
+    --tooltip-bg: #ffffff;
+    --action-bg: #0000000f;
+    --action-hover: #0000001a;
+    --demo-link: #6f5d00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .portfolio {
+      --text-muted: #9c9c9c;
+      --other: #6b6b70;
+      --track: #ffffff12;
+      --portfolio-hover: #26272a;
+      --tooltip-border: #ffffff24;
+      --tooltip-bg: #232428;
+      --action-bg: #ffffff12;
+      --action-hover: #ffffff1f;
+      --demo-link: var(--gold);
+    }
+  }
+  :root[data-theme="dark"] .portfolio {
+    --text-muted: #9c9c9c;
+    --other: #6b6b70;
+    --track: #ffffff12;
+    --portfolio-hover: #26272a;
+    --tooltip-border: #ffffff24;
+    --tooltip-bg: #232428;
+    --action-bg: #ffffff12;
+    --action-hover: #ffffff1f;
+    --demo-link: var(--gold);
   }
 }

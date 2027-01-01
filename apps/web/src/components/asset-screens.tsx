@@ -10,11 +10,12 @@ import { usePoolShares } from "../lib/stake-query";
 import { STAKEABLE, type Stake } from "../lib/stakes";
 import { isTraded, type SwapDraft } from "../lib/swap";
 import { balancesOf, chainsOf } from "../lib/transfer";
-import type {
-  ChainSnapshot,
-  Holding,
-  PriceOf,
-  WalletPart,
+import {
+  type ChainSnapshot,
+  type Holding,
+  isBridged,
+  type PriceOf,
+  type WalletPart,
 } from "../lib/valuation";
 import { canSend } from "../lib/wallet";
 import { type AssetAction, AssetActions, AssetPanel } from "./asset-panel";
@@ -80,12 +81,20 @@ export function AssetScreens({
   const { push, back } = screens;
   const [draft, setDraft] = useState<SendDraft>({ recipient: "" });
   const [swap, setSwap] = useState<SwapDraft>({});
+  const [lastConnected, setLastConnected] = useState(connected);
+  if (connected !== lastConnected) {
+    setLastConnected(connected);
+    setDraft({ recipient: "" });
+    setSwap({});
+  }
   const { symbol } = asset;
   const sends = canSend(useConfig());
   const sendable = balancesOf(own, symbol);
   const isStakeable = STAKEABLE.has(symbol);
   // The bridge's copies can't be staked.
-  const stakeable = sendable.filter((held) => held.symbol === symbol);
+  const stakeable = sendable.filter(
+    (held) => held.symbol === symbol && !isBridged(held.chainId, held.symbol),
+  );
   const wrapping = wrapChain(symbol);
   const isCoin = wrapping?.symbol === symbol;
   const { coin, token } = wrapping
@@ -93,7 +102,14 @@ export function AssetScreens({
     : { coin: 0n, token: 0n };
   const loaded = own.length === portfolioChains.length;
   const pools = usePoolShares(symbol, parts);
-  const [pool, setPool] = useState<Stake>();
+  const [openedPool, setOpenedPool] = useState<Stake>();
+  const livePool = openedPool
+    ? pools.find(({ key }) => key === openedPool.key)
+    : undefined;
+  if (livePool && livePool !== openedPool) {
+    setOpenedPool(livePool);
+  }
+  const pool = livePool ?? openedPool;
 
   const swappable = sendable.find(isTraded);
   const bridgeable = sendable.find((held) =>
@@ -150,7 +166,11 @@ export function AssetScreens({
         openSend({ from: bridgeable, to: otherChain(bridgeable.chainId) }),
       "bridgeNone",
     ),
-    { label: "receive", onClick: () => push("receive") },
+    {
+      label: "receive",
+      onClick: accounts.length > 0 ? () => push("receive") : undefined,
+      whyNot: accounts.length === 0 ? "sendConnect" : undefined,
+    },
     ...(wrapping
       ? [
           taking(
@@ -181,7 +201,7 @@ export function AssetScreens({
                 parts={parts}
                 pools={pools}
                 onPool={(one) => {
-                  setPool(one);
+                  setOpenedPool(one);
                   push("pool");
                 }}
               >
@@ -191,38 +211,41 @@ export function AssetScreens({
           case "pool":
             return pool && <StakeDetail stake={pool} priceOf={priceOf} />;
           case "stake":
-            return (
-              connected && (
-                <StakePanel
-                  account={connected}
-                  symbol={symbol}
-                  held={stakeable}
-                  own={own}
-                  priceOf={priceOf}
-                  onDone={back}
-                />
-              )
+            return connected ? (
+              <StakePanel
+                key={connected}
+                account={connected}
+                symbol={symbol}
+                held={stakeable}
+                own={own}
+                priceOf={priceOf}
+                onDone={back}
+              />
+            ) : (
+              <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "swap":
-            return (
-              connected && (
-                <SwapPanel
-                  account={connected}
-                  own={own}
-                  priceOf={priceOf}
-                  draft={swap}
-                  onDraft={setSwap}
-                  onFrom={() => push("swapFrom")}
-                  onTo={() => push("swapTo")}
-                  onSlippage={() => push("slippage")}
-                  onDone={back}
-                />
-              )
+            return connected ? (
+              <SwapPanel
+                key={connected}
+                account={connected}
+                own={own}
+                priceOf={priceOf}
+                draft={swap}
+                onDraft={setSwap}
+                onFrom={() => push("swapFrom")}
+                onTo={() => push("swapTo")}
+                onSlippage={() => push("slippage")}
+                onDone={back}
+              />
+            ) : (
+              <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "swapFrom":
           case "swapTo":
-            return (
+            return connected ? (
               <SwapTokenPanel
+                key={connected}
                 side={screen === "swapFrom" ? "from" : "to"}
                 own={own}
                 priceOf={priceOf}
@@ -230,12 +253,15 @@ export function AssetScreens({
                 onDraft={setSwap}
                 onDone={back}
               />
+            ) : (
+              <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "slippage":
             return <SlippagePanel />;
           case "send":
             return connected ? (
               <SendPanel
+                key={connected}
                 from={connected}
                 sendable={sendable}
                 own={own}
@@ -250,40 +276,49 @@ export function AssetScreens({
               <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "from":
-            return (
+            return connected ? (
               <SendFromPanel
+                key={connected}
                 sendable={sendable}
                 draft={draft}
                 onDraft={setDraft}
                 onDone={back}
               />
+            ) : (
+              <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "to":
-            return (
-              connected && (
-                <SendToPanel
-                  from={connected}
-                  sendable={sendable}
-                  draft={draft}
-                  onDraft={setDraft}
-                  onScan={() => push("scan")}
-                  onDone={back}
-                />
-              )
+            return connected ? (
+              <SendToPanel
+                key={connected}
+                from={connected}
+                sendable={sendable}
+                draft={draft}
+                onDraft={setDraft}
+                onScan={() => push("scan")}
+                onDone={back}
+              />
+            ) : (
+              <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "receive":
-            return (
+            return accounts.length > 0 ? (
               <ReceivePanel
+                key={connected ?? accounts[0]}
                 symbol={symbol}
                 networks={chainsOf(symbol).map(({ name }) => name)}
                 accounts={accounts}
               />
+            ) : (
+              <p className="drawer-note">{t("sendConnect")}</p>
             );
           case "wrap":
-            return (
-              connected &&
+            return !connected ? (
+              <p className="drawer-note">{t("sendConnect")}</p>
+            ) : (
               wrapping && (
                 <WrapPanel
+                  key={connected}
                   account={connected}
                   chain={wrapping}
                   first={isCoin ? "wrap" : "unwrap"}
@@ -297,7 +332,7 @@ export function AssetScreens({
             return (
               <ScanPanel
                 onScan={(scanned) => {
-                  setDraft({ ...draft, recipient: scanned });
+                  setDraft((current) => ({ ...current, recipient: scanned }));
                   back();
                 }}
               />

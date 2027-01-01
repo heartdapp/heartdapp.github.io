@@ -118,6 +118,51 @@ describe("HTTP error envelope boundaries", () => {
     try { await expect(pool.request({ method: "eth_getBalance", params: ["0x1", "latest"] })).rejects.toThrow(); }
     finally { pool.close(); }
   });
+
+  test.each([
+    ["wrong numeric id on result", (id: number) => ({ jsonrpc: "2.0", id: id + 1, result: "0xbad" })],
+    ["null id on result", () => ({ jsonrpc: "2.0", id: null, result: "0xbad" })],
+    ["missing id on result", () => ({ jsonrpc: "2.0", result: "0xbad" })],
+    ["mismatched id on terminal error", (id: number) => ({ jsonrpc: "2.0", id: id + 1, error: { code: -32602, message: "execution reverted" } })],
+  ])("G3-6: rejects %s and fails over to a healthy endpoint without caching", async (_name, makeBad) => {
+    const seen: string[] = [];
+    const pool = ethereum({
+      ...quiet,
+      endpoints: ["https://desync.example", "https://good.example"],
+      verifyIdentity: false,
+      retryCount: 1,
+      cache: { refreshInterval: false },
+      fetchFn: async (input, init) => {
+        const host = new URL(String(input)).host;
+        seen.push(host);
+        const { id } = JSON.parse(String(init?.body)) as { id: number };
+        if (host === "desync.example") return Response.json(makeBad(id));
+        return Response.json({ jsonrpc: "2.0", id, result: "0x2a" });
+      },
+    });
+    try {
+      await expect(pool.request({ method: "eth_getBalance", params: ["0x0000000000000000000000000000000000000001", "latest"] }))
+        .resolves.toBe("0x2a");
+      expect(seen).toEqual(["desync.example", "good.example"]);
+    } finally {
+      pool.close();
+    }
+  });
+
+  test("G3-6: error envelope with id: null still surfaces the RPC error", async () => {
+    const pool = ethereum({
+      ...quiet,
+      endpoints: ["https://parse-err.example"],
+      verifyIdentity: false,
+      retryCount: 0,
+      fetchFn: async () => Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }),
+    });
+    try {
+      await expect(pool.request({ method: "eth_blockNumber" })).rejects.toThrow("Parse error");
+    } finally {
+      pool.close();
+    }
+  });
 });
 
 

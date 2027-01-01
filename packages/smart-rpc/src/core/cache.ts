@@ -205,7 +205,7 @@ export interface CacheLogFetch {
   /** True when a latest-derived numeric fetch requires a pinned, known head. */
   pinRequired: boolean;
   /** Merge a complete successful response and answer the original query, or return undefined to use its fallback. */
-  complete: (result: unknown) => unknown | undefined;
+  complete: (result: unknown, block?: number | undefined) => unknown | undefined;
 }
 
 export interface CacheMiss {
@@ -237,6 +237,8 @@ export interface CacheLookupContext {
   now: number;
   /** Newest trusted head, when the pool has one. */
   head: { block: number; ageMs: number; external?: boolean | undefined } | undefined;
+  /** Lowest fresh trusted head across servable endpoints, captured at request start. */
+  held?: number | undefined;
 }
 
 /** A background read's answer and the block it was pinned to. */
@@ -256,6 +258,8 @@ export interface CacheReadOptions {
 export interface CacheSource {
   now: () => number;
   head: (method: string) => { block: number; ageMs: number; external?: boolean | undefined } | undefined;
+  /** Highest fresh trusted head held by a servable endpoint for `method` (excluding external-only heads). */
+  pinnedHead?: ((method: string) => number | undefined) | undefined;
   /** The block every endpoint that may serve `method` is known to hold. */
   held: (method: string) => number | undefined;
   active: () => boolean;
@@ -417,22 +421,28 @@ export class ReadCache {
 
     this.#misses += 1;
     const generation = this.#generation;
-    const fillContext = isReader && plan.kind !== "logs"
-      ? { now, head: this.#readRequestHead(method, context, supplied) }
-      : supplied;
+    const startedHeld = plan.kind === "logs" ? undefined : source?.held(plan.method);
+    const fillContext: CacheLookupContext | undefined =
+      plan.kind === "logs"
+        ? supplied
+        : isReader
+          ? { now, head: this.#readRequestHead(method, context, supplied), held: startedHeld }
+          : supplied !== undefined
+            ? { ...supplied, held: supplied.held ?? startedHeld }
+            : undefined;
     const miss: CacheMiss = {
       hit: false,
       fill: (result: unknown, block: number | undefined): void => {
         if (generation !== this.#generation || this.#closed) return;
         if (plan.kind === "logs") {
-          if (log && !log.hit) this.#fillLog(plan, log.fetch, result, block, now);
+          if (log && !log.hit) this.#fillLog(plan, log.fetch, result, block, now, fillContext);
         } else {
-          this.#fill(plan, result, block, fillContext);
+          this.#fill(plan, result, block, fillContext, now, startedHeld);
         }
       },
       ...(this.#policy.plan === undefined ? { coalesceKey: plan.key } : {}),
     };
-    if (plan.kind === "logs" && log && !log.hit) miss.fetch = this.#logFetch(plan, log.fetch, now);
+    if (plan.kind === "logs" && log && !log.hit) miss.fetch = this.#logFetch(plan, log.fetch, now, fillContext);
     return miss;
   }
 
@@ -527,30 +537,44 @@ export class ReadCache {
     });
   }
 
-  #logFetch(plan: CachePlan, fetch: LogIndexFetch, now: number): CacheLogFetch {
+  #logFetch(
+    plan: CachePlan,
+    fetch: LogIndexFetch,
+    now: number,
+    context: CacheLookupContext | undefined,
+  ): CacheLogFetch {
     const logPlan = plan.log!;
     const logIndex = this.#logIndex!;
     const logSupport = this.#logSupport!;
+    const pinRequired = logPlan.from === "latest" || logPlan.to === "latest";
     return {
       params: fetch.params,
       originalParams: plan.params,
-      pinRequired: logPlan.from === "latest" || logPlan.to === "latest",
-      complete: (result: unknown): unknown | undefined => {
-        const stored = this.#storeLogFetch(plan, fetch, result, now);
-        // A coalesced caller may have merged this range first. Serve its coverage instead of repeating the query.
-        const completed = logIndex.lookup(logPlan, {
-          head: logPlan.to === "latest" ? fetch.to : undefined,
-          now: this.#source?.now() ?? now,
-          maxStaleBlocks: this.#config.maxStaleBlocks,
-          maxAgeMs: this.#config.maxAgeMs,
-        });
-        if (completed?.hit) return completed.result;
-        // Eviction or the rolling window may discard part of a successful full-query fetch. Return that response
-        // directly instead of repeating the RPC. Partial tails and invalidated fills still require the fallback.
+      pinRequired,
+      complete: (result: unknown, block?: number | undefined): unknown | undefined => {
+        const provenBlock = pinRequired
+          ? block
+          : (block ?? this.#source?.held("eth_getLogs") ?? (this.#source === undefined ? context?.head?.block : undefined));
+        const canStore = provenBlock !== undefined && provenBlock >= fetch.to;
+        const stored = canStore ? this.#storeLogFetch(plan, fetch, result, now) : false;
+        if (stored) {
+          // A coalesced caller may have merged this range first. Serve its coverage instead of repeating the query.
+          const completed = logIndex.lookup(logPlan, {
+            head: logPlan.to === "latest" ? fetch.to : undefined,
+            now: this.#source?.now() ?? now,
+            maxStaleBlocks: this.#config.maxStaleBlocks,
+            maxAgeMs: this.#config.maxAgeMs,
+          });
+          if (completed?.hit) return completed.result;
+        }
+        // Eviction, the rolling window, or an unverified numeric head may prevent storing a full-query fetch.
+        // Return that complete response directly instead of repeating the RPC. Latest-derived unstored responses
+        // and partial tails must still fall back to the original query.
         const range = logSupport.resolveRange(logPlan, fetch.to);
-        return stored && range?.from === fetch.from && range.to === fetch.to
-          ? logSupport.completeResult(result, fetch.from, fetch.to, this.#config.copyResults)
-          : undefined;
+        if (range?.from === fetch.from && range.to === fetch.to && (stored || !pinRequired)) {
+          return logIndex.complete(result, fetch.from, fetch.to, fetch.key, fetch.filter);
+        }
+        return undefined;
       },
     };
   }
@@ -561,9 +585,14 @@ export class ReadCache {
     result: unknown,
     block: number | undefined,
     now: number,
+    context?: CacheLookupContext,
   ): void {
     if (plan.log?.from === "latest" && block !== fetch.from) return;
     if (plan.log?.to === "latest" && block !== fetch.to) return;
+    if (plan.log?.from !== "latest" && plan.log?.to !== "latest") {
+      const held = block ?? this.#source?.held("eth_getLogs") ?? (this.#source === undefined ? context?.head?.block : undefined);
+      if (held === undefined || held < fetch.to) return;
+    }
     this.#storeLogFetch(plan, fetch, result, now);
   }
 
@@ -656,13 +685,15 @@ export class ReadCache {
     result: unknown,
     block: number | undefined,
     context: CacheLookupContext | undefined,
+    startedNow?: number,
+    startedHeld?: number,
   ): void {
     if (this.#closed || result === null || result === undefined) return;
     // Fresh block-hash logs need a trusted observation head.
     if (plan.method === "eth_getLogs" && plan.kind === "latest" && !this.#head(plan.method, context)) return;
     // Pending inclusion is mutable even on a chain whose confirmed results are immutable.
     if (INCLUSION.has(plan.method) && blockOf(result) === null) return;
-    const now = this.#source?.now() ?? context?.now ?? Date.now();
+    const completionNow = this.#source?.now() ?? context?.now ?? Date.now();
     const stored = this.#store(result);
     if (!stored) return;
     if (plan.kind === "timed") {
@@ -671,7 +702,7 @@ export class ReadCache {
         kind: "timed",
         result: stored.result,
         block: this.#head(plan.method, context)?.block ?? -1,
-        at: now,
+        at: startedNow ?? context?.now ?? completionNow,
         bytes: stored.bytes,
       });
       return;
@@ -681,32 +712,35 @@ export class ReadCache {
         kind: "immutable",
         result: stored.result,
         block: this.#head(plan.method, context)?.block ?? -1,
-        at: now,
+        at: completionNow,
         bytes: stored.bytes,
       });
       return;
     }
     if (plan.kind === "number") {
       if (plan.block === undefined || plan.exact === undefined) return;
-      const held = this.#source?.held(plan.method) ?? context?.head?.block;
+      const held = this.#source?.held(plan.method) ?? context?.held ?? context?.head?.block;
       if (plan.guard && (held === undefined || held < plan.block)) return;
       this.#set(plan.exact, {
         kind: plan.immutable ? "immutable" : "number",
         result: stored.result,
         block: plan.immutable ? plan.block : (held ?? plan.block),
-        at: now,
+        at: completionNow,
         bytes: stored.bytes,
       });
       return;
     }
     const ownBlock = plan.method === "eth_getBlockByNumber" ? blockOf(result) : null;
-    const stamped = ownBlock ?? block ?? this.#source?.held(plan.method) ?? context?.head?.block;
+    const exact = ownBlock !== null || block !== undefined;
+    // Stamp unpinned "latest" fills with request-start values, never completion-time future heads/timestamps.
+    const stamped = ownBlock ?? block ?? (startedHeld !== undefined ? startedHeld : (context?.held ?? context?.head?.block));
+    const at = exact ? completionNow : (startedNow ?? context?.now ?? completionNow);
     this.#set(plan.key, {
       kind: "latest",
       result: stored.result,
       block: stamped,
-      exact: ownBlock !== null || block !== undefined,
-      at: now,
+      exact,
+      at,
       bytes: stored.bytes,
     });
   }
@@ -795,7 +829,8 @@ export class ReadCache {
       if (hot.refreshing || hot.pending) continue;
       if (hot.plan.kind === "logs") {
         if (hot.plan.log?.to !== "latest" || !source.ready(hot.plan.method)) continue;
-        const pending = this.#lookupLogs(hot.plan, source.now(), source.head("eth_getLogs")?.block);
+        const refreshHead = source.pinnedHead ? source.pinnedHead("eth_getLogs") : source.head("eth_getLogs")?.block;
+        const pending = this.#lookupLogs(hot.plan, source.now(), refreshHead);
         if (!pending || pending.hit) continue;
         started += 1;
         hot.refreshing = true;
@@ -845,11 +880,18 @@ export class ReadCache {
 
   async #read(source: CacheSource, plan: CachePlan, params: unknown): Promise<boolean> {
     const generation = this.#generation;
+    const startedNow = source.now();
+    const startedHeld = source.held(plan.method);
+    const started: CacheLookupContext = {
+      now: startedNow,
+      head: source.head(plan.method),
+      held: startedHeld,
+    };
     this.#refreshes += 1;
     source.emit({ type: "cache", method: plan.method, outcome: "refresh", stale: null });
     try {
       const read = await source.read(plan.method, params);
-      if (generation === this.#generation) this.#fill(plan, read.result, read.block, undefined);
+      if (generation === this.#generation) this.#fill(plan, read.result, read.block, started, startedNow, startedHeld);
       return generation === this.#generation;
     } catch {
       // A failed refresh leaves the previous, still-valid entry in place.
@@ -865,6 +907,7 @@ export class ReadCache {
         originalParams: plan.params,
         pinRequired: true,
       });
+      if (read.block === undefined || read.block < fetch.to) return false;
       return this.#storeLogFetch(plan, fetch, read.result, source.now());
     } catch {
       return false;
@@ -892,6 +935,15 @@ export class ReadCache {
       this.touch();
     }
     const previous = this.#entries.peek(key);
+    if (entry.kind === "latest" && previous?.kind === "latest") {
+      if (previous.block !== undefined && (entry.block === undefined || entry.block < previous.block)) {
+        return;
+      }
+      if (previous.block === entry.block) {
+        if (previous.exact && !entry.exact) return;
+        if (previous.exact === entry.exact && entry.at < previous.at) return;
+      }
+    }
     if (previous) this.#bytes -= previous.bytes;
     this.#entries.set(key, { ...entry, wallAt: entry.kind === "timed" ? Date.now() : 0 });
     this.#bytes += entry.bytes;

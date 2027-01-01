@@ -447,4 +447,81 @@ describe("pool rolling log cache", () => {
       client.close();
     }
   });
+
+  test("G2B-1: never merges clamped logs when a leading non-archive node is ahead or WS observeHead leads HTTP", async () => {
+    // 1) Non-archive node (head 103) leads archive node (head 101): archive node clamps toBlock to 101!
+    const fastHead = { value: 103 };
+    const slowHead = { value: 101 };
+    const clampedSlow = logsNode("slow-archive", slowHead, TABLE.filter((item) => (numericBlock(item.blockNumber) ?? 0) <= 101));
+    const leadingFull = logsNode("fast-full", fastHead, TABLE);
+    leadingFull.config.pinning = false;
+    // Also constrain fast-full to max 2 blocks so a 90..103 seed cannot route to fast-full and must NOT cache slow's clamped answer!
+    leadingFull.config.supportsRequest = ({ method, params }) => {
+      if (method !== "eth_getLogs" || !Array.isArray(params)) return true;
+      const sel = params[0] as Record<string, unknown>;
+      const from = numericBlock(sel.fromBlock);
+      const to = numericBlock(sel.toBlock);
+      return from === undefined || to === undefined || to - from + 1 <= 2;
+    };
+    const mixed = opened([clampedSlow.config, leadingFull.config], {
+      cache: { maxStaleBlocks: 0, refreshInterval: false },
+      isActive: () => false,
+      now: () => 0,
+    });
+    await mixed.probe();
+    await mixed.request({ method: "eth_getLogs", params: [filter(90)] });
+    // Slow archive node (head 101 < 103) must NOT have poisoned LogIndex up to 103.
+    expect(mixed.cacheStats().entries).toBe(0);
+    mixed.close();
+
+    // 2) WS observeHead advances to 103 while HTTP node still holds 100 (clamps to 100).
+    const httpHead = { value: 100 };
+    const httpTable = TABLE.filter((item) => (numericBlock(item.blockNumber) ?? 0) <= 100);
+    const httpNode = logsNode("http", httpHead, httpTable);
+    const wsPool = opened([httpNode.config], {
+      cache: { maxStaleBlocks: 0, refreshInterval: false, hotMinReads: 1 },
+      now: () => 0,
+    });
+    await wsPool.probe();
+    await expect(wsPool.request({ method: "eth_getLogs", params: [filter(90)] })).resolves.toEqual([
+      TABLE[1], TABLE[2], TABLE[0],
+    ]);
+    // WS observes 103 before HTTP catches up: neither background refresh nor foreground read may poison 101..103.
+    wsPool.observeHead({ number: 103 });
+    await settle();
+    await wsPool.request({ method: "eth_getLogs", params: [filter(90)] });
+    // Now HTTP catches up to 103 with real logs for 101..103.
+    httpHead.value = 103;
+    httpTable.push(...TABLE.filter((item) => (numericBlock(item.blockNumber) ?? 0) > 100));
+    await wsPool.probe();
+    await expect(wsPool.request({ method: "eth_getLogs", params: [filter(90)] })).resolves.toEqual([
+      TABLE[1], TABLE[2], TABLE[0], TABLE[4], TABLE[5], TABLE[3],
+    ]);
+    wsPool.close();
+  });
+
+  test("G2B-1: numeric eth_getLogs bars lagging endpoints and refuses to cache unverified ranges", async () => {
+    const laggingHead = { value: 99 };
+    const freshHead = { value: 103 };
+    const lagging = logsNode("lagging", laggingHead, TABLE.filter((item) => (numericBlock(item.blockNumber) ?? 0) <= 99));
+    lagging.config.weight = 100;
+    const fresh = logsNode("fresh", freshHead, TABLE);
+    const client = opened([lagging.config, fresh.config], { isActive: () => false, now: () => 0 });
+    await client.probe();
+    await expect(client.request({ method: "eth_getLogs", params: [filter(95, 103)] })).resolves.toEqual([
+      TABLE[1], TABLE[2], TABLE[0], TABLE[4], TABLE[5], TABLE[3],
+    ]);
+    expect(lagging.count("eth_getLogs")).toBe(0);
+    expect(fresh.count("eth_getLogs")).toBe(1);
+    expect(client.cacheStats().entries).toBe(1);
+    client.close();
+
+    // When all endpoints lag behind the requested numeric toBlock, do not cache clamped empty blocks.
+    const onlyLagging = logsNode("only-lagging", { value: 99 }, TABLE.filter((item) => (numericBlock(item.blockNumber) ?? 0) <= 99));
+    const laggingPool = opened([onlyLagging.config], { isActive: () => false, now: () => 0 });
+    await laggingPool.probe();
+    await expect(laggingPool.request({ method: "eth_getLogs", params: [filter(95, 103)] })).resolves.toEqual([TABLE[1]]);
+    expect(laggingPool.cacheStats().entries).toBe(0);
+    laggingPool.close();
+  });
 });

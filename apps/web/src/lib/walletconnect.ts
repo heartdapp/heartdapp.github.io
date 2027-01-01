@@ -9,10 +9,12 @@ import {
 import {
   type Address,
   getAddress,
+  isAddress,
   numberToHex,
   SwitchChainError,
   UserRejectedRequestError,
 } from "viem";
+import { isDeclined } from "./declined";
 import { WALLETCONNECT_METHODS } from "./wallet";
 
 // Set from the first pairing until disconnect. WalletConnect keeps the session itself in IndexedDB,
@@ -22,6 +24,7 @@ const SAVED_KEY = "heartdapp.wc-session";
 const CHAIN_STORAGE_KEY = "wc@2:ethereum_provider:/chainId";
 const NAMESPACE = "eip155";
 const DISCONNECT_TIMEOUT_MS = 2_000;
+const MAX_DISPLAY_URI_LENGTH = 2_048;
 const WALLETCONNECT_EVENTS = [
   "chainChanged",
   "accountsChanged",
@@ -96,6 +99,8 @@ export interface UniversalSigner {
         reason: { code: number; message: string },
       ) => Promise<void>;
     };
+    on?: (event: string, listener: (...args: unknown[]) => void) => void;
+    off?: (event: string, listener: (...args: unknown[]) => void) => void;
   };
   connect: (opts: {
     optionalNamespaces: Record<
@@ -110,6 +115,7 @@ export interface UniversalSigner {
     pairingTopic?: string;
   }) => Promise<SessionStruct | undefined>;
   disconnect: () => Promise<void>;
+  setDefaultChain?: (chain: string) => void;
   request: <T = unknown>(
     args: { method: string; params?: unknown[] | Record<string, unknown> },
     chain?: string,
@@ -138,6 +144,7 @@ export interface WalletConnectProvider {
   }) => Promise<void>;
   disconnect: () => Promise<void>;
   reset: () => void;
+  setChainId: (chainId: number) => void;
   request: <T = unknown>(args: {
     method: string;
     params?: unknown[] | Record<string, unknown>;
@@ -146,21 +153,103 @@ export interface WalletConnectProvider {
   removeListener: (event: string, listener: Listener) => WalletConnectProvider;
 }
 
-function parseAccount(account: string): { chainId?: number; address: string } {
-  if (!account.startsWith(`${NAMESPACE}:`)) return { address: account };
-  const [, chain, address = ""] = account.split(":");
-  const chainId = Number(chain);
-  return {
-    chainId: Number.isFinite(chainId) ? chainId : undefined,
-    address,
-  };
+function isValidChainId(id: number): boolean {
+  return Number.isSafeInteger(id) && id > 0;
 }
 
 function parseChainId(value: unknown): number {
-  if (typeof value === "number") return value;
+  if (typeof value === "number")
+    return isValidChainId(value) ? value : Number.NaN;
   if (typeof value !== "string") return Number.NaN;
-  if (value.startsWith(`${NAMESPACE}:`)) return Number(value.split(":")[1]);
-  return value.startsWith("0x") ? Number.parseInt(value, 16) : Number(value);
+  const trimmed = value.trim();
+  if (!trimmed) return Number.NaN;
+  if (trimmed.startsWith(`${NAMESPACE}:`)) {
+    const parts = trimmed.split(":");
+    if (parts.length !== 2 || !/^\d+$/.test(parts[1] ?? "")) return Number.NaN;
+    const id = Number(parts[1]);
+    return isValidChainId(id) ? id : Number.NaN;
+  }
+  if (/^0x[0-9a-f]+$/i.test(trimmed)) {
+    const id = Number.parseInt(trimmed, 16);
+    return isValidChainId(id) ? id : Number.NaN;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const id = Number(trimmed);
+    return isValidChainId(id) ? id : Number.NaN;
+  }
+  return Number.NaN;
+}
+
+function parseAccount(account: string): { chainId?: number; address?: string } {
+  const trimmed = account.trim();
+  if (!trimmed) return {};
+  if (trimmed.startsWith(`${NAMESPACE}:`)) {
+    const parts = trimmed.split(":");
+    if (parts.length !== 3) return {};
+    const chainId = parseChainId(parts[1]);
+    const address = parts[2] ?? "";
+    return {
+      chainId: isValidChainId(chainId) ? chainId : undefined,
+      address: isAddress(address) ? address : undefined,
+    };
+  }
+  return { address: isAddress(trimmed) ? trimmed : undefined };
+}
+
+function isValidDisplayUri(uri: unknown): uri is string {
+  return (
+    typeof uri === "string" &&
+    uri.startsWith("wc:") &&
+    uri.length <= MAX_DISPLAY_URI_LENGTH
+  );
+}
+
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+function isUnrecognizedChainError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current !== undefined && current !== null && !seen.has(current)) {
+    seen.add(current);
+    if (typeof current === "object") {
+      const code = (current as { code?: unknown }).code;
+      if (code === 4902) return true;
+      const { message, details, shortMessage } = current as {
+        message?: unknown;
+        details?: unknown;
+        shortMessage?: unknown;
+      };
+      for (const text of [details, shortMessage, message]) {
+        if (
+          typeof text === "string" &&
+          /(unrecognized chain|unknown chain|chain.*not.*added|not.*configured|try adding the chain|missing or invalid.*chainid)/i.test(
+            text,
+          )
+        ) {
+          return true;
+        }
+      }
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
+function deduplicateAddresses(addresses: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const address of addresses) {
+    if (!isAddress(address)) continue;
+    const lower = address.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    unique.push(address);
+  }
+  return unique;
 }
 
 /**
@@ -190,12 +279,17 @@ async function createEip1193Provider(
   };
 
   const applySession = (session: SessionStruct, preferredChainId?: number) => {
-    const rawAccounts = session.namespaces[NAMESPACE]?.accounts ?? [];
+    const rawAccounts = Object.entries(session.namespaces ?? {}).flatMap(
+      ([key, ns]) =>
+        key === NAMESPACE || key.startsWith(`${NAMESPACE}:`)
+          ? (ns?.accounts ?? [])
+          : [],
+    );
     const parsed = rawAccounts
       .map(parseAccount)
       .filter(
         (one): one is { chainId: number; address: string } =>
-          one.chainId !== undefined && one.address !== "",
+          one.chainId !== undefined && one.address !== undefined,
       );
     const chains = [...new Set(parsed.map((one) => one.chainId))];
     if (preferredChainId !== undefined && chains.includes(preferredChainId)) {
@@ -203,9 +297,10 @@ async function createEip1193Provider(
     } else if (chains[0] !== undefined) {
       chainId = chains[0];
     }
-    accounts = parsed
-      .filter((one) => one.chainId === chainId)
-      .map((one) => one.address);
+    accounts = deduplicateAddresses(
+      parsed.filter((one) => one.chainId === chainId).map((one) => one.address),
+    );
+    signer.setDefaultChain?.(`${NAMESPACE}:${chainId}`);
   };
 
   const reset = () => {
@@ -213,22 +308,57 @@ async function createEip1193Provider(
     chainId = defaultChainId;
   };
 
-  signer.on("display_uri", (uri) => emit("display_uri", uri));
+  const setChainId = (nextChainId: number) => {
+    if (!isValidChainId(nextChainId)) return;
+    chainId = nextChainId;
+    signer.setDefaultChain?.(`${NAMESPACE}:${chainId}`);
+    persistChainId();
+    emit("chainChanged", numberToHex(chainId));
+  };
+
+  signer.on("display_uri", (uri) => {
+    if (isValidDisplayUri(uri)) emit("display_uri", uri);
+  });
 
   signer.on("accountsChanged", (next) => {
     const list = Array.isArray(next) ? next : [next];
-    accounts = list
-      .filter((one): one is string => typeof one === "string")
-      .map((one) => parseAccount(one).address);
+    accounts = deduplicateAddresses(
+      list
+        .filter((one): one is string => typeof one === "string")
+        .map((one) => parseAccount(one).address)
+        .filter((one): one is string => one !== undefined),
+    );
     emit("accountsChanged", accounts);
   });
 
   signer.on("chainChanged", (next) => {
     const id = parseChainId(next);
-    if (!Number.isFinite(id)) return;
-    chainId = id;
-    persistChainId();
-    emit("chainChanged", numberToHex(chainId));
+    if (!isValidChainId(id)) return;
+    setChainId(id);
+  });
+
+  signer.on("session_update", (payload) => {
+    const namespaces = (
+      payload as { params?: { namespaces?: SessionStruct["namespaces"] } }
+    )?.params?.namespaces;
+    const session = namespaces
+      ? { topic: signer.session?.topic ?? "", namespaces }
+      : signer.session;
+    if (!session) return;
+    const prevChainId = chainId;
+    const prevAccounts = accounts;
+    applySession(session, chainId);
+    if (chainId !== prevChainId) {
+      persistChainId();
+      emit("chainChanged", numberToHex(chainId));
+    }
+    const accountsChanged =
+      accounts.length !== prevAccounts.length ||
+      accounts.some(
+        (addr, index) =>
+          addr.toLowerCase() !== prevAccounts[index]?.toLowerCase(),
+      );
+    if (accountsChanged) emit("accountsChanged", accounts);
   });
 
   signer.on("session_event", (payload) => {
@@ -241,13 +371,33 @@ async function createEip1193Provider(
     emit("disconnect", payload);
   });
 
+  signer.client?.on?.("session_expire", (payload) => {
+    const topic = (payload as { topic?: unknown })?.topic;
+    if (
+      typeof topic === "string" &&
+      signer.session?.topic &&
+      topic !== signer.session.topic
+    ) {
+      return;
+    }
+    void signer.cleanup?.().catch(() => {});
+    try {
+      signer.session = undefined;
+    } catch {
+      // Ignore read-only session mocks.
+    }
+    reset();
+    emit("session_delete", payload);
+    emit("disconnect", payload);
+  });
+
   if (signer.session) {
     try {
       const saved =
         await signer.client?.core?.storage?.getItem<number>(CHAIN_STORAGE_KEY);
       applySession(
         signer.session,
-        typeof saved === "number" ? saved : undefined,
+        typeof saved === "number" && isValidChainId(saved) ? saved : undefined,
       );
     } catch {
       await signer.disconnect().catch(() => {});
@@ -285,10 +435,14 @@ async function createEip1193Provider(
       emit("connect", { chainId: numberToHex(chainId) });
     },
     async disconnect() {
-      if (signer.session) await signer.disconnect();
-      reset();
+      try {
+        if (signer.session) await signer.disconnect();
+      } finally {
+        reset();
+      }
     },
     reset,
+    setChainId,
     async request<T = unknown>(args: {
       method: string;
       params?: unknown[] | Record<string, unknown>;
@@ -324,14 +478,24 @@ async function createEip1193Provider(
 async function deleteSession(provider: WalletConnectProvider): Promise<void> {
   const { signer } = provider;
   const topic = signer.session?.topic;
-  if (topic) {
-    await signer.client?.session?.delete(topic, {
-      code: 6000,
-      message: "User disconnected.",
-    });
+  try {
+    if (topic) {
+      await signer.client?.session
+        ?.delete(topic, {
+          code: 6000,
+          message: "User disconnected.",
+        })
+        .catch(() => {});
+    }
+  } finally {
+    await signer.cleanup?.().catch(() => {});
+    try {
+      signer.session = undefined;
+    } catch {
+      // Ignore read-only session mocks.
+    }
+    provider.reset();
   }
-  await signer.cleanup?.();
-  provider.reset();
 }
 
 let wanted = false;
@@ -353,6 +517,7 @@ export function walletConnect(
 ): CreateConnectorFn {
   let provider_: WalletConnectProvider | undefined;
   let providerPromise: Promise<WalletConnectProvider | undefined> | undefined;
+  let pairingGeneration = 0;
 
   let accountsChanged: Listener | undefined;
   let chainChanged: Listener | undefined;
@@ -375,7 +540,9 @@ export function walletConnect(
 
     const handleAccountsChanged = (accounts: unknown) => {
       const list = Array.isArray(accounts)
-        ? accounts.filter((one): one is string => typeof one === "string")
+        ? accounts.filter(
+            (one): one is string => typeof one === "string" && isAddress(one),
+          )
         : [];
       if (list.length === 0) void handleDisconnect();
       else
@@ -386,21 +553,38 @@ export function walletConnect(
 
     const handleChainChanged = (chain: unknown) => {
       const id = parseChainId(chain);
-      if (Number.isFinite(id)) config.emitter.emit("change", { chainId: id });
+      if (isValidChainId(id)) config.emitter.emit("change", { chainId: id });
     };
 
     const handleConnect = (info: unknown) => {
       const id = parseChainId((info as { chainId?: unknown })?.chainId);
-      const accounts = (provider_?.accounts ?? []).map((one) =>
-        getAddress(one),
-      );
-      if (Number.isFinite(id))
+      const accounts = (provider_?.accounts ?? [])
+        .filter((one) => isAddress(one))
+        .map((one) => getAddress(one));
+      if (isValidChainId(id) && accounts.length > 0)
         config.emitter.emit("connect", { accounts, chainId: id });
     };
 
-    const handleDisplayUri = (uri: unknown) => {
-      if (typeof uri === "string") {
-        config.emitter.emit("message", { type: "display_uri", data: uri });
+    const attachActive = (provider: WalletConnectProvider) => {
+      if (onConnectListener) {
+        provider.removeListener("connect", onConnectListener);
+        onConnectListener = undefined;
+      }
+      if (!accountsChanged) {
+        accountsChanged = handleAccountsChanged;
+        provider.on("accountsChanged", accountsChanged);
+      }
+      if (!chainChanged) {
+        chainChanged = handleChainChanged;
+        provider.on("chainChanged", chainChanged);
+      }
+      if (!disconnectListener) {
+        disconnectListener = () => void handleDisconnect();
+        provider.on("disconnect", disconnectListener);
+      }
+      if (!sessionDelete) {
+        sessionDelete = () => void handleDisconnect();
+        provider.on("session_delete", sessionDelete);
       }
     };
 
@@ -484,22 +668,45 @@ export function walletConnect(
           }
           provider_ = await providerPromise;
         }
-        if (chainId && provider_) await this.switchChain?.({ chainId });
+        if (
+          chainId &&
+          provider_?.session &&
+          provider_.accounts.length > 0 &&
+          provider_.chainId !== chainId
+        ) {
+          await this.switchChain?.({ chainId });
+        }
         return provider_;
       },
 
       async connect({ chainId, withCapabilities, ...rest } = {}) {
+        const attempt = ++pairingGeneration;
+        if (displayUri && provider_) {
+          provider_.removeListener("display_uri", displayUri);
+          displayUri = undefined;
+        }
         // Save before approval, because a phone can close this page while its wallet is open.
         saveWalletConnect();
         wanted = true;
+        let onDisplayUri: Listener | undefined;
         try {
           const provider = await this.getProvider();
           if (!provider) throw new ProviderNotFoundError();
-
-          if (!displayUri) {
-            displayUri = handleDisplayUri;
-            provider.on("display_uri", displayUri);
+          if (attempt !== pairingGeneration) {
+            throw new Error("WalletConnect pairing superseded.");
           }
+
+          onDisplayUri = (uri: unknown) => {
+            if (attempt === pairingGeneration && isValidDisplayUri(uri)) {
+              config.emitter.emit("message", {
+                type: "display_uri",
+                data: uri,
+              });
+            }
+          };
+          if (displayUri) provider.removeListener("display_uri", displayUri);
+          displayUri = onDisplayUri;
+          provider.on("display_uri", displayUri);
 
           let targetChainId = chainId;
           if (!targetChainId) {
@@ -527,49 +734,46 @@ export function walletConnect(
             });
           }
 
-          const accounts = (
-            await provider.request<string[]>({ method: "eth_requestAccounts" })
-          ).map((one) => getAddress(one));
+          if (onDisplayUri && displayUri === onDisplayUri) {
+            provider.removeListener("display_uri", displayUri);
+            displayUri = undefined;
+          }
+          if (attempt !== pairingGeneration) {
+            throw new Error("WalletConnect pairing superseded.");
+          }
+
+          const rawAccounts = await provider.request<string[]>({
+            method: "eth_requestAccounts",
+          });
+          const accounts = (Array.isArray(rawAccounts) ? rawAccounts : [])
+            .filter(
+              (one): one is string => typeof one === "string" && isAddress(one),
+            )
+            .map((one) => getAddress(one));
+          if (accounts.length === 0) {
+            await deleteSession(provider).catch(() => {});
+            throw new Error("WalletConnect session has no EVM accounts.");
+          }
+
+          // Attach active listeners before any switchChain call so chainChanged is observed.
+          attachActive(provider);
 
           let currentChainId = await this.getChainId();
           if (chainId && currentChainId !== chainId) {
             const chain = await this.switchChain?.({ chainId }).catch(
-              (error: { code?: number; cause?: { message?: string } }) => {
+              (error: unknown) => {
                 if (
-                  error.code === UserRejectedRequestError.code &&
-                  error.cause?.message !==
+                  isDeclined(error) &&
+                  (error as { cause?: { message?: string } })?.cause
+                    ?.message !==
                     "Missing or invalid. request() method: wallet_addEthereumChain"
-                )
+                ) {
                   throw error;
+                }
                 return { id: currentChainId };
               },
             );
             currentChainId = chain?.id ?? currentChainId;
-          }
-
-          if (displayUri) {
-            provider.removeListener("display_uri", displayUri);
-            displayUri = undefined;
-          }
-          if (onConnectListener) {
-            provider.removeListener("connect", onConnectListener);
-            onConnectListener = undefined;
-          }
-          if (!accountsChanged) {
-            accountsChanged = handleAccountsChanged;
-            provider.on("accountsChanged", accountsChanged);
-          }
-          if (!chainChanged) {
-            chainChanged = handleChainChanged;
-            provider.on("chainChanged", chainChanged);
-          }
-          if (!disconnectListener) {
-            disconnectListener = () => void handleDisconnect();
-            provider.on("disconnect", disconnectListener);
-          }
-          if (!sessionDelete) {
-            sessionDelete = () => void handleDisconnect();
-            provider.on("session_delete", sessionDelete);
           }
 
           return {
@@ -579,30 +783,55 @@ export function walletConnect(
             chainId: currentChainId,
           };
         } catch (error) {
-          const err = error as Error;
-          if (/(user rejected|connection request reset)/i.test(err?.message)) {
-            throw new UserRejectedRequestError(err);
+          if (onDisplayUri && displayUri === onDisplayUri && provider_) {
+            provider_.removeListener("display_uri", displayUri);
+            displayUri = undefined;
+          }
+          if (attempt === pairingGeneration && !provider_?.session) {
+            forgetWalletConnect();
+          }
+          if (error instanceof UserRejectedRequestError) throw error;
+          if (isDeclined(error)) {
+            throw new UserRejectedRequestError(toError(error));
           }
           throw error;
         }
       },
 
       async disconnect() {
-        const provider = await this.getProvider();
+        let provider = provider_;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const withTimeout = <T>(promise: Promise<T>): Promise<T> =>
+          new Promise<T>((resolve, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("WalletConnect disconnect timed out.")),
+              DISCONNECT_TIMEOUT_MS,
+            );
+            promise.then(
+              (value) => {
+                clearTimeout(timer);
+                resolve(value);
+              },
+              (error) => {
+                clearTimeout(timer);
+                reject(error);
+              },
+            );
+          });
         try {
+          if (!provider) {
+            provider = await withTimeout(this.getProvider());
+          }
           if (provider) {
-            await Promise.race([
-              provider.disconnect().catch((error: Error) => {
-                if (!/No matching key/i.test(error?.message)) throw error;
-              }),
-              new Promise((_, reject) =>
-                setTimeout(reject, DISCONNECT_TIMEOUT_MS),
-              ),
-            ]);
+            await withTimeout(provider.disconnect());
           }
         } catch {
           if (provider) await deleteSession(provider).catch(() => {});
         } finally {
+          clearTimeout(timer);
+          if (provider && (provider.session || provider.accounts.length > 0)) {
+            await deleteSession(provider).catch(() => {});
+          }
           detachActive(provider);
           forgetWalletConnect();
         }
@@ -610,7 +839,9 @@ export function walletConnect(
 
       async getAccounts(): Promise<readonly Address[]> {
         const provider = await this.getProvider();
-        return (provider?.accounts ?? []).map((one) => getAddress(one));
+        return (provider?.accounts ?? [])
+          .filter((one) => isAddress(one))
+          .map((one) => getAddress(one));
       },
 
       async getChainId() {
@@ -637,30 +868,43 @@ export function walletConnect(
         if (!provider) throw new ProviderNotFoundError();
         const chain = config.chains.find((x) => x.id === chainId);
         if (!chain) throw new SwitchChainError(new ChainNotConfiguredError());
+        if (provider.chainId === chainId) return chain;
 
-        let listener: ((opts: { chainId?: number }) => void) | undefined;
+        let changed = false;
+        const listener = (opts: { chainId?: number }) => {
+          if (opts.chainId === chainId) changed = true;
+        };
+        config.emitter.on("change", listener);
+
+        const syncSwitchedChain = () => {
+          if (provider.chainId !== chainId) {
+            provider.setChainId(chainId);
+          }
+          config.emitter.off("change", listener);
+          if (!changed) {
+            config.emitter.emit("change", { chainId });
+          }
+        };
+
         try {
-          await Promise.all([
-            new Promise<void>((resolve) => {
-              listener = (opts) => {
-                if (opts.chainId === chainId) {
-                  if (listener) config.emitter.off("change", listener);
-                  resolve();
-                }
-              };
-              config.emitter.on("change", listener);
-            }),
-            provider.request({
-              method: "wallet_switchEthereumChain",
-              params: [{ chainId: numberToHex(chainId) }],
-            }),
-          ]);
+          await provider.request({
+            method: "wallet_switchEthereumChain",
+            params: [{ chainId: numberToHex(chainId) }],
+          });
+          syncSwitchedChain();
           return chain;
         } catch (err) {
-          if (listener) config.emitter.off("change", listener);
-          const error = err as Error;
-          if (/(user rejected)/i.test(error?.message)) {
-            throw new UserRejectedRequestError(error);
+          if (err instanceof UserRejectedRequestError) {
+            config.emitter.off("change", listener);
+            throw err;
+          }
+          if (isDeclined(err)) {
+            config.emitter.off("change", listener);
+            throw new UserRejectedRequestError(toError(err));
+          }
+          if (!isUnrecognizedChainError(err)) {
+            config.emitter.off("change", listener);
+            throw new SwitchChainError(toError(err));
           }
           try {
             const blockExplorerUrls =
@@ -686,9 +930,15 @@ export function walletConnect(
                 },
               ],
             });
+            syncSwitchedChain();
             return chain;
           } catch (addError) {
-            throw new UserRejectedRequestError(addError as Error);
+            config.emitter.off("change", listener);
+            if (addError instanceof UserRejectedRequestError) throw addError;
+            if (isDeclined(addError)) {
+              throw new UserRejectedRequestError(toError(addError));
+            }
+            throw new SwitchChainError(toError(addError));
           }
         }
       },

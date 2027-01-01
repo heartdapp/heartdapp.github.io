@@ -9,7 +9,7 @@
 }
 /* Rows fade in as each network loads, the largest first. Ones already there stay as they are. */
 .assets li {
-  transition: opacity 0.3s ease-out calc(var(--index) * 30ms);
+  transition: opacity 0.3s ease-out calc(var(--index, 0) * 30ms);
 }
 @starting-style {
   .assets li {
@@ -17,6 +17,8 @@
   }
 }
 .asset {
+  --asset-hover: light-dark(#ececec, #26272a);
+  --asset-muted: light-dark(#666666, #9c9c9c);
   display: flex;
   container-type: inline-size;
   align-items: center;
@@ -49,7 +51,7 @@ button.asset:focus-visible {
 }
 @media (hover: hover) and (pointer: fine) {
   button.asset:hover {
-    background: light-dark(#ececec, #26272a);
+    background: var(--asset-hover);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -291,7 +293,30 @@ button.asset:focus-visible {
   font-size: min(1em, (100cqi - 7.75rem) / (var(--length) * 0.62));
 }
 .asset small {
-  color: light-dark(#666666, #9c9c9c);
+  color: var(--asset-muted);
   font-size: 0.875rem;
   font-weight: 400;
+}
+@media (forced-colors: active) {
+  .asset-bar span,
+  .asset-dot,
+  .asset-logo {
+    forced-color-adjust: none;
+  }
+}
+@supports not (color: light-dark(white, black)) {
+  .asset {
+    --asset-hover: #ececec;
+    --asset-muted: #666666;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .asset {
+      --asset-hover: #26272a;
+      --asset-muted: #9c9c9c;
+    }
+  }
+  :root[data-theme="dark"] .asset {
+    --asset-hover: #26272a;
+    --asset-muted: #9c9c9c;
+  }
 }

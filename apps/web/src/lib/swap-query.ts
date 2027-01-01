@@ -25,6 +25,7 @@ export function useSwapQuote(
     ],
     enabled: !!wish && !isPaused,
     staleTime: 0,
+    gcTime: 0,
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: true,
     // The last price stays while the next one loads, unless it was for something else.

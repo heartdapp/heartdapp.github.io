@@ -1,0 +1,148 @@
+---
+// The site's switch, from its settings, instead of Starlight's menu.
+// The icons are its own too, from Lucide (https://lucide.dev, ISC license).
+const OPTIONS = [
+  {
+    value: "auto",
+    label: Astro.locals.t("themeSelect.auto"),
+    icon: "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M8 21h8M12 17v4",
+  },
+  {
+    value: "light",
+    label: Astro.locals.t("themeSelect.light"),
+    icon: "M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41",
+  },
+  {
+    value: "dark",
+    label: Astro.locals.t("themeSelect.dark"),
+    icon: "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
+  },
+];
+---
+
+<fieldset data-theme-switch aria-label={Astro.locals.t("themeSelect.accessibleLabel")}>
+  <span class="pill"></span>
+  {
+    OPTIONS.map(({ value, label, icon }) => (
+      <button
+        type="button"
+        value={value}
+        aria-label={label}
+        aria-pressed={value === "auto" ? "true" : "false"}
+        title={label}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={icon} />
+        </svg>
+      </button>
+    ))
+  }
+</fieldset>
+
+{/* Before anything is drawn, so the pill doesn't start in the wrong place. */}
+<script is:inline>
+  {
+    const theme = localStorage.getItem("starlight-theme") || "auto";
+    const { previousElementSibling } = document.currentScript;
+    for (const button of previousElementSibling.querySelectorAll("button"))
+      button.ariaPressed = String(button.value === theme);
+  }
+</script>
+
+<script>
+  /** Starlight reads it in the page's head. Empty for "auto". */
+  const STORAGE_KEY = "starlight-theme";
+  const light = matchMedia("(prefers-color-scheme: light)");
+
+  function setTheme(theme: string): void {
+    document.documentElement.dataset.theme =
+      theme === "auto" ? (light.matches ? "light" : "dark") : theme;
+    localStorage.setItem(STORAGE_KEY, theme === "auto" ? "" : theme);
+    // One is in the header, and one in the phone's menu.
+    for (const button of document.querySelectorAll<HTMLButtonElement>(
+      "[data-theme-switch] button",
+    ))
+      button.ariaPressed = String(button.value === theme);
+  }
+
+  document.addEventListener("click", ({ target }) => {
+    const button =
+      target instanceof Element &&
+      target.closest<HTMLButtonElement>("[data-theme-switch] button");
+    if (button) setTheme(button.value);
+  });
+  light.addEventListener("change", () => {
+    if (!localStorage.getItem(STORAGE_KEY)) setTheme("auto");
+  });
+</script>
+
+<style>
+  fieldset {
+    --size: 2.5rem;
+    position: relative;
+    display: flex;
+    flex: none;
+    margin: 0;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill);
+  }
+  .pill {
+    position: absolute;
+    inset-block: 0.25rem;
+    inset-inline-start: 0.25rem;
+    width: var(--size);
+    border-radius: 999px;
+    background: light-dark(#fff, #0a0a0a);
+    box-shadow: 0 1px 2px #0000000d;
+    transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  fieldset:has([value="light"][aria-pressed="true"]) .pill {
+    transform: translateX(100%);
+  }
+  fieldset:has([value="dark"][aria-pressed="true"]) .pill {
+    transform: translateX(200%);
+  }
+  button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--size);
+    height: var(--size);
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] {
+    color: CanvasText;
+  }
+  svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* As high as the search, in the header. */
+  @media (min-width: 50rem) {
+    fieldset {
+      --size: 2rem;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover {
+      color: CanvasText;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pill {
+      transition: none;
+    }
+  }
+</style>

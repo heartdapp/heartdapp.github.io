@@ -11,7 +11,9 @@ import {
 } from "@ethereum-sourcify/clear-signing";
 import { createFilesystemResolver } from "@ethereum-sourcify/clear-signing/filesystem";
 import {
+  type Chain,
   type ChainId,
+  type Contract,
   chains,
   contracts,
   getContract,
@@ -25,6 +27,12 @@ import {
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+/** Exhaustive display names for every chain slug in `@heartdapp/contracts`. */
+export const CHAIN_NAMES: Record<Chain["slug"], string> = {
+  ethereum: "Ethereum",
+  pulsechain: "PulseChain",
+};
+
 /** What an ERC-7730 file says, as far as it is used here. */
 export interface Descriptor {
   $schema: string;
@@ -33,7 +41,9 @@ export interface Descriptor {
     contract?: { deployments?: { chainId: ChainId; address: string }[] };
   };
   metadata?: { owner?: string };
-  display?: { formats?: Record<string, { intent: string }> };
+  display?: {
+    formats?: Record<string, { intent: string | Record<string, string> }>;
+  };
 }
 
 /** Every file that describes contracts, by its path. */
@@ -54,11 +64,24 @@ for (const [path, { context }] of descriptors)
     calldataIndex[key] = path;
   }
 
-// Wallets know how to show a plain token by themselves, so the registry doesn't take files for those.
-const trustedTokens: TrustedTokens = { 1: {}, 369: {} };
-for (const { chainId, address, type } of contracts)
-  if (type === "erc20" && !calldataIndex[`eip155:${chainId}:${address}`])
-    Object.assign(trustedTokens[chainId] ?? {}, { [address]: type });
+/** Wallets know how to show a plain token by themselves, so the registry doesn't take files for those. */
+export function buildTrustedTokens(
+  listContracts: readonly Pick<Contract, "chainId" | "address" | "type">[],
+  index: RegistryIndex["calldataIndex"],
+): TrustedTokens {
+  const result: TrustedTokens = {};
+  for (const { chainId, address, type } of listContracts) {
+    const lowerAddress = address.toLowerCase();
+    if (type === "erc20" && !index[`eip155:${chainId}:${lowerAddress}`]) {
+      const perChain = result[chainId] ?? {};
+      perChain[lowerAddress] = type;
+      result[chainId] = perChain;
+    }
+  }
+  return result;
+}
+
+const trustedTokens = buildTrustedTokens(contracts, calldataIndex);
 
 const resolver = createFilesystemResolver({
   index: { calldataIndex, typedDataIndex: {} },
@@ -74,10 +97,12 @@ const known: ExternalDataProvider = {
     return name ? { name } : null;
   },
   resolveChainInfo: async (chainId) => {
-    const chain = chains[chainId as ChainId];
+    const chain = Object.hasOwn(chains, chainId)
+      ? chains[chainId as ChainId]
+      : undefined;
     return chain
       ? {
-          name: chain.slug === "ethereum" ? "Ethereum" : "PulseChain",
+          name: CHAIN_NAMES[chain.slug],
           nativeCurrency: chain.nativeCurrency,
         }
       : null;
@@ -134,20 +159,42 @@ export interface Rendered {
   fields: { label: string; value: string | Rendered }[];
 }
 
+function formatIntent(intent: DisplayModel["intent"]): string {
+  if (typeof intent === "string") return intent;
+  if (intent !== undefined && typeof intent === "object" && intent !== null) {
+    return JSON.stringify(intent);
+  }
+  return "";
+}
+
+function hasBlockingFieldWarning(
+  field: DisplayField | DisplayFieldGroup,
+): boolean {
+  if (field.warning && field.warning.code !== "UNKNOWN_ADDRESS") return true;
+  if ("fields" in field) return field.fields.some(hasBlockingFieldWarning);
+  return false;
+}
+
+function canRenderEmbedded(display: DisplayModel): boolean {
+  if (display.warnings?.length) return false;
+  if (display.rawCalldataFallback) return false;
+  return !(display.fields ?? []).some(hasBlockingFieldWarning);
+}
+
 /** Puts what is shown the way the registry's test files have it. */
 export function toRendered(display: DisplayModel): Rendered {
   const { intent, interpolatedIntent, metadata, fields = [] } = display;
   const flat = (field: DisplayField | DisplayFieldGroup): DisplayField[] =>
     "fields" in field ? field.fields.flatMap(flat) : [field];
   return {
-    intent: typeof intent === "string" ? intent : "",
+    intent: formatIntent(intent),
     ...(interpolatedIntent !== undefined && { interpolatedIntent }),
     ...(metadata?.owner !== undefined && { owner: metadata.owner }),
     fields: fields.flatMap(flat).map(({ label, value, embeddedCalldata }) => {
       const inside = embeddedCalldata?.display;
       return {
         label,
-        value: inside && !inside.warnings?.length ? toRendered(inside) : value,
+        value: inside && canRenderEmbedded(inside) ? toRendered(inside) : value,
       };
     }),
   };

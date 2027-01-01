@@ -13,13 +13,18 @@ import {
 import { useTransaction } from "../lib/use-transaction";
 
 /** Sends stake actions from the connected wallet, and says what it is waiting for. */
-export function useStakeAction(account: Address) {
+export function useStakeAction(account: Address | undefined) {
   const t = useTranslate();
   const [waiting, setWaiting] = useState<{ step: ActionStep; taker: string }>();
-  const transaction = useTransaction((config, action: StakeAction) => {
+  const transaction = useTransaction((config, action: StakeAction, signal) => {
+    if (!account) return Promise.reject(new Error("Wallet is not connected"));
     const taker = takerOf(action) ?? "";
-    return sendAction(config, account, action, (step) =>
-      setWaiting({ step, taker }),
+    return sendAction(
+      config,
+      account,
+      action,
+      (step) => setWaiting({ step, taker }),
+      signal,
     );
   });
   const waitingFor = () => {
@@ -31,8 +36,13 @@ export function useStakeAction(account: Address) {
     ...transaction,
     waitingFor,
     mutate: (action: StakeAction) => {
+      if (!account) return;
       setWaiting(undefined);
       transaction.mutate(action);
+    },
+    reset: () => {
+      setWaiting(undefined);
+      transaction.reset();
     },
   };
 }

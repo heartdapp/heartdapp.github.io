@@ -1,27 +1,33 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
+  estimateGas,
   getBlock,
+  getBytecode,
   getConnection,
   multicall,
   readContract,
   sendTransaction,
   simulateContract,
   switchChain,
+  waitForTransactionReceipt,
   writeContract,
 } from "@wagmi/core";
+import { erc20Abi, numberToHex, parseGwei } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { allow } from "../src/lib/allowance";
 import { BRIDGE_ROUTES, sendBridge } from "../src/lib/bridge";
 import { DEMO_ACCOUNT, DEMO_RECIPIENT } from "../src/lib/demo";
 import { sendAction } from "../src/lib/stake-actions";
 import { EXCHANGES, poolsOf, sendSwap } from "../src/lib/swap";
-import { sendToken } from "../src/lib/transfer";
+import { confirmTransaction, sendToken } from "../src/lib/transfer";
 import { config as live } from "../src/lib/wagmi";
 import * as wallet from "../src/lib/wallet";
 import { createMockConfig } from "../src/mock/config";
 
 vi.mock("@wagmi/core", () => ({
+  estimateGas: vi.fn(),
   getBlock: vi.fn(),
+  getBytecode: vi.fn(),
   getConnection: vi.fn(),
   multicall: vi.fn(),
   readContract: vi.fn(),
@@ -35,13 +41,21 @@ vi.mock("@wagmi/core", () => ({
 const nothing = async () => null;
 const mock = createMockConfig(DEMO_ACCOUNT, { 1: nothing, 369: nothing });
 const HASH = `0x${"12".repeat(32)}` as const;
+const ONCHAIN_HASH = `0x${"34".repeat(32)}` as const;
+const OTHER_ACCOUNT = "0x9999999999999999999999999999999999999999" as const;
 const asked = [writeContract, sendTransaction, switchChain];
 
 beforeEach(() => {
   vi.resetAllMocks();
   // All goes well up to the wallet, which is on the other chain.
-  vi.mocked(getConnection).mockReturnValue({ chainId: 1 } as never);
+  vi.mocked(getConnection).mockReturnValue({
+    chainId: 1,
+    address: DEMO_ACCOUNT,
+    status: "connected",
+  } as never);
+  vi.mocked(estimateGas).mockResolvedValue(21_000n as never);
   vi.mocked(getBlock).mockResolvedValue({ timestamp: 1_000n } as never);
+  vi.mocked(getBytecode).mockResolvedValue(undefined as never);
   vi.mocked(readContract).mockResolvedValue((10n ** 30n) as never);
   vi.mocked(multicall).mockResolvedValue([] as never);
   vi.mocked(simulateContract).mockResolvedValue({
@@ -132,26 +146,371 @@ it("tells Live from Demo", () => {
   expect(wallet.canSend(mock)).toBe(true);
 });
 
-it("is the only way to the wallet", () => {
-  const src = new URL("../src/", import.meta.url);
+it("never requests legacy eth_sign or signing/sending methods in WalletConnect while Live is read-only", () => {
+  expect(wallet.WALLETCONNECT_METHODS).not.toContain("eth_sign");
+  expect(wallet.WALLETCONNECT_METHODS).toEqual([
+    "eth_accounts",
+    "eth_requestAccounts",
+    "wallet_switchEthereumChain",
+    "wallet_addEthereumChain",
+  ]);
+});
+
+it("refuses sends whose explicit account does not match the active connected wallet", async () => {
+  await expect(
+    wallet.writeContract(mock, {
+      account: OTHER_ACCOUNT,
+      chainId: 369,
+      address: route.token,
+      abi: erc20Abi,
+      functionName: "transfer",
+      args: [DEMO_RECIPIENT, 5n],
+    }),
+  ).rejects.toThrow("connected wallet");
+
+  await expect(
+    wallet.sendTransaction(mock, {
+      account: OTHER_ACCOUNT,
+      chainId: 1,
+      to: DEMO_RECIPIENT,
+      value: 5n,
+    }),
+  ).rejects.toThrow("connected wallet");
+
+  await expect(wallet.switchTo(mock, 369, OTHER_ACCOUNT)).rejects.toThrow(
+    "connected wallet",
+  );
+  expect(writeContract).not.toHaveBeenCalled();
+  expect(sendTransaction).not.toHaveBeenCalled();
+
+  // Case-insensitive match with the active account succeeds.
+  await wallet.sendTransaction(mock, {
+    account: DEMO_ACCOUNT.toLowerCase() as typeof DEMO_ACCOUNT,
+    chainId: 1,
+    to: DEMO_RECIPIENT,
+    value: 5n,
+  });
+  expect(sendTransaction).toHaveBeenCalledOnce();
+});
+
+it("attaches PulseChain EIP-1559 fees and buffered gas to PulseChain sends only", async () => {
+  const pulsechainRpc = vi.fn(async ({ method }: { method: string }) => {
+    if (method === "eth_getBlockByNumber") {
+      return {
+        number: "0x1b21f61",
+        hash: `0x${"ab".repeat(32)}`,
+        parentHash: `0x${"cd".repeat(32)}`,
+        timestamp: "0x6b36d13c",
+        gasLimit: numberToHex(45_000_000n),
+        gasUsed: "0x1500000",
+        baseFeePerGas: numberToHex(parseGwei("500000")),
+        transactions: [],
+      };
+    }
+    if (method === "eth_feeHistory") {
+      return {
+        oldestBlock: "0x1b21f4d",
+        baseFeePerGas: Array(21).fill(numberToHex(parseGwei("500000"))),
+        gasUsedRatio: Array(20).fill(0.7),
+        reward: Array(20).fill([numberToHex(parseGwei("40000"))]),
+      };
+    }
+    if (method === "eth_estimateGas") return numberToHex(100_000n);
+    return null;
+  });
+  const mainnetRpc = vi.fn(nothing);
+  const priced = createMockConfig(DEMO_ACCOUNT, {
+    1: mainnetRpc,
+    369: pulsechainRpc,
+  });
+
+  await wallet.writeContract(priced, {
+    account: DEMO_ACCOUNT,
+    chainId: 369,
+    address: route.token,
+    abi: erc20Abi,
+    functionName: "transfer",
+    args: [DEMO_RECIPIENT, 5n],
+  });
+  expect(writeContract).toHaveBeenLastCalledWith(
+    priced,
+    expect.objectContaining({
+      chainId: 369,
+      gas: 130_000n,
+      maxPriorityFeePerGas: parseGwei("46000"),
+      maxFeePerGas: parseGwei("1046000"),
+    }),
+  );
+
+  await wallet.sendTransaction(priced, {
+    account: DEMO_ACCOUNT,
+    chainId: 1,
+    to: DEMO_RECIPIENT,
+    value: 5n,
+  });
+  expect(sendTransaction).toHaveBeenLastCalledWith(priced, {
+    account: DEMO_ACCOUNT,
+    chainId: 1,
+    to: DEMO_RECIPIENT,
+    value: 5n,
+  });
+  expect(mainnetRpc).not.toHaveBeenCalled();
+});
+
+describe("Safe connector support", () => {
+  it("omits PulseChain gas injection for Safe connectors so safeTxGas stays zero", async () => {
+    const pulsechainRpc = vi.fn(async ({ method }: { method: string }) => {
+      if (method === "eth_getBlockByNumber") {
+        return {
+          number: "0x1b21f61",
+          hash: `0x${"ab".repeat(32)}`,
+          parentHash: `0x${"cd".repeat(32)}`,
+          timestamp: "0x6b36d13c",
+          gasLimit: numberToHex(45_000_000n),
+          gasUsed: "0x1500000",
+          baseFeePerGas: numberToHex(parseGwei("500000")),
+          transactions: [],
+        };
+      }
+      if (method === "eth_feeHistory") {
+        return {
+          oldestBlock: "0x1b21f4d",
+          baseFeePerGas: Array(21).fill(numberToHex(parseGwei("500000"))),
+          gasUsedRatio: Array(20).fill(0.7),
+          reward: Array(20).fill([numberToHex(parseGwei("40000"))]),
+        };
+      }
+      if (method === "eth_estimateGas") return numberToHex(100_000n);
+      return null;
+    });
+    const priced = createMockConfig(DEMO_ACCOUNT, {
+      1: nothing,
+      369: pulsechainRpc,
+    });
+    vi.mocked(getConnection).mockReturnValue({
+      chainId: 369,
+      address: DEMO_ACCOUNT,
+      status: "connected",
+      connector: { type: "safe" },
+    } as never);
+    expect(wallet.isSafeConnector(priced)).toBe(true);
+
+    await wallet.writeContract(priced, {
+      account: DEMO_ACCOUNT,
+      chainId: 369,
+      address: route.token,
+      abi: erc20Abi,
+      functionName: "transfer",
+      args: [DEMO_RECIPIENT, 5n],
+    });
+    const [, sent] = vi.mocked(writeContract).mock.calls.at(-1) ?? [];
+    expect((sent as { gas?: bigint })?.gas).toBeUndefined();
+    expect(
+      pulsechainRpc.mock.calls.some(
+        ([arg]) => (arg as { method: string }).method === "eth_estimateGas",
+      ),
+    ).toBe(false);
+  });
+
+  it("resolves safeTxHash to the on-chain txHash via Safe provider instead of hanging on public RPC", async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === "wallet_getCallsStatus") {
+        return {
+          status: 200,
+          receipts: [{ transactionHash: ONCHAIN_HASH, status: "0x1" }],
+        };
+      }
+      return null;
+    });
+    vi.mocked(getConnection).mockReturnValue({
+      chainId: 1,
+      address: DEMO_ACCOUNT,
+      status: "connected",
+      connector: { type: "safe", getProvider: async () => ({ request }) },
+    } as never);
+
+    const onHash = vi.fn();
+    await confirmTransaction(mock, { chainId: 1, hash: HASH }, onHash);
+    expect(onHash).toHaveBeenCalledWith(ONCHAIN_HASH);
+    expect(waitForTransactionReceipt).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Safe provider eth_getTransactionReceipt and throws on Safe cancellation", async () => {
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      if (method === "wallet_getCallsStatus") {
+        throw new Error("not implemented");
+      }
+      if (method === "eth_getTransactionReceipt") {
+        return { transactionHash: ONCHAIN_HASH, status: "0x1" };
+      }
+      return null;
+    });
+    vi.mocked(getConnection).mockReturnValue({
+      chainId: 1,
+      address: DEMO_ACCOUNT,
+      status: "connected",
+      connector: { type: "safe", getProvider: async () => ({ request }) },
+    } as never);
+
+    const onHash = vi.fn();
+    await confirmTransaction(mock, { chainId: 1, hash: HASH }, onHash);
+    expect(onHash).toHaveBeenCalledWith(ONCHAIN_HASH);
+
+    const cancelled = vi.fn(async () => ({ status: 400 }));
+    vi.mocked(getConnection).mockReturnValue({
+      chainId: 1,
+      address: DEMO_ACCOUNT,
+      status: "connected",
+      connector: {
+        type: "safe",
+        getProvider: async () => ({ request: cancelled }),
+      },
+    } as never);
+    await expect(
+      confirmTransaction(mock, { chainId: 1, hash: HASH }, vi.fn()),
+    ).rejects.toThrow("cancelled");
+  });
+});
+
+/** Static guard helper verifying no source file bypasses `lib/wallet.ts` to reach a live wallet. */
+function findWalletGuardViolations(path: string, code: string): string[] {
+  if (path === "lib/wallet.ts") return [];
+  const violations: string[] = [];
+
   // useSwitchChain is fine: it changes the wallet's network, and sends nothing.
   const sending =
-    /\b(use)?(write\w*|send(Raw)?(Transaction|Calls)\w*|deployContract|sign(Message|TypedData|Transaction)|(get|create)WalletClient|getConnectorClient|walletClient|connectorClient)\b|(?<!use)\bswitchChain\b/i;
+    /\b(use)?(write\w*|send(Raw)?(Transaction|Calls)\w*|deployContract|sign(Message|TypedData|Transaction|Authorization)|(get|create)WalletClient|getConnectorClient|walletClient|connectorClient|walletActions|createClient)\b|(?<!use)\bswitchChain\b/i;
+
+  const wagmiViemImports = code.matchAll(
+    /(?:import|export)\s+([\s\S]*?)\s+from\s+["'](@?wagmi[^"']*|viem[^"']*)["']/g,
+  );
+  for (const [, names = "", mod = ""] of wagmiViemImports) {
+    // Allow TEVM-only local wallet clients in mock/{days,bridge}.ts that bind strictly to custom(chain).
+    const isMockTevmClient =
+      (path === "mock/days.ts" || path === "mock/bridge.ts") &&
+      mod === "viem" &&
+      /\bcreateWalletClient\b/.test(names) &&
+      !/\b(signAuthorization|walletActions|createClient|writeContract|sendTransaction|sendRawTransaction)\b/.test(
+        names,
+      ) &&
+      /createWalletClient\s*\(\s*\{\s*transport\b/.test(code) &&
+      /\bcustom\s*\(/.test(code);
+    if (isMockTevmClient) continue;
+    if (sending.test(names) || names.includes("* as")) {
+      violations.push(`disallowed wagmi/viem import from ${mod}`);
+    }
+  }
+
+  // Block raw signing/sending RPC method strings outside internal TEVM mock handlers
+  // (wagmi.ts may reference wallet_requestPermissions solely inside its read-only allowlist).
+  const rpcMethods =
+    path === "lib/wagmi.ts"
+      ? /["'`](eth_send|eth_sign|personal_sign|personal_send|wallet_send|wallet_grantPermissions)/
+      : /["'`](eth_send|eth_sign|personal_sign|personal_send|wallet_send|wallet_grantPermissions|wallet_requestPermissions)/;
+  const mockRpcAllowed = new Set([
+    "mock/bridge.ts",
+    "mock/chain.ts",
+    "mock/config.ts",
+    "mock/worker.ts",
+  ]);
+  if (rpcMethods.test(code) && !mockRpcAllowed.has(path)) {
+    violations.push("raw signing/sending RPC method string");
+  }
+
+  // Block direct wallet SDK imports outside connector setup files.
+  const directSdk = /["'`](@safe-global\/|@walletconnect\/|@coinbase\/)/g;
+  for (const match of code.matchAll(directSdk)) {
+    const sdk = match[1];
+    if (path === "lib/walletconnect.ts" && sdk === "@walletconnect/") continue;
+    if (path === "lib/wagmi.ts") continue;
+    violations.push(`direct wallet SDK reference: ${sdk}`);
+  }
+
+  // Block dynamic import(...) except explicitly allowlisted non-sending lazy chunks.
+  const dynamicImports = code.matchAll(/\bimport\s*\(([\s\S]*?)\)/g);
+  for (const [, arg = ""] of dynamicImports) {
+    const trimmed = arg.trim();
+    if (path === "components/scan-panel.tsx" && trimmed === '"qr/decode.js"')
+      continue;
+    if (
+      path === "lib/walletconnect.ts" &&
+      trimmed === '"@walletconnect/universal-provider"'
+    )
+      continue;
+    violations.push(`dynamic import(${trimmed})`);
+  }
+
+  // Block raw provider access outside connector setup, read-only provider guard, WalletConnect session resume, and demo connector definition.
+  if (/\bgetProvider\s*\(/.test(code)) {
+    const allowedGetProvider =
+      path === "lib/wagmi.ts" ||
+      path === "lib/walletconnect.ts" ||
+      path === "components/wallet-session.tsx" ||
+      (path === "mock/config.ts" && !/\.getProvider\s*\(/.test(code));
+    if (!allowedGetProvider) violations.push("getProvider call");
+  }
+
+  // Block direct window.ethereum / globalThis.ethereum access everywhere.
+  if (/\b(window|globalThis)\s*(\?\.|\.|\[["'`])ethereum\b/.test(code)) {
+    violations.push("direct window.ethereum access");
+  }
+
+  return violations;
+}
+
+it("is the only way to the wallet", () => {
+  const src = new URL("../src/", import.meta.url);
   const around = readdirSync(src, { recursive: true, encoding: "utf8" })
-    .filter((path) => /\.tsx?$/.test(path) && path !== "lib/wallet.ts")
-    // The mock chains only ever get what stays in the page.
-    .filter((path) => !path.startsWith("mock/"))
-    .filter((path) => {
+    .filter((path) => /\.(tsx?|astro)$/.test(path))
+    .flatMap((path) => {
       const code = readFileSync(new URL(path, src), "utf8");
-      const imports = code.matchAll(
-        /import\s([^;]*?)\sfrom\s"(@?wagmi[^"]*|viem[^"]*)"/g,
-      );
-      return (
-        /["'`](eth_send|eth_sign|personal_sign|wallet_send)/.test(code) ||
-        [...imports].some(
-          ([, names = ""]) => sending.test(names) || names.includes("* as"),
-        )
-      );
+      const found = findWalletGuardViolations(path, code);
+      return found.length ? [`${path}: ${found.join(", ")}`] : [];
     });
   expect(around).toEqual([]);
+});
+
+it("catches static-guard bypass patterns across .ts, .astro, and mock/", () => {
+  expect(
+    findWalletGuardViolations(
+      "lib/evil.ts",
+      'import { signAuthorization } from "viem/actions";',
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "lib/evil.ts",
+      'import { createClient, walletActions } from "viem";',
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "lib/evil.ts",
+      'const mod = await import("@wagmi/core");',
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "lib/evil.ts",
+      'import SafeAppsSDK from "@safe-global/safe-apps-sdk";',
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "lib/evil.ts",
+      "const p = await connector.getProvider();",
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "pages/index.astro",
+      "<script>window.ethereum.request({ method: 'eth_sendTransaction' })</script>",
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "mock/evil.ts",
+      'import { writeContract } from "@wagmi/core";',
+    ),
+  ).not.toEqual([]);
 });

@@ -74,9 +74,6 @@ mobile-starlight-toc nav::after {
 .social-icons a {
   border-radius: 50%;
 }
-starlight-theme-select label {
-  border-radius: 999px;
-}
 site-search button[data-open-modal] {
   border: 0;
   border-radius: 999px;
@@ -101,6 +98,9 @@ site-search button[data-open-modal] {
 }
 .sidebar-content .caret {
   color: var(--muted);
+}
+.sidebar-content summary {
+  border-radius: 999px;
 }
 .sidebar-content a,
 .right-sidebar-panel a {

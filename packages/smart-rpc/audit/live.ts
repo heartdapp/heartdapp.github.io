@@ -16,7 +16,9 @@ async function loadBlocklist(): Promise<ReadonlySet<string>> {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { blacklist } = (await response.json()) as { blacklist: string[] };
       if (blacklist.length < 10_000) throw new Error("the list is truncated");
-      return new Set(blacklist);
+      return new Set(
+        blacklist.map((domain) => domain.toLowerCase().replace(/\.+$/, "")),
+      );
     } catch (cause) {
       if (attempt === 3)
         throw new Error("could not load the phishing blocklist", { cause });

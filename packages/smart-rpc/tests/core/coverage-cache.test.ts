@@ -419,7 +419,7 @@ describe("rolling logs without a pool source", () => {
       originalParams: [{ address: ADDRESS, fromBlock: "0x5a", toBlock: "latest" }],
       pinRequired: true,
     });
-    expect(miss.fetch?.complete([log(95, 0)])).toEqual([log(95, 0)]);
+    expect(miss.fetch?.complete([log(95, 0)], 100)).toEqual([log(95, 0)]);
     expect(cache.lookup("eth_getLogs", [filter], true, at(3_000, 100))).toEqual({
       hit: true,
       result: [log(95, 0)],
@@ -570,12 +570,12 @@ describe("head-change rounds", () => {
     let fail = true;
     const fake = fakeSource(async () => {
       if (fail) throw new Error("upstream down");
-      return { result: [log(101, 0)], block: undefined };
+      return { result: [log(101, 0)], block: fake.state.head };
     });
     const cache = sourced({ refreshInterval: false, maxStaleBlocks: 0 }, fake);
     const filter = { address: ADDRESS, fromBlock: "0x5a", toBlock: "latest" };
     const miss = missed(cache, "eth_getLogs", [filter]);
-    expect(miss.fetch?.complete([log(95, 0)])).toEqual([log(95, 0)]);
+    expect(miss.fetch?.complete([log(95, 0)], 100)).toEqual([log(95, 0)]);
 
     // Same head: the index already covers the filter.
     cache.headChanged();
@@ -639,7 +639,7 @@ describe("head-change rounds", () => {
     try {
       // Enroll a hot fixed-end log query so #timer is armed and #hot has a non-latest log plan.
       const fixedLog = missed(cache, "eth_getLogs", [{ address: ADDRESS, fromBlock: "0x5a", toBlock: "0x60" }]);
-      fixedLog.fetch?.complete([log(95, 0)]);
+      fixedLog.fetch?.complete([log(95, 0)], 100);
       // Advance Date.now past the due time without running timers, then touch() to re-arm.
       wall = 2_000;
       cache.touch();
@@ -653,7 +653,7 @@ describe("head-change rounds", () => {
       // Active source skips fixed-end log queries (log.to !== "latest") and unready latest log queries.
       fake.state.active = true;
       const latestLog = missed(cache, "eth_getLogs", [{ address: OTHER, fromBlock: "0x5a", toBlock: "latest" }]);
-      latestLog.fetch?.complete([log(95, 0)]);
+      latestLog.fetch?.complete([log(95, 0)], 100);
       fake.state.head = 101;
       fake.state.ready = false;
       cache.headChanged();
@@ -662,5 +662,51 @@ describe("head-change rounds", () => {
     } finally {
       cache.close();
     }
+  });
+
+  test("G2B-1: fetch.complete and #readLog reject storage when block is missing or below fetch.to", async () => {
+    let readBlock: number | undefined = 100; // below fetch.to (101)
+    const fake = fakeSource(async () => ({ result: [], block: readBlock }));
+    const cache = sourced({ refreshInterval: false, maxStaleBlocks: 0 }, fake);
+    const filter = { address: ADDRESS, fromBlock: "0x5a", toBlock: "latest" };
+
+    // Missing or lagging block in fetch.complete does not store into LogIndex.
+    const miss1 = missed(cache, "eth_getLogs", [filter]);
+    expect(miss1.fetch?.complete([log(95, 0)], undefined)).toBeUndefined();
+    expect(miss1.fetch?.complete([log(95, 0)], 99)).toBeUndefined();
+    expect(cache.stats().entries).toBe(0);
+
+    // Proven block >= fetch.to stores cleanly.
+    const miss2 = missed(cache, "eth_getLogs", [filter]);
+    expect(miss2.fetch?.complete([log(95, 0)], 100)).toEqual([log(95, 0)]);
+    expect(cache.stats().entries).toBe(1);
+
+    // Background #readLog rejects block < fetch.to and block === undefined without advancing entry.to.
+    fake.state.head = 101;
+    cache.headChanged();
+    await settle();
+    expect(fake.reads).toHaveLength(1);
+
+    readBlock = undefined;
+    cache.headChanged();
+    await settle();
+    // Still uncovered because the first refresh (block 100 < 101) was rejected.
+    expect(fake.reads).toHaveLength(2);
+
+    readBlock = 101;
+    cache.headChanged();
+    await settle();
+    // Still uncovered until block 101 arrives, so a third refresh ran and finally merged 101.
+    expect(fake.reads).toHaveLength(3);
+    expect(cache.lookup("eth_getLogs", [filter], true)).toEqual({
+      hit: true,
+      result: [log(95, 0)],
+      stale: 0,
+    });
+    // Subsequent round sees 101 is now covered and launches no further reads.
+    cache.headChanged();
+    await settle();
+    expect(fake.reads).toHaveLength(3);
+    cache.close();
   });
 });

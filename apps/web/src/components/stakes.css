@@ -182,7 +182,23 @@
 }
 .stake-late,
 .stake-warning {
-  color: light-dark(#b42318, #ff9b8f);
+  color: var(--stake-danger, light-dark(#b42318, #ff9b8f));
+}
+@supports not (color: light-dark(white, black)) {
+  .stake-late,
+  .stake-warning {
+    --stake-danger: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .stake-late,
+    :root:not([data-theme="light"]) .stake-warning {
+      --stake-danger: #ff9b8f;
+    }
+  }
+  :root[data-theme="dark"] .stake-late,
+  :root[data-theme="dark"] .stake-warning {
+    --stake-danger: #ff9b8f;
+  }
 }
 /* Dims its words, but not the wallet in it. */
 .pairing-hint.preview-note {

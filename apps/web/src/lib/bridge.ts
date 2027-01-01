@@ -15,19 +15,23 @@ import {
   getAddress,
   type Hash,
   type Hex,
+  hashMessage,
   keccak256,
   type Log,
   numberToHex,
   parseAbi,
   parseEventLogs,
+  recoverAddress,
   size,
   slice,
   TransactionReceiptNotFoundError,
+  zeroAddress,
 } from "viem";
 import { type AllowStep, allow } from "./allowance";
+import { BRIDGE_SUBGRAPH_URLS } from "./endpoints";
 import { STAKEABLE } from "./stakes";
-import type { ChainId } from "./transfer";
-import { tokensOn } from "./valuation";
+import { type ChainId, recipientProblem } from "./transfer";
+import { isBridged, tokensOn } from "./valuation";
 import { switchTo, writeContract } from "./wallet";
 
 /*
@@ -50,6 +54,8 @@ export const bridgeAbis = {
   foreignAmb: parseAbi([
     "event UserRequestForAffirmation(bytes32 indexed messageId, bytes encodedData)",
     "function requiredBlockConfirmations() view returns (uint256)",
+    "function requiredSignatures() view returns (uint256)",
+    "function validatorContract() view returns (address)",
     "function relayedMessages(bytes32 _txHash) view returns (bool)",
     "function messageCallStatus(bytes32 _messageId) view returns (bool)",
     "function safeExecuteSignaturesWithAutoGasLimit(bytes _data, bytes _signatures)",
@@ -58,11 +64,18 @@ export const bridgeAbis = {
     "event TokensBridgingInitiated(address indexed token, address indexed sender, uint256 value, bytes32 indexed messageId)",
     "function minPerTx(address _token) view returns (uint256)",
     "function maxAvailablePerTx(address _token) view returns (uint256)",
+    "function executionMaxPerTx(address _token) view returns (uint256)",
+    "function executionDailyLimit(address _token) view returns (uint256)",
+    "function getCurrentDay() view returns (uint256)",
+    "function totalExecutedPerDay(address _token, uint256 _day) view returns (uint256)",
+    "function withinExecutionLimit(address _token, uint256 _amount) view returns (bool)",
     "function feeManager() view returns (address)",
     "function relayTokens(address token, address _receiver, uint256 _value)",
   ]),
   omnibridgeFeeManager: parseAbi([
     "function getFee(bytes32 _feeType, address _token) view returns (uint256)",
+    "function rewardAddressCount() view returns (uint256)",
+    "function calculateFee(bytes32 _feeType, address _token, uint256 _value) view returns (uint256)",
   ]),
   wethOmnibridgeRouter: parseAbi([
     "function wrapAndRelayTokens(address _receiver) payable",
@@ -71,6 +84,10 @@ export const bridgeAbis = {
     "function transferAndCall(address _to, uint256 _value, bytes _data) returns (bool)",
   ]),
 };
+
+const validatorContractAbi = parseAbi([
+  "function isValidator(address _validator) view returns (bool)",
+]);
 
 const ETHEREUM = 1;
 const PULSECHAIN = 369;
@@ -213,19 +230,31 @@ export const routeFrom = (chainId: ChainId, symbol: string) =>
     (route) => route.from === chainId && route.symbol === symbol,
   );
 
-/** Whether what arrives is a different token, because the other chain has its own by that name. */
-export const isCopied = ({ by, symbol, arrives }: BridgeRoute) =>
+/** Bridged copies that have active pricing markets on their destination chain. */
+const LIQUID_COPIES = new Set([
+  `${PULSECHAIN}:eHEX`,
+  `${PULSECHAIN}:WETH`,
+  `${PULSECHAIN}:USDC`,
+  `${PULSECHAIN}:DAI`,
+  `${ETHEREUM}:WPLS`,
+]);
+
+/** Whether what arrives on the destination chain is a bridged copy (including unprefixed copies like Eth PLSX/INC). */
+export const isCopied = ({ from, arrives }: BridgeRoute) =>
+  isBridged(otherChain(from), arrives);
+
+/** Whether what arrives is a renamed copy (`e…`/`p…`) because the destination chain has its own native token of that name. */
+export const isRenamedCopy = ({ by, symbol, arrives }: BridgeRoute) =>
   by === "approval" && symbol !== arrives;
 
 /** Whether what arrives could be staked where it came from, and can't be there. */
 export const losesStaking = (route: BridgeRoute) =>
   isCopied(route) && STAKEABLE.has(route.symbol);
 
-/** Whether what arrives has next to no market. Ethereum's HEX is the only copy people trade. */
+/** Whether what arrives has next to no market. */
 export const isHardToSell = (route: BridgeRoute) =>
-  isCopied(route)
-    ? route.arrives !== "eHEX"
-    : route.from === PULSECHAIN && ["PLSX", "INC"].includes(route.symbol);
+  isCopied(route) &&
+  !LIQUID_COPIES.has(`${otherChain(route.from)}:${route.arrives}`);
 
 const FEE_TYPES: Record<ChainId, Hash> = {
   // keccak256 of "foreignToHomeFee" and "homeToForeignFee", by the chain it leaves.
@@ -239,7 +268,7 @@ const ONE = 10n ** 18n;
 /** What the bridge asks for a token now. */
 export interface BridgeTerms {
   min: bigint;
-  /** The most it takes at once, or what is left of today's limit. */
+  /** The most it takes at once, or what is left of today's limit (capped by destination execution limits). */
   max: bigint;
   /** Its part of the amount, out of 10^18. */
   fee: bigint;
@@ -248,37 +277,96 @@ export interface BridgeTerms {
 export const feeOn = (value: bigint, { fee }: BridgeTerms) =>
   (value * fee) / ONE;
 
+function minBigInt(first: bigint, ...rest: bigint[]): bigint {
+  let lowest = first;
+  for (const value of rest) {
+    if (value < lowest) lowest = value;
+  }
+  return lowest;
+}
+
 export async function readBridgeTerms(
   config: Config,
   { from, token, tokenAcross, bridge, symbol }: BridgeRoute,
 ): Promise<BridgeTerms> {
+  const to = otherChain(from);
   const home = { chainId: PULSECHAIN, abi: bridgeAbis.homeOmnibridge } as const;
   const pls = (WRAPPED[symbol] ?? symbol) === "WPLS";
-  const limits = { address: bridge, abi: bridgeAbis.homeOmnibridge } as const;
-  const [[min, max], fee] = await Promise.all([
-    multicall(config, {
-      chainId: from,
-      allowFailure: false,
-      contracts: [
-        { ...limits, functionName: "minPerTx", args: [token] },
-        { ...limits, functionName: "maxAvailablePerTx", args: [token] },
-      ],
-    }),
-    // Only PulseChain's side charges, whichever way it goes.
-    readContract(config, {
-      ...home,
-      address: BRIDGE[PULSECHAIN][pls ? "pls" : "tokens"],
-      functionName: "feeManager",
-    }).then((address) =>
-      readContract(config, {
-        chainId: PULSECHAIN,
-        address,
-        abi: bridgeAbis.omnibridgeFeeManager,
-        functionName: "getFee",
-        args: [FEE_TYPES[from], from === PULSECHAIN ? token : tokenAcross],
+  const sourceLimits = {
+    address: bridge,
+    abi: bridgeAbis.homeOmnibridge,
+  } as const;
+  const destBridge = BRIDGE[to][pls ? "pls" : "tokens"];
+  const destLimits = {
+    address: destBridge,
+    abi: bridgeAbis.homeOmnibridge,
+  } as const;
+
+  const [[min, sourceMax], [destMaxPerTx, destDailyLimit, destDay], fee] =
+    await Promise.all([
+      multicall(config, {
+        chainId: from,
+        allowFailure: false,
+        contracts: [
+          { ...sourceLimits, functionName: "minPerTx", args: [token] },
+          {
+            ...sourceLimits,
+            functionName: "maxAvailablePerTx",
+            args: [token],
+          },
+        ],
       }),
-    ),
-  ]);
+      multicall(config, {
+        chainId: to,
+        allowFailure: false,
+        contracts: [
+          {
+            ...destLimits,
+            functionName: "executionMaxPerTx",
+            args: [tokenAcross],
+          },
+          {
+            ...destLimits,
+            functionName: "executionDailyLimit",
+            args: [tokenAcross],
+          },
+          {
+            ...destLimits,
+            functionName: "getCurrentDay",
+          },
+        ],
+      }),
+      // Only PulseChain's side charges, whichever way it goes.
+      readContract(config, {
+        ...home,
+        address: BRIDGE[PULSECHAIN][pls ? "pls" : "tokens"],
+        functionName: "feeManager",
+      }).then(async (address) => {
+        if (address.toLowerCase() === zeroAddress) return 0n;
+        return readContract(config, {
+          chainId: PULSECHAIN,
+          address,
+          abi: bridgeAbis.omnibridgeFeeManager,
+          functionName: "calculateFee",
+          args: [
+            FEE_TYPES[from],
+            from === PULSECHAIN ? token : tokenAcross,
+            ONE,
+          ],
+        });
+      }),
+    ]);
+
+  const destExecuted = await readContract(config, {
+    chainId: to,
+    ...destLimits,
+    functionName: "totalExecutedPerDay",
+    args: [tokenAcross, destDay],
+  });
+  const destRemainingDaily =
+    destDailyLimit > destExecuted ? destDailyLimit - destExecuted : 0n;
+  const max = minBigInt(sourceMax, destMaxPerTx, destRemainingDaily);
+
   return { min, max, fee };
 }
 
@@ -286,8 +374,8 @@ export async function readBridgeTerms(
 const DELEGATED = "0xef0100";
 
 /**
- * Whether an address is a contract that isn't on the other chain, such as a Safe. Nobody could move what
- * arrived there.
+ * Whether an address is a contract that isn't deployed with the same code on the other chain,
+ * such as a single-chain Safe. Nobody could move what arrived there.
  */
 export async function isStranded(
   config: Config,
@@ -298,7 +386,13 @@ export async function isStranded(
       getBytecode(config, { chainId, address: to }),
     ),
   );
-  return !!here && !here.startsWith(DELEGATED) && !there;
+  const normalize = (code: Hex | undefined) =>
+    code && code !== "0x" ? code.toLowerCase() : undefined;
+  const source = normalize(here);
+  const dest = normalize(there);
+  return (
+    !!source && !source.startsWith(DELEGATED) && (!dest || source !== dest)
+  );
 }
 
 export interface BridgeSend {
@@ -363,7 +457,18 @@ export async function sendBridge(
   config: Config,
   send: BridgeSend,
   onStep: (step: BridgeStep) => void,
+  signal?: AbortSignal,
 ): Promise<Hash> {
+  if (send.value <= 0n) throw new Error("Amount must be greater than zero");
+  const problem = recipientProblem(send.to);
+  if (problem) throw new Error(`Invalid recipient: ${problem}`);
+  signal?.throwIfAborted();
+  if (await isStranded(config, { from: send.route.from, to: send.to })) {
+    throw new Error(
+      "Recipient contract is not available on the destination chain",
+    );
+  }
+  signal?.throwIfAborted();
   const { from: chainId, token, bridge, by } = send.route;
   if (by === "approval")
     await allow(
@@ -371,10 +476,14 @@ export async function sendBridge(
       send.from,
       { chainId, token, spender: bridge, amount: send.value },
       onStep,
+      signal,
     );
+  signal?.throwIfAborted();
   onStep("send");
   const { request } = await simulateBridge(config, send);
-  await switchTo(config, chainId);
+  signal?.throwIfAborted();
+  await switchTo(config, chainId, send.from);
+  signal?.throwIfAborted();
   return writeContract(config, request as Parameters<typeof writeContract>[1]);
 }
 
@@ -450,32 +559,61 @@ const readSignatures = (word: bigint) => ({
   enough: (word & ENOUGH) !== 0n,
 });
 
-/** Blocks that transfers are in, which don't change. */
-const sentBlocks = new Map<Hash, bigint>();
+/** Per-config finalized caches so Demo/Live never collide and pre-finality reorgs aren't frozen. */
+const sentBlocksByConfig = new WeakMap<Config, Map<string, bigint>>();
+const messagesByConfig = new WeakMap<Config, Map<string, BridgeMessage>>();
+
+function cacheFor<V>(store: WeakMap<Config, Map<string, V>>, config: Config) {
+  let map = store.get(config);
+  if (!map) {
+    map = new Map();
+    store.set(config, map);
+  }
+  return map;
+}
+
+const blockCacheKey = (chainId: ChainId, hash: Hash) =>
+  `${chainId}:${hash.toLowerCase()}`;
+
+const messageCacheKey = (chainId: ChainId, hash: Hash, messageId?: Hash) =>
+  `${chainId}:${hash.toLowerCase()}:${messageId?.toLowerCase() ?? ""}`;
 
 async function readConfirmations(
   config: Config,
   chainId: ChainId,
   hash: Hash,
-): Promise<{ done: number; needed: number }> {
-  const known = sentBlocks.get(hash);
-  const [block, head, needed] = await Promise.all([
-    known ??
-      getTransactionReceipt(config, { chainId, hash }).then(
-        ({ blockNumber }) => blockNumber,
-      ),
-    getBlockNumber(config, { chainId }),
-    readContract(config, {
-      chainId,
-      address: BRIDGE[chainId].messages,
-      abi: bridgeAbis.homeAmb,
-      functionName: "requiredBlockConfirmations",
-    }),
-  ]);
-  sentBlocks.set(hash, block);
+  knownBlock?: bigint,
+): Promise<{ done: number; needed: number; block: bigint } | "pending"> {
+  const cache = cacheFor(sentBlocksByConfig, config);
+  const key = blockCacheKey(chainId, hash);
+  const cached = knownBlock ?? cache.get(key);
+  let block: bigint;
+  let head: bigint;
+  let needed: bigint;
+  try {
+    [block, head, needed] = await Promise.all([
+      cached !== undefined
+        ? Promise.resolve(cached)
+        : getTransactionReceipt(config, { chainId, hash }).then(
+            ({ blockNumber }) => blockNumber,
+          ),
+      getBlockNumber(config, { chainId }),
+      readContract(config, {
+        chainId,
+        address: BRIDGE[chainId].messages,
+        abi: bridgeAbis.homeAmb,
+        functionName: "requiredBlockConfirmations",
+      }),
+    ]);
+  } catch (error) {
+    if (error instanceof TransactionReceiptNotFoundError) return "pending";
+    throw error;
+  }
   // Endpoints can be a few blocks apart.
   const done = Math.max(0, Number(head - block));
-  return { done: Math.min(done, Number(needed)), needed: Number(needed) };
+  const neededCount = Number(needed);
+  if (done >= neededCount) cache.set(key, block);
+  return { done: Math.min(done, neededCount), needed: neededCount, block };
 }
 
 /** Asks the bridge's contracts how far a transfer has come. */
@@ -484,9 +622,10 @@ export async function readBridgeStatus(
   transfer: BridgeTransfer,
 ): Promise<BridgeStatus> {
   const { hash, from } = transfer;
-  const message = await messageOf(config, transfer);
-  if (message === "pending") return { stage: "sending" };
-  if (message === "failed") return { stage: "unsent" };
+  const verified = await verifyMessageOnChain(config, transfer);
+  if (verified === "pending") return { stage: "sending" };
+  if (verified === "failed") return { stage: "unsent" };
+  const { message, blockNumber } = verified;
   const home = {
     address: BRIDGE[PULSECHAIN].messages,
     abi: bridgeAbis.homeAmb,
@@ -525,6 +664,19 @@ export async function readBridgeStatus(
         }),
   ]);
   const { count, enough } = readSignatures(word);
+  const finalized = enough || Boolean(claim?.[0]);
+  if (finalized) {
+    cacheFor(messagesByConfig, config).set(
+      messageCacheKey(from, hash, transfer.message?.id),
+      message,
+    );
+    if (blockNumber !== undefined) {
+      cacheFor(sentBlocksByConfig, config).set(
+        blockCacheKey(from, hash),
+        blockNumber,
+      );
+    }
+  }
 
   if (claim) {
     const [claimed, succeeded] = claim;
@@ -534,15 +686,32 @@ export async function readBridgeStatus(
     return { stage: delivered ? "arrived" : "failed" };
   }
   if (count === 0) {
-    const confirmations = await readConfirmations(config, from, hash);
+    const confirmations = await readConfirmations(
+      config,
+      from,
+      hash,
+      blockNumber,
+    );
+    if (confirmations === "pending") return { stage: "sending" };
     if (confirmations.done < confirmations.needed)
-      return { stage: "confirming", ...confirmations };
+      return {
+        stage: "confirming",
+        done: confirmations.done,
+        needed: confirmations.needed,
+      };
+    cacheFor(messagesByConfig, config).set(
+      messageCacheKey(from, hash, transfer.message?.id),
+      message,
+    );
   }
   return { stage: "signing", done: count, needed: Number(needed) };
 }
 
 /** Packs signatures the way the bridge reads them: how many, then every v, every r and every s. */
 export function packSignatures(signatures: readonly Hex[]): Hex {
+  if (signatures.length < 1 || signatures.length > 255) {
+    throw new Error("Signature count out of range");
+  }
   for (const signature of signatures)
     if (size(signature) !== 65) throw new Error("Signature refused");
   return concat([
@@ -558,33 +727,50 @@ export async function claimBridge(
   config: Config,
   account: Address,
   transfer: BridgeTransfer,
+  signal?: AbortSignal,
 ): Promise<Hash> {
-  const message = await messageOf(config, transfer);
-  if (typeof message === "string") throw new Error("Nothing to claim");
-  const { id, data } = message;
+  signal?.throwIfAborted();
+  const verified = await verifyMessageOnChain(config, transfer);
+  if (typeof verified === "string") throw new Error("Nothing to claim");
+  const { id, data } = verified.message;
+  if (!isOmnibridgeMessage(PULSECHAIN, data) || !decodeDelivery(data)) {
+    throw new Error("Invalid bridge message");
+  }
+  signal?.throwIfAborted();
   const home = {
     chainId: PULSECHAIN,
     address: BRIDGE[PULSECHAIN].messages,
     abi: bridgeAbis.homeAmb,
   } as const;
+  const away = {
+    address: BRIDGE[ETHEREUM].messages,
+    abi: bridgeAbis.foreignAmb,
+  } as const;
   const signed = keccak256(data);
-  const [word, claimed] = await Promise.all([
+  const [word, [claimed, validatorContract, required]] = await Promise.all([
     readContract(config, {
       ...home,
       functionName: "numMessagesSigned",
       args: [signed],
     }),
-    readContract(config, {
+    multicall(config, {
       chainId: ETHEREUM,
-      address: BRIDGE[ETHEREUM].messages,
-      abi: bridgeAbis.foreignAmb,
-      functionName: "relayedMessages",
-      args: [id],
+      allowFailure: false,
+      contracts: [
+        { ...away, functionName: "relayedMessages", args: [id] },
+        { ...away, functionName: "validatorContract" },
+        { ...away, functionName: "requiredSignatures" },
+      ],
     }),
   ]);
   const { count, enough } = readSignatures(word);
   if (claimed) throw new Error("Already claimed");
-  if (!enough) throw new Error("Not signed yet");
+  if (!enough || count < 1) throw new Error("Not signed yet");
+  const needed = Number(required);
+  if (!Number.isInteger(needed) || needed < 1 || needed > 255) {
+    throw new Error("Invalid required signature count");
+  }
+  signal?.throwIfAborted();
   const signatures = await multicall(config, {
     chainId: PULSECHAIN,
     allowFailure: false,
@@ -595,16 +781,76 @@ export async function claimBridge(
       args: [signed, BigInt(index)] as const,
     })),
   });
+
+  // Recover each signer and filter to distinct current Ethereum validators before packing.
+  const digest = hashMessage({ raw: data });
+  const recovered = await Promise.all(
+    signatures.map(async (signature) => {
+      try {
+        if (size(signature) !== 65) return undefined;
+        const signer = await recoverAddress({ hash: digest, signature });
+        return { signature, signer: getAddress(signer) };
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  const distinct: { signature: Hex; signer: Address }[] = [];
+  const seenSigners = new Set<string>();
+  for (const entry of recovered) {
+    if (!entry) continue;
+    const lower = entry.signer.toLowerCase();
+    if (seenSigners.has(lower)) continue;
+    seenSigners.add(lower);
+    distinct.push(entry);
+  }
+  const validFlags = distinct.length
+    ? await multicall(config, {
+        chainId: ETHEREUM,
+        allowFailure: false,
+        contracts: distinct.map(({ signer }) => ({
+          address: validatorContract,
+          abi: validatorContractAbi,
+          functionName: "isValidator" as const,
+          args: [signer] as const,
+        })),
+      })
+    : [];
+  const validSignatures = distinct
+    .filter((_, index) => validFlags[index])
+    .map(({ signature }) => signature);
+  if (validSignatures.length < needed) {
+    throw new Error("Not enough valid validator signatures");
+  }
+
+  signal?.throwIfAborted();
   const { request } = await simulateContract(config, {
     account,
     chainId: ETHEREUM,
     address: BRIDGE[ETHEREUM].messages,
     abi: bridgeAbis.foreignAmb,
     functionName: "safeExecuteSignaturesWithAutoGasLimit",
-    args: [data, packSignatures(signatures)],
+    args: [data, packSignatures(validSignatures.slice(0, needed))],
   });
-  await switchTo(config, ETHEREUM);
+  signal?.throwIfAborted();
+  await switchTo(config, ETHEREUM, account);
+  signal?.throwIfAborted();
   return writeContract(config, request);
+}
+
+/** Finds all bridge messages in a transaction's logs. */
+function messagesIn(chainId: ChainId, logs: Log[]): BridgeMessage[] {
+  const events = parseEventLogs({
+    abi: [...bridgeAbis.homeAmb, ...bridgeAbis.foreignAmb],
+    eventName: ["UserRequestForSignature", "UserRequestForAffirmation"],
+    logs: logs.filter(
+      ({ address }) => address.toLowerCase() === BRIDGE[chainId].messages,
+    ),
+  });
+  return events.map((event) => ({
+    id: event.args.messageId,
+    data: event.args.encodedData as Hex,
+  }));
 }
 
 /** Finds the bridge's message in a transaction's logs. */
@@ -612,53 +858,94 @@ export function messageIn(
   chainId: ChainId,
   logs: Log[],
 ): BridgeMessage | undefined {
-  const [event] = parseEventLogs({
-    abi: [...bridgeAbis.homeAmb, ...bridgeAbis.foreignAmb],
-    eventName: ["UserRequestForSignature", "UserRequestForAffirmation"],
-    logs: logs.filter(
-      ({ address }) => address.toLowerCase() === BRIDGE[chainId].messages,
-    ),
-  });
-  return (
-    event && { id: event.args.messageId, data: event.args.encodedData as Hex }
-  );
+  return messagesIn(chainId, logs)[0];
 }
 
-/** Messages read from the chain, which don't change. */
-const messages = new Map<Hash, BridgeMessage>();
-
-/** What a transfer's transaction told the other chain. */
-async function messageOf(
+/**
+ * Verifies a transfer's bridge message against its on-chain source transaction receipt,
+ * never trusting an unverified subgraph `transfer.message` blindly.
+ */
+async function verifyMessageOnChain(
   config: Config,
   { from: chainId, hash, message }: BridgeTransfer,
-): Promise<BridgeMessage | "pending" | "failed"> {
-  const known = message ?? messages.get(hash);
-  if (known) return known;
+): Promise<
+  { message: BridgeMessage; blockNumber?: bigint } | "pending" | "failed"
+> {
+  const key = messageCacheKey(chainId, hash, message?.id);
+  const cached = cacheFor(messagesByConfig, config).get(key);
+  if (cached) return { message: cached };
   try {
-    const { logs, status } = await getTransactionReceipt(config, {
+    const { logs, status, blockNumber } = await getTransactionReceipt(config, {
       chainId,
       hash,
     });
-    const found = status === "success" && messageIn(chainId, logs);
+    if (status !== "success") return "failed";
+    const events = messagesIn(chainId, logs);
+    const found = message
+      ? events.find(
+          (event) =>
+            event.id.toLowerCase() === message.id.toLowerCase() &&
+            event.data.toLowerCase() === message.data.toLowerCase(),
+        )
+      : events[0];
     if (!found) return "failed";
-    messages.set(hash, found);
-    return found;
+    if (
+      size(found.data) < HEADER_BYTES ||
+      slice(found.data, 0, 32).toLowerCase() !== found.id.toLowerCase()
+    ) {
+      return "failed";
+    }
+    return { message: found, blockNumber };
   } catch (error) {
     if (error instanceof TransactionReceiptNotFoundError) return "pending";
     throw error;
   }
 }
 
-/** Which transfers have arrived, in one request, so a long history isn't followed one by one. */
-export async function readArrived(
+/**
+ * Which transfers have already settled (arrived, or relayed & failed on Ethereum), in one batched request,
+ * so long histories don't fan out per-transfer status calls.
+ */
+export async function readSettled(
   config: Config,
   from: ChainId,
   transfers: BridgeTransfer[],
-): Promise<Set<string>> {
+): Promise<Map<string, "arrived" | "failed">> {
   const known = transfers.flatMap(({ key, message }) =>
-    message ? { key, id: message.id } : [],
+    message && isHash32(message.id) ? [{ key, id: message.id }] : [],
   );
+  if (known.length === 0) return new Map();
   const to = otherChain(from);
+  const settled = new Map<string, "arrived" | "failed">();
+  if (to === ETHEREUM) {
+    const results = await multicall(config, {
+      chainId: to,
+      allowFailure: false,
+      contracts: known.flatMap(({ id }) => [
+        {
+          address: BRIDGE[to].messages,
+          abi: bridgeAbis.foreignAmb,
+          functionName: "messageCallStatus" as const,
+          args: [id] as const,
+        },
+        {
+          address: BRIDGE[to].messages,
+          abi: bridgeAbis.foreignAmb,
+          functionName: "relayedMessages" as const,
+          args: [id] as const,
+        },
+      ]),
+    });
+    for (let i = 0; i < known.length; i += 1) {
+      const entry = known[i];
+      if (!entry) continue;
+      const succeeded = results[i * 2];
+      const relayed = results[i * 2 + 1];
+      if (succeeded) settled.set(entry.key, "arrived");
+      else if (relayed) settled.set(entry.key, "failed");
+    }
+    return settled;
+  }
   const arrived = await multicall(config, {
     chainId: to,
     allowFailure: false,
@@ -669,7 +956,25 @@ export async function readArrived(
       args: [id] as const,
     })),
   });
-  return new Set(known.flatMap(({ key }, i) => (arrived[i] ? key : [])));
+  for (let i = 0; i < known.length; i += 1) {
+    const entry = known[i];
+    if (entry && arrived[i]) settled.set(entry.key, "arrived");
+  }
+  return settled;
+}
+
+/** Which transfers have arrived, in one request, so a long history isn't followed one by one. */
+export async function readArrived(
+  config: Config,
+  from: ChainId,
+  transfers: BridgeTransfer[],
+): Promise<Set<string>> {
+  const settled = await readSettled(config, from, transfers);
+  const arrived = new Set<string>();
+  for (const [key, state] of settled) {
+    if (state === "arrived") arrived.add(key);
+  }
+  return arrived;
 }
 
 /** What the token bridges tell each other. A router's transfer has the real receiver in its own data. */
@@ -684,11 +989,43 @@ export const deliveryAbi = parseAbi([
 /** A message's own header: its ID, both contracts, the gas, and how long the two chain IDs after it are. */
 const HEADER_BYTES = 79;
 
-/** Who a message pays, if it is a token transfer. */
-export function receiverIn(data: Hex): Address | undefined {
+const HASH32_RE = /^0x[0-9a-f]{64}$/i;
+const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
+const HEX_BYTES_RE = /^0x([0-9a-f]{2})*$/i;
+const UINT_TEXT_RE = /^\d+$/;
+
+const isHash32 = (value: unknown): value is Hash =>
+  typeof value === "string" && HASH32_RE.test(value);
+
+const isAddressHex = (value: unknown): value is Address =>
+  typeof value === "string" && ADDRESS_RE.test(value);
+
+const isHexBytes = (value: unknown): value is Hex =>
+  typeof value === "string" && HEX_BYTES_RE.test(value);
+
+/** Checks that an AMB message header came from one of our Omnibridge mediators on `from` targeting `otherChain(from)`. */
+function isOmnibridgeMessage(from: ChainId, data: Hex): boolean {
+  if (!isHexBytes(data) || size(data) < HEADER_BYTES) return false;
+  const sender = slice(data, 32, 52).toLowerCase();
+  const executor = slice(data, 52, 72).toLowerCase();
+  const to = otherChain(from);
+  const validSenders: readonly string[] = [
+    BRIDGE[from].tokens,
+    BRIDGE[from].pls,
+  ];
+  const validExecutors: readonly string[] = [BRIDGE[to].tokens, BRIDGE[to].pls];
+  return validSenders.includes(sender) && validExecutors.includes(executor);
+}
+
+/** Decodes an Omnibridge delivery call, returning the final recipient and whether a router unwraps it. */
+function decodeDelivery(
+  data: Hex,
+): { recipient: Address; unwrapped: boolean } | undefined {
   try {
+    if (!isHexBytes(data) || size(data) < HEADER_BYTES) return undefined;
     const lengthOf = (at: number) => Number(slice(data, at, at + 1));
     const start = HEADER_BYTES + lengthOf(76) + lengthOf(77);
+    if (start >= size(data)) return undefined;
     const { args, functionName } = decodeFunctionData({
       abi: deliveryAbi,
       data: slice(data, start),
@@ -697,26 +1034,41 @@ export function receiverIn(data: Hex): Address | undefined {
     const recipient = args[at] as Address;
     const extra = args[at + 2] as Hex | undefined;
     const routed =
-      extra &&
+      !!extra &&
       size(extra) >= 20 &&
       Object.values(BRIDGE).some(
         ({ router }) => router === recipient.toLowerCase(),
       );
-    return getAddress(routed ? slice(extra, 0, 20) : recipient);
+    return {
+      recipient: getAddress(routed ? slice(extra, 0, 20) : recipient),
+      unwrapped: routed,
+    };
   } catch {
     return undefined;
   }
 }
 
+/** Who a message pays, if it is a token transfer. */
+export function receiverIn(data: Hex): Address | undefined {
+  return decodeDelivery(data)?.recipient;
+}
+
 /** PulseChain's own index of the bridge, which its site uses too. Status never comes from here. */
-const HISTORY: Record<ChainId, string> = {
-  [ETHEREUM]:
-    "https://graph.ethereum.pulsechain.com/subgraphs/name/ethereum/bridge",
-  [PULSECHAIN]: "https://graph.pulsechain.com/subgraphs/name/pulsechain/bridge",
-};
+const HISTORY: Record<ChainId, string> = BRIDGE_SUBGRAPH_URLS;
+const HISTORY_PAGE_SIZE = 100;
+const MAX_HISTORY_PAGES = 20;
+
 const HISTORY_QUERY = `
   query ($account: String!) {
-    sent: userRequests(where: { user: $account }, first: 100, orderBy: timestamp, orderDirection: desc) {
+    sent: userRequests(where: { user: $account }, first: ${HISTORY_PAGE_SIZE}, orderBy: timestamp, orderDirection: desc) {
+      to token symbol decimals amount timestamp txHash messageId encodedData
+    }
+  }
+`;
+
+const HISTORY_PAGE_QUERY = `
+  query ($account: String!, $before: BigInt!, $skip: Int!) {
+    sent: userRequests(where: { user: $account, timestamp_lte: $before }, first: ${HISTORY_PAGE_SIZE}, skip: $skip, orderBy: timestamp, orderDirection: desc) {
       to token symbol decimals amount timestamp txHash messageId encodedData
     }
   }
@@ -734,8 +1086,85 @@ export interface HistoryItem {
   encodedData: Hex;
 }
 
+/** Validates an untrusted subgraph record before constructing a `BridgeTransfer`. */
+function parseHistoryItem(
+  from: ChainId,
+  raw: unknown,
+): HistoryItem | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const item = raw as Record<string, unknown>;
+  const {
+    to,
+    token,
+    symbol,
+    decimals,
+    amount,
+    timestamp,
+    txHash,
+    messageId,
+    encodedData,
+  } = item;
+  if (
+    !isHash32(txHash) ||
+    !isHash32(messageId) ||
+    !isHexBytes(encodedData) ||
+    !isAddressHex(token) ||
+    (to !== null && to !== undefined && !isAddressHex(to)) ||
+    typeof symbol !== "string" ||
+    symbol.length === 0 ||
+    typeof decimals !== "number" ||
+    !Number.isInteger(decimals) ||
+    decimals < 0 ||
+    decimals > 77
+  ) {
+    return undefined;
+  }
+  const amountText =
+    typeof amount === "string" || typeof amount === "number"
+      ? String(amount)
+      : "";
+  const timestampText =
+    typeof timestamp === "string" || typeof timestamp === "number"
+      ? String(timestamp)
+      : "";
+  if (!UINT_TEXT_RE.test(amountText) || !UINT_TEXT_RE.test(timestampText)) {
+    return undefined;
+  }
+  if (size(encodedData) < HEADER_BYTES) return undefined;
+  if (slice(encodedData, 0, 32).toLowerCase() !== messageId.toLowerCase()) {
+    return undefined;
+  }
+  if (!isOmnibridgeMessage(from, encodedData) || !decodeDelivery(encodedData)) {
+    return undefined;
+  }
+  return {
+    to: to ?? null,
+    token,
+    symbol,
+    decimals,
+    amount: amountText,
+    timestamp: timestampText,
+    txHash: txHash.toLowerCase() as Hash,
+    messageId: messageId.toLowerCase() as Hash,
+    encodedData,
+  };
+}
+
 /** Someone may have sent a token this app doesn't list. It keeps the symbol it has on its chain. */
 export function toTransfer(from: ChainId, item: HistoryItem): BridgeTransfer {
+  if (!isHash32(item.txHash) || !isHash32(item.messageId)) {
+    throw new Error("Invalid bridge transfer hash");
+  }
+  if (
+    !isHexBytes(item.encodedData) ||
+    size(item.encodedData) < HEADER_BYTES ||
+    slice(item.encodedData, 0, 32).toLowerCase() !==
+      item.messageId.toLowerCase()
+  ) {
+    throw new Error("Mismatched bridge message header");
+  }
+  const txHash = item.txHash.toLowerCase() as Hash;
+  const messageId = item.messageId.toLowerCase() as Hash;
   const through = (chainId: ChainId) => BRIDGE[chainId].router;
   const routes = BRIDGE_ROUTES.filter(
     (route) => route.from === from && route.token === item.token.toLowerCase(),
@@ -747,20 +1176,52 @@ export function toTransfer(from: ChainId, item: HistoryItem): BridgeTransfer {
         (by === "router") === (item.to?.toLowerCase() === through(from)),
     ) ?? routes[0];
   const arrives = route?.arrives ?? item.symbol;
-  const unwrapped = item.encodedData
-    .toLowerCase()
-    .includes(through(otherChain(from)).slice(2));
+  const delivery = decodeDelivery(item.encodedData);
+  const unwrapped = delivery?.unwrapped ?? false;
   return {
-    key: item.txHash,
-    hash: item.txHash,
+    key: txHash,
+    hash: txHash,
     from,
     symbol: route?.symbol ?? item.symbol,
     arrives: unwrapped ? arrives : (WRAPPED[arrives] ?? arrives),
     amount: Number(formatUnits(BigInt(item.amount), item.decimals)),
-    to: receiverIn(item.encodedData),
+    to: delivery?.recipient,
     sentAt: Number(item.timestamp) * 1_000,
-    message: { id: item.messageId, data: item.encodedData },
+    message: { id: messageId, data: item.encodedData },
   };
+}
+
+async function fetchHistoryPage(
+  account: Address,
+  from: ChainId,
+  cursor?: { before: string; skip: number },
+): Promise<unknown[]> {
+  const response = await fetch(HISTORY[from], {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(
+      cursor
+        ? {
+            query: HISTORY_PAGE_QUERY,
+            variables: {
+              account: account.toLowerCase(),
+              before: cursor.before,
+              skip: cursor.skip,
+            },
+          }
+        : {
+            query: HISTORY_QUERY,
+            variables: { account: account.toLowerCase() },
+          },
+    ),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`History answered ${response.status}`);
+  const payload = (await response.json()) as { data?: { sent?: unknown } };
+  if (!payload?.data || !Array.isArray(payload.data.sent)) {
+    throw new Error("History answered without data");
+  }
+  return payload.data.sent;
 }
 
 /** Everything an account has sent from one chain, newest first. */
@@ -768,28 +1229,54 @@ export async function readBridgeHistory(
   account: Address,
   from: ChainId,
 ): Promise<BridgeTransfer[]> {
-  const response = await fetch(HISTORY[from], {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      query: HISTORY_QUERY,
-      variables: { account: account.toLowerCase() },
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new Error(`History answered ${response.status}`);
-  const { data } = await response.json();
-  if (!data) throw new Error("History answered without data");
-  const seen = new Set<Hash>();
-  return (
-    (data.sent as HistoryItem[])
-      // The first few transfers were indexed without their message.
-      .filter(({ encodedData, messageId }) => encodedData && messageId)
-      .map((item) => {
-        const transfer = toTransfer(from, item);
-        if (seen.has(item.txHash)) return { ...transfer, key: item.messageId };
-        seen.add(item.txHash);
-        return transfer;
+  const transfers: BridgeTransfer[] = [];
+  const seenHashes = new Set<Hash>();
+  const seenMessages = new Set<string>();
+  let cursor: { before: string; skip: number } | undefined;
+
+  for (let page = 0; page < MAX_HISTORY_PAGES; page += 1) {
+    const rawPage = await fetchHistoryPage(account, from, cursor);
+    for (const raw of rawPage) {
+      const item = parseHistoryItem(from, raw);
+      if (!item) continue;
+      const dedupKey = `${item.txHash}:${item.messageId}`;
+      if (seenMessages.has(dedupKey)) continue;
+      seenMessages.add(dedupKey);
+      const transfer = toTransfer(from, item);
+      if (seenHashes.has(item.txHash)) {
+        transfers.push({ ...transfer, key: item.messageId });
+      } else {
+        seenHashes.add(item.txHash);
+        transfers.push(transfer);
+      }
+    }
+
+    if (rawPage.length < HISTORY_PAGE_SIZE) return transfers;
+
+    // Advance cursor using the last raw item's timestamp, skipping items sharing that timestamp.
+    const lastTimestamp = rawPage
+      .map((raw) => {
+        const ts = (raw as Record<string, unknown> | null)?.timestamp;
+        return typeof ts === "string" || typeof ts === "number"
+          ? String(ts)
+          : undefined;
       })
-  );
+      .filter((ts): ts is string => !!ts && UINT_TEXT_RE.test(ts))
+      .at(-1);
+    if (!lastTimestamp) return transfers;
+
+    let tiesOnPage = 0;
+    for (let i = rawPage.length - 1; i >= 0; i -= 1) {
+      const ts = (rawPage[i] as Record<string, unknown> | null)?.timestamp;
+      if (String(ts) === lastTimestamp) tiesOnPage += 1;
+      else break;
+    }
+    const skip =
+      cursor && cursor.before === lastTimestamp
+        ? cursor.skip + tiesOnPage
+        : tiesOnPage;
+    cursor = { before: lastTimestamp, skip };
+  }
+
+  throw new Error("Bridge history exceeded page limit");
 }

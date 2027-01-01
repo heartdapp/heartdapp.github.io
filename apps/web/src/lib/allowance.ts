@@ -24,7 +24,22 @@ export const nftAbi = parseAbi([
 ]);
 
 const READS = 6;
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((done, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      done();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 
 /** Whether a contract may take it already, and how to ask for that. */
 function approval(config: Config, account: Address, allowance: Allowance) {
@@ -74,26 +89,47 @@ function approval(config: Config, account: Address, allowance: Allowance) {
   };
 }
 
-/** Lets a contract take one amount of a token or one NFT and no more, unless it already may. */
+/**
+ * Lets a contract take one amount of a token or one NFT and no more, unless it already may.
+ * Returns `true` when an approval transaction was sent and confirmed, or `false` when already allowed.
+ */
 export async function allow(
   config: Config,
   account: Address,
   allowance: Allowance,
   onStep: (step: AllowStep) => void,
-) {
+  signal?: AbortSignal,
+): Promise<boolean> {
   const { chainId } = allowance;
   const { isAllowed, approve } = approval(config, account, allowance);
-  if (await isAllowed()) return;
+  signal?.throwIfAborted();
+  if (await isAllowed()) return false;
 
+  signal?.throwIfAborted();
   onStep("allow");
   const send = await approve();
-  await switchTo(config, chainId);
+  signal?.throwIfAborted();
+  await switchTo(config, chainId, account);
+  signal?.throwIfAborted();
   const hash = await send();
   onStep("allowing");
-  await confirmTransaction(config, { chainId, hash }, () => {});
+  await confirmTransaction(config, { chainId, hash }, () => {}, { signal });
   // The next endpoint asked can be a block behind. Some wallets also let people lower the amount.
-  for (let reads = 1; !(await isAllowed()); reads += 1) {
-    if (reads === READS) throw new Error("Not enough was approved");
-    await wait(2_000);
+  for (let reads = 1; ; reads += 1) {
+    signal?.throwIfAborted();
+    let allowed = false;
+    let lastError: unknown;
+    try {
+      allowed = await isAllowed();
+    } catch (error) {
+      lastError = error;
+    }
+    if (allowed) return true;
+    if (reads === READS) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error("Not enough was approved");
+    }
+    await wait(2_000, signal);
   }
 }

@@ -329,7 +329,28 @@ export const en = {
   wrapped: "Wrapped",
   viewTransaction: "View transaction",
   done: "Done",
-};
+} as const;
 
 export type MessageKey = keyof typeof en;
 export type Messages = Record<MessageKey, string>;
+
+/** Extracts every `{placeholder}` name from a message template literal. */
+export type ExtractPlaceholders<S extends string> =
+  S extends `${string}{${infer Name}}${infer Rest}`
+    ? Name | ExtractPlaceholders<Rest>
+    : never;
+
+export type MessagePlaceholders<K extends MessageKey> = ExtractPlaceholders<
+  (typeof en)[K]
+>;
+
+/**
+ * Compile-time placeholder argument tuple for `useTranslate`:
+ * - Literal or narrowed keys enforce exact `{placeholder}` keys (and reject extra values when none exist).
+ * - Unnarrowed `MessageKey` variables allow dynamic lookup with optional values.
+ */
+export type TranslateArgs<K extends MessageKey> = MessageKey extends K
+  ? [values?: Record<string, string>]
+  : [MessagePlaceholders<K>] extends [never]
+    ? []
+    : [values: Record<MessagePlaceholders<K>, string>];

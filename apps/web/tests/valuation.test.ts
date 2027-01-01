@@ -1,9 +1,14 @@
 import { contracts, tokenList } from "@heartdapp/contracts";
-import { describe, expect, it } from "vitest";
+import { multicall } from "@wagmi/core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEMO_ACCOUNT } from "../src/lib/demo";
+import { portfolioChains, readSnapshot } from "../src/lib/snapshot";
 import { TOKEN_COLORS } from "../src/lib/token-colors";
+import { tokenInfo } from "../src/lib/token-info";
 import {
   assetOf,
   type ChainSnapshot,
+  isBridged,
   type PoolState,
   poolsOn,
   priceBySymbol,
@@ -11,6 +16,19 @@ import {
   toSlices,
   valuePortfolio,
 } from "../src/lib/valuation";
+import { createMockConfig } from "../src/mock/config";
+
+vi.mock("@wagmi/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wagmi/core")>();
+  return {
+    ...actual,
+    multicall: vi.fn(),
+  };
+});
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
 
 const token = (chainId: number, symbol: string) => {
   const found = tokenList.tokens.find(
@@ -69,9 +87,24 @@ describe("priceTokens", () => {
     expect(prices.has(token(369, "PLSX"))).toBe(false);
   });
 
-  it("reads Uniswap V3 prices", () => {
+  it("reads Uniswap V3 prices and skips zero-liquidity V3 and dust V2 pools", () => {
     const prices = priceTokens({ chainId: 1, pools: ethereumPools });
     expect(prices.get(WETH)).toBeCloseTo(2500, 6);
+
+    // Zero-liquidity V3 pool must be skipped.
+    const emptyV3 = new Map<string, PoolState>([
+      [
+        pool("Uniswap V3 USDC/WETH"),
+        { sqrtPriceX96: 20_000n * 2n ** 96n, liquidity: 0n },
+      ],
+    ]);
+    expect(priceTokens({ chainId: 1, pools: emptyV3 }).has(WETH)).toBe(false);
+
+    // Dust V2 pool (reserve < 1000n) must be skipped.
+    const dustV2 = new Map<string, PoolState>([
+      [pool("PulseX V1 WPLS/DAI"), { reserves: [1n, 10n ** 18n] }],
+    ]);
+    expect(priceTokens({ chainId: 369, pools: dustV2 }).has(WPLS)).toBe(false);
   });
 });
 
@@ -86,6 +119,108 @@ describe("priceBySymbol", () => {
     expect(priceOf(369, "PLS")).toBeCloseTo(0.00001, 12);
     expect(priceOf(1, "ETH")).toBeCloseTo(2500, 6);
     expect(priceOf(1, "HEX")).toBeUndefined();
+  });
+
+  it("prefers the freshest snapshot by updatedAt so a stale saved wallet cannot overwrite fresh connected prices", () => {
+    const freshEth: ChainSnapshot = {
+      ...snapshot(1, 0n),
+      pools: new Map([
+        [
+          pool("Uniswap V3 USDC/WETH"),
+          { sqrtPriceX96: 20_000n * 2n ** 96n, liquidity: 1_000n },
+        ],
+      ]),
+      updatedAt: 2_000,
+    };
+    // Stale saved wallet with half the ETH price ($1,000 -> sqrtPrice = 31622 * 2^96)
+    const staleEth: ChainSnapshot = {
+      ...snapshot(1, 0n),
+      pools: new Map([
+        [
+          pool("Uniswap V3 USDC/WETH"),
+          { sqrtPriceX96: 40_000n * 2n ** 96n, liquidity: 1_000n },
+        ],
+      ]),
+      updatedAt: 1_000,
+    };
+    expect(priceBySymbol([freshEth, staleEth])(1, "ETH")).toBeCloseTo(2500, 4);
+    expect(priceBySymbol([staleEth, freshEth])(1, "ETH")).toBeCloseTo(2500, 4);
+  });
+});
+
+describe("readSnapshot resilience", () => {
+  it("tolerates individual contract failures with allowFailure: true, reads V3 liquidity, and throws only when all fail", async () => {
+    const config = createMockConfig(DEMO_ACCOUNT, {
+      1: async () => null,
+      369: async () => null,
+    });
+    const eth = portfolioChains[0];
+
+    // Individual failing token/pool does not wipe the rest of the snapshot.
+    vi.mocked(multicall).mockImplementationOnce(async (_cfg, params) => {
+      expect(params.allowFailure).toBe(true);
+      expect(params.batchSize).toBeGreaterThan(0);
+      return params.contracts.map((c, index) => {
+        if (index === 0) return { status: "success", result: 5n * 10n ** 18n };
+        if (index === 1)
+          return { status: "failure", error: new Error("paused") };
+        if (c.functionName === "slot0") {
+          return { status: "success", result: [20_000n * 2n ** 96n] };
+        }
+        if (c.functionName === "liquidity") {
+          return { status: "success", result: 500_000n };
+        }
+        if (c.functionName === "getReserves") {
+          return { status: "success", result: [10_000n, 10_000n] };
+        }
+        return { status: "success", result: 0n };
+      }) as never;
+    });
+    const snap = await readSnapshot(config, eth, DEMO_ACCOUNT);
+    expect(snap.native.balance).toBe(5n * 10n ** 18n);
+    expect(typeof snap.updatedAt).toBe("number");
+    const usdcWeth = snap.pools.get(pool("Uniswap V3 USDC/WETH"));
+    expect(usdcWeth && "liquidity" in usdcWeth ? usdcWeth.liquidity : 0n).toBe(
+      500_000n,
+    );
+
+    // Throws when every single call fails.
+    vi.mocked(multicall).mockImplementationOnce(
+      async (_cfg, params) =>
+        params.contracts.map(() => ({
+          status: "failure",
+          error: new Error("rpc down"),
+        })) as never,
+    );
+    await expect(readSnapshot(config, eth, DEMO_ACCOUNT)).rejects.toThrow(
+      "Could not read chain snapshot",
+    );
+  });
+});
+
+describe("bridged classification and chain-specific tokenInfo", () => {
+  it("classifies both prefixed and unprefixed bridged tokens via isBridged", () => {
+    for (const symbol of ["WPLS", "PLSX", "INC"]) {
+      expect(isBridged(1, symbol)).toBe(true);
+      expect(isBridged(369, symbol)).toBe(false);
+    }
+    for (const symbol of ["DAI", "USDC", "WETH"]) {
+      expect(isBridged(369, symbol)).toBe(true);
+      expect(isBridged(1, symbol)).toBe(false);
+    }
+    expect(isBridged(369, "eHEX")).toBe(true);
+    expect(isBridged(1, "pHEX")).toBe(true);
+    expect(isBridged(1, "HEX")).toBe(false);
+    expect(isBridged(369, "HEX")).toBe(false);
+  });
+
+  it("returns chain-specific bridged names when chainId is given while staying 1-arg backward-compatible", () => {
+    expect(tokenInfo("PLSX").name).toBe("PulseX");
+    expect(tokenInfo("PLSX", 369).name).toBe("PulseX");
+    expect(tokenInfo("PLSX", 1).name).toBe("PulseX from PulseChain");
+    expect(tokenInfo("DAI").name).toBe("Dai Stablecoin");
+    expect(tokenInfo("DAI", 1).name).toBe("Dai Stablecoin");
+    expect(tokenInfo("DAI", 369).name).toBe("Dai Stablecoin from Ethereum");
   });
 });
 
@@ -183,6 +318,19 @@ describe("valuePortfolio", () => {
     // It never borrows the price of what it stands for.
     expect(hedron?.usd).toBeUndefined();
     expect(total).toBeCloseTo(0.22);
+  });
+
+  it("clamps negative/zero late-penalized stake residuals and prunes zero holdings", () => {
+    const { holdings, total } = valuePortfolio(
+      [snapshot(369, 0n)],
+      [
+        { symbol: "HEX", chainId: 369, amount: -1e-16 },
+        { symbol: "HDRN", chainId: 369, amount: 0 },
+        { symbol: "COM", chainId: 369, amount: Number.NaN },
+      ],
+    );
+    expect(holdings).toEqual([]);
+    expect(total).toBe(0);
   });
 });
 

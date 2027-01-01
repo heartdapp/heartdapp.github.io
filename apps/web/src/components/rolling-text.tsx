@@ -1,6 +1,6 @@
 import NumberFlow from "@number-flow/react";
 import { Fragment, useLayoutEffect, useState } from "react";
-import { useTranslate } from "../i18n";
+import { messages } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { isRtl } from "../i18n/languages";
 import {
@@ -11,7 +11,32 @@ import {
 } from "../lib/format";
 import { language } from "../lib/settings";
 
-const HOLE = "\0";
+/**
+ * Splits a localized template on `{name}` via regex (no sentinel character) and substitutes all other
+ * `{placeholders}` from `values`. Preserves multiple occurrences of `{name}` and literal `\0` in `values`.
+ */
+export function splitPlaceholder(
+  template: string,
+  name: string,
+  values: Record<string, string> = {},
+): string[] {
+  const segments: string[] = [""];
+  let lastIndex = 0;
+  for (const match of template.matchAll(/\{(\w+)\}/g)) {
+    const index = match.index ?? 0;
+    const placeholder = match[0];
+    const key = match[1] ?? "";
+    segments[segments.length - 1] += template.slice(lastIndex, index);
+    if (key === name) {
+      segments.push("");
+    } else {
+      segments[segments.length - 1] += values[key] ?? placeholder;
+    }
+    lastIndex = index + placeholder.length;
+  }
+  segments[segments.length - 1] += template.slice(lastIndex);
+  return segments;
+}
 
 /** A number whose digits roll as it changes. The text around it slides along. */
 export function RollingNumber({
@@ -26,13 +51,13 @@ export function RollingNumber({
   after?: string;
 }) {
   const chosen = language.use();
-  const { prefix, ...parts } = rollingParts(value, as);
+  const { prefix, suffix, ...parts } = rollingParts(value, as);
   return (
     <NumberFlow
       {...parts}
       locales={numberLocale(chosen)}
       prefix={before + prefix || undefined}
-      suffix={after || undefined}
+      suffix={suffix + after || undefined}
     />
   );
 }
@@ -70,20 +95,39 @@ export function RollingText({
   /** Whether it can take more than a line. Then its words don't slide. */
   wraps?: boolean;
 }) {
-  const t = useTranslate();
-  const rtl = isRtl(language.use());
-  const hole = unit ? `${HOLE} ${unit}` : HOLE;
-  const [start = "", end = ""] = (
-    t(message, { ...values, [name]: hole }) + after
-  ).split(HOLE);
-  return wraps || rtl ? (
+  const chosen = language.use();
+  const rtl = isRtl(chosen);
+  const segments = splitPlaceholder(messages[chosen][message], name, values);
+  const unitSuffix = unit ? ` ${unit}` : "";
+  if (segments.length === 1) return <>{(segments[0] ?? "") + after}</>;
+  if (segments.length === 2 && !wraps && !rtl) {
+    const [start = "", end = ""] = segments;
+    return (
+      <RollingNumber
+        value={value}
+        as={as}
+        before={start}
+        after={unitSuffix + end + after}
+      />
+    );
+  }
+  return (
     <>
-      {start}
-      <RollingNumber value={value} as={as} />
-      {end}
+      {segments.map((segment, index) => (
+        // Segments stay in fixed template order.
+        // biome-ignore lint/suspicious/noArrayIndexKey: template segment order is static
+        <Fragment key={index}>
+          {segment}
+          {index < segments.length - 1 && (
+            <>
+              <RollingNumber value={value} as={as} />
+              {unitSuffix}
+            </>
+          )}
+        </Fragment>
+      ))}
+      {after}
     </>
-  ) : (
-    <RollingNumber value={value} as={as} before={start} after={end} />
   );
 }
 
@@ -96,32 +140,57 @@ export function RollingDate({
   message: MessageKey;
   day: number;
 }) {
-  const t = useTranslate();
   const chosen = language.use();
   const locale = numberLocale(chosen);
-  const [start = "", end = ""] = t(message, { date: HOLE }).split(HOLE);
-  const numbers = dayNumbers(chosen, day);
-  if (isRtl(chosen)) {
+  const segments = splitPlaceholder(messages[chosen][message], "date");
+  let numbers: ReturnType<typeof dayNumbers> = [];
+  try {
+    numbers = dayNumbers(chosen, day);
+  } catch {
+    numbers = [];
+  }
+  if (segments.length === 1) return <>{segments[0] ?? ""}</>;
+  if (numbers.length === 0) {
     return (
       <>
-        {start}
-        {numbers.map(({ value, digits, before, after }, index) => (
-          // They stay in the same order.
-          // biome-ignore lint/suspicious/noArrayIndexKey: which number it is, is all that tells them apart
+        {segments.map((segment, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: template segment order is static
           <Fragment key={index}>
-            {before}
-            <NumberFlow
-              value={value}
-              locales={locale}
-              format={{ useGrouping: false, minimumIntegerDigits: digits }}
-            />
-            {after}
+            {segment}
+            {index < segments.length - 1 && "—"}
           </Fragment>
         ))}
-        {end}
       </>
     );
   }
+  const renderDate = () =>
+    numbers.map(({ value, digits, before, after }, index) => (
+      // They stay in the same order.
+      // biome-ignore lint/suspicious/noArrayIndexKey: which number it is, is all that tells them apart
+      <Fragment key={index}>
+        {before}
+        <NumberFlow
+          value={value}
+          locales={locale}
+          format={{ useGrouping: false, minimumIntegerDigits: digits }}
+        />
+        {after}
+      </Fragment>
+    ));
+  if (isRtl(chosen) || segments.length > 2) {
+    return (
+      <>
+        {segments.map((segment, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: template segment order is static
+          <Fragment key={index}>
+            {segment}
+            {index < segments.length - 1 && renderDate()}
+          </Fragment>
+        ))}
+      </>
+    );
+  }
+  const [start = "", end = ""] = segments;
   return numbers.map(({ value, digits, before, after }, index) => {
     const isLast = index === numbers.length - 1;
     const text = isLast ? after + end : after;

@@ -13,8 +13,8 @@ interface Props {
 
 const { title, description } = Astro.props;
 
-// Browsers that can't show an SVG use this one. A project site's base has no slash at its end.
-const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.ico`;
+// A project site's base has no slash at its end.
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 // Apps that preview links need full addresses. Without SITE_URL there is only this server's.
 const site = Astro.site ?? Astro.url;
@@ -41,9 +41,12 @@ const share = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" sizes="32x32" href={favicon} />
+    {/* For browsers that can't show an SVG. */}
+    <link rel="icon" sizes="32x32" href={`${base}/favicon.ico`} />
     <link rel="icon" type="image/svg+xml" href={heart.src} />
     <link rel="apple-touch-icon" href={appleTouchIcon.src} />
+    {/* Lets browsers install the site as an app. */}
+    <link rel="manifest" href={`${base}/manifest.webmanifest`} />
     <title>{title}</title>
     {
       Object.entries(share).map(([property, content]) => (

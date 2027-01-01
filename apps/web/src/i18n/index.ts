@@ -6,7 +6,14 @@ import { cs } from "./cs";
 import { da } from "./da";
 import { de } from "./de";
 import { el } from "./el";
-import { en, type MessageKey, type Messages } from "./en";
+import {
+  type ExtractPlaceholders,
+  en,
+  type MessageKey,
+  type MessagePlaceholders,
+  type Messages,
+  type TranslateArgs,
+} from "./en";
 import { es } from "./es";
 import { fi } from "./fi";
 import { fr } from "./fr";
@@ -69,15 +76,24 @@ export const messages: Record<Language, Messages> = {
   ca,
 };
 
+export type { ExtractPlaceholders, MessagePlaceholders, TranslateArgs };
+
+export type Translate = <K extends MessageKey>(
+  key: K,
+  ...args: TranslateArgs<K>
+) => string;
+
 /** Returns a function that looks up text in the chosen language and fills in its {placeholders}. */
-export function useTranslate() {
+export function useTranslate(): Translate {
   const chosen = language.use();
   return useCallback(
-    (key: MessageKey, values: Record<string, string> = {}) =>
-      messages[chosen][key].replace(
+    <K extends MessageKey>(key: K, ...args: TranslateArgs<K>) => {
+      const values = args[0] as Record<string, string> | undefined;
+      return messages[chosen][key].replace(
         /\{(\w+)\}/g,
-        (placeholder, name) => values[name] ?? placeholder,
-      ),
+        (placeholder, name) => values?.[name] ?? placeholder,
+      );
+    },
     [chosen],
   );
 }

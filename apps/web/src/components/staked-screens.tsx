@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Address as AddressType } from "viem";
 import { useConfig } from "wagmi";
-import { useTranslate } from "../i18n";
+import { messages, useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { useFormat } from "../lib/format";
+import { language } from "../lib/settings";
 import {
   type HsiAction,
   hsiActions,
@@ -39,6 +40,7 @@ import {
   MintCommunisPanel,
   MintHedronPanel,
 } from "./mint-panels";
+import { splitPlaceholder } from "./rolling-text";
 import { StakeDetail } from "./stake-detail";
 import { EndPanel } from "./stake-panels";
 import { StakesList } from "./stakes";
@@ -78,15 +80,21 @@ const canEnd = ({ stake }: OwnStake) =>
 
 /** Says which wallet an action takes, when that one isn't connected. */
 function PreviewNote({ owner }: { owner: AddressType }) {
-  const t = useTranslate();
+  const chosen = language.use();
   const name = useWalletName(owner);
   // The wallet goes wherever the language puts it.
-  const [before, after] = t("previewOnly", { wallet: "\0" }).split("\0");
+  const segments = splitPlaceholder(messages[chosen].previewOnly, "wallet");
   return (
     <p className="pairing-hint preview-note">
-      {before}
-      <Address address={owner} name={name} />
-      {after}
+      {segments.map((segment, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: template segment order is static
+        <Fragment key={index}>
+          {segment}
+          {index < segments.length - 1 && (
+            <Address address={owner} name={name} />
+          )}
+        </Fragment>
+      ))}
     </p>
   );
 }
@@ -160,18 +168,36 @@ export function StakedScreens({
   const { path, push, back, backTo } = screens;
   const { symbol } = asset;
   const [opened, choose] = useState<Stake>();
-  // What it is can change while this is open. Once it is gone, what it was when it was opened stays.
+  // What it is can change while this is open. Once it is gone, keep the latest observed snapshot.
   const current = stakes.find(({ key }) => key === opened?.key);
-  const stake = current ?? opened;
+  const [latest, setLatest] = useState<Stake>();
+  if (current && current !== latest) {
+    setLatest(current);
+  }
+  const stake = current ?? (latest?.key === opened?.key ? latest : opened);
   const chain = chains.find(({ chainId }) => chainId === stake?.chainId);
   const chosen = stake && chain && { stake, chain };
   const owner = stake?.owner;
   const mine = !!connected && owner === connected;
+  const readOnly = !sends || !mine;
+  const sender = readOnly ? undefined : connected;
 
-  const checked = chosen && current ? [chosen] : [];
-  const mintable = useMintable(owner, checked);
-  const communis = useCommunisMints(owner, checked);
-  const rewards = useOwnRewards(owner, symbol).filter(
+  const needsMintable = Boolean(chosen && current && canMint(chosen));
+  const needsCommunis = Boolean(
+    chosen && current && chosen.stake.kind === "hex",
+  );
+  const mintable = useMintable(
+    needsMintable ? owner : undefined,
+    needsMintable && chosen ? [chosen] : [],
+  );
+  const communis = useCommunisMints(
+    needsCommunis ? owner : undefined,
+    needsCommunis && chosen ? [chosen] : [],
+  );
+  const rewards = useOwnRewards(
+    stake?.kind === "locked" ? owner : undefined,
+    symbol,
+  ).filter(
     ({ chainId, stakeId }) =>
       stake?.kind === "locked" &&
       stake.chainId === chainId &&
@@ -180,12 +206,16 @@ export function StakedScreens({
   /** Everything that can be done with it now. */
   const actionsOf = (one: OwnStake): Action[] => {
     const { stake, chain } = one;
-    // What comes first is only known once both have been read.
-    if (isHexStake(stake) && (mintable.isPending || communis.isPending))
-      return [];
+    const waitMintable = canMint(one) && mintable.isPending;
+    const waitCommunis = stake.kind === "hex" && communis.isPending;
+    // What comes first is only known once the relevant mint reads finish.
+    if (waitMintable || waitCommunis) return [];
     return [
-      ...(communis.data?.has(stake.key) ? ["communis" as const] : []),
-      ...(canMint(one) && (mintable.data?.has(stake.key) ?? true)
+      ...(stake.kind === "hex" &&
+      (communis.data?.has(stake.key) ?? communis.isError)
+        ? ["communis" as const]
+        : []),
+      ...(canMint(one) && (mintable.data?.has(stake.key) ?? mintable.isError)
         ? ["hedron" as const]
         : []),
       ...(canEnd(one) && (stake.kind !== "hsi" || isFree(stake))
@@ -199,8 +229,9 @@ export function StakedScreens({
       ...(renewal(stake, chain) ? ["extend" as const] : []),
     ];
   };
-  /** Back to the stake if there is one still, or else to the list. */
-  const done = () => (current ? back() : backTo("asset"));
+  /** Back to the stake if there is one still, or else to the list (and always on terminal end/sell). */
+  const done = (terminal = false) =>
+    terminal || !current ? backTo("asset") : back();
 
   const walletConnect = findWalletConnect(config);
   const before = path[path.indexOf("connect") - 1];
@@ -212,7 +243,13 @@ export function StakedScreens({
   const panelOf = (action: Action, { stake, chain }: OwnStake) => {
     const { owner: account } = stake;
     const chosen = { stake, chain };
-    const panel = { account, stakes: [chosen], own: mine ? own : [] };
+    const panel = {
+      account,
+      sender,
+      readOnly,
+      stakes: [chosen],
+      own: mine ? own : [],
+    };
     switch (action) {
       case "tokenize":
       case "unwrap":
@@ -223,12 +260,15 @@ export function StakedScreens({
         return (
           stake.kind === "hsi" && (
             <HsiPanel
+              key={stake.key}
               account={account}
+              sender={sender}
+              readOnly={readOnly}
               chosen={{ stake, chain }}
               how={action}
               own={panel.own}
               priceOf={priceOf}
-              onDone={done}
+              onDone={() => done(action === "sell")}
             />
           )
         );
@@ -237,22 +277,32 @@ export function StakedScreens({
           <EndPanel
             key={stake.key}
             account={account}
+            sender={sender}
+            readOnly={readOnly}
             chosen={chosen}
             own={panel.own}
             priceOf={priceOf}
-            onDone={done}
+            onDone={(ended) => done(ended)}
           />
         );
       case "hedron":
-        return <MintHedronPanel {...panel} onDone={done} />;
+        return (
+          <MintHedronPanel key={stake.key} {...panel} onDone={() => done()} />
+        );
       case "communis":
-        return <MintCommunisPanel {...panel} onDone={done} />;
+        return (
+          <MintCommunisPanel key={stake.key} {...panel} onDone={() => done()} />
+        );
       case "bonus":
-        return <ClaimBonusPanel {...panel} onDone={done} />;
+        return (
+          <ClaimBonusPanel key={stake.key} {...panel} onDone={() => done()} />
+        );
       case "rewards":
-        return <ClaimRewardsPanel {...panel} rewards={rewards} />;
+        return (
+          <ClaimRewardsPanel key={stake.key} {...panel} rewards={rewards} />
+        );
       case "extend":
-        return <ExtendPanel {...panel} onDone={done} />;
+        return <ExtendPanel key={stake.key} {...panel} onDone={() => done()} />;
     }
   };
 
@@ -279,6 +329,7 @@ export function StakedScreens({
                   priceOf={priceOf}
                   onChoose={(one) => {
                     choose(one);
+                    setLatest(one);
                     push("stake");
                   }}
                 />
@@ -310,12 +361,9 @@ export function StakedScreens({
             return (
               chosen && (
                 <>
-                  <fieldset
-                    className="send-fields stake-preview"
-                    disabled={!sends || !mine}
-                  >
+                  <div className="send-fields stake-preview">
                     {panelOf(screen, chosen)}
-                  </fieldset>
+                  </div>
                   {sends ? (
                     !mine && <PreviewNote owner={chosen.stake.owner} />
                   ) : (

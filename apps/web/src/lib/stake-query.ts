@@ -1,7 +1,7 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
-import { type Address, erc20Abi } from "viem";
+import { type Address, erc20Abi, getAddress } from "viem";
 import { type Config, useConfig, useReadContracts } from "wagmi";
-import { readCommunisMints } from "./communis";
+import { type CommunisMint, readCommunisMints } from "./communis";
 import { portfolioChains } from "./snapshot";
 import {
   type HexKind,
@@ -11,7 +11,6 @@ import {
   readMintable,
 } from "./stake-actions";
 import {
-  HEX,
   readChainStaking,
   readStakes,
   stakeAbis,
@@ -32,29 +31,55 @@ import type { ChainId } from "./transfer";
 import { type ChainSnapshot, tokensOn, type WalletPart } from "./valuation";
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+/** Wait a few seconds past 00:00 UTC so the first post-midnight block is mined before refetching. */
+const MIDNIGHT_BUFFER_MS = 5_000;
 
-const stakesQuery = (config: Config, chainId: ChainId, account: Address) =>
-  queryOptions({
+/** Milliseconds until the next UTC midnight, when HEX and Hedron advance to a new day. */
+export function msUntilUtcMidnight(now = Date.now()): number {
+  const intoDay = ((now % DAY_MS) + DAY_MS) % DAY_MS;
+  return DAY_MS - intoDay;
+}
+
+const toChainId = (chainId: number): ChainId | undefined =>
+  chainId === 1 || chainId === 369 ? chainId : undefined;
+
+const uniqueAccounts = (accounts: readonly Address[]): Address[] => {
+  const seen = new Set<Address>();
+  for (const account of accounts) seen.add(getAddress(account));
+  return [...seen];
+};
+
+export const stakesQuery = (
+  config: Config,
+  chainId: ChainId,
+  rawAccount: Address,
+) => {
+  const account = getAddress(rawAccount);
+  return queryOptions({
     queryKey: ["stakes", chainId, account],
     queryFn: () => readStakes(config, chainId, account),
     staleTime: MINUTE_MS,
     refetchInterval: 5 * MINUTE_MS,
     refetchOnWindowFocus: true,
   });
+};
 
-// HEX pays once a day, so this rarely changes.
-const chainStakingQuery = (config: Config, chainId: ChainId) =>
+// HEX and Maximus periods can flip right at 00:00 UTC, so refresh on focus and right after midnight.
+export const chainStakingQuery = (config: Config, chainId: ChainId) =>
   queryOptions({
     queryKey: ["staking", chainId],
     queryFn: () => readChainStaking(config, chainId),
-    staleTime: 10 * MINUTE_MS,
-    refetchInterval: 30 * MINUTE_MS,
+    staleTime: MINUTE_MS,
+    refetchInterval: () =>
+      Math.min(5 * MINUTE_MS, msUntilUtcMidnight() + MIDNIGHT_BUFFER_MS),
+    refetchOnWindowFocus: true,
   });
 
 /** Each wallet on each chain is its own query, like its balances. */
 function useAccountStakes(accounts: Address[]) {
   const config = useConfig();
-  const reads = accounts.flatMap((account) =>
+  const reads = uniqueAccounts(accounts).flatMap((account) =>
     portfolioChains.map(({ id }) => ({ account, chainId: id })),
   );
   const queries = useQueries({
@@ -195,28 +220,46 @@ export const canMint = ({ stake, chain }: OwnStake) =>
 /** How much HDRN each stake can mint now, by its key. Those with none are left out. */
 export function useMintable(account: Address | undefined, own: OwnStake[]) {
   const config = useConfig();
-  const ready = own
-    .filter(canMint)
-    .flatMap(({ stake }) => (isHexStake(stake) ? stake : []));
+  const normalized = account && getAddress(account);
+  const ready = own.flatMap(({ stake, chain }) =>
+    canMint({ stake, chain }) && isHexStake(stake) ? [{ stake, chain }] : [],
+  );
   return useQuery({
-    // An HSI's place in the list can change when another one ends.
+    // An HSI's place in the list can change when another one ends, and mintable HDRN grows each HEX day.
     queryKey: [
       "mintable",
       "hedron",
-      account,
-      ready.map(({ key, raw }) => `${key} ${raw.index}`),
+      normalized,
+      ready.map(
+        ({ stake, chain }) => `${stake.key} ${stake.raw.index} ${chain.hexDay}`,
+      ),
     ],
-    enabled: !!account,
+    enabled: !!normalized,
     staleTime: MINUTE_MS,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const amounts = new Map<string, number>();
-      for (let from = 0; account && from < ready.length; from += MINT_READS)
-        await Promise.all(
-          ready.slice(from, from + MINT_READS).map(async (stake) => {
-            const amount = await readMintable(config, account, stake);
-            if (amount > 0) amounts.set(stake.key, amount);
-          }),
+      if (!normalized || ready.length === 0) return amounts;
+      let succeeded = 0;
+      let firstError: unknown;
+      for (let from = 0; from < ready.length; from += MINT_READS) {
+        const settled = await Promise.allSettled(
+          ready.slice(from, from + MINT_READS).map(async ({ stake }) => ({
+            key: stake.key,
+            amount: await readMintable(config, normalized, stake),
+          })),
         );
+        for (const result of settled) {
+          if (result.status === "fulfilled") {
+            succeeded += 1;
+            if (result.value.amount > 0)
+              amounts.set(result.value.key, result.value.amount);
+          } else if (firstError === undefined) {
+            firstError = result.reason;
+          }
+        }
+      }
+      if (succeeded === 0 && firstError !== undefined) throw firstError;
       return amounts;
     },
   });
@@ -228,35 +271,86 @@ export function useCommunisMints(
   own: OwnStake[],
 ) {
   const config = useConfig();
+  const normalized = account && getAddress(account);
   const native = own.filter(({ stake }) => stake.kind === "hex");
-  const reads = useAccountStakes(account ? [account] : []);
+  const neededChains = [
+    ...new Set(native.map(({ stake }) => stake.chainId)),
+  ] as ChainId[];
+  const queries = useQueries({
+    queries: normalized
+      ? neededChains.map((chainId) => stakesQuery(config, chainId, normalized))
+      : [],
+  });
+  const reads = queries.map((query, index) => ({
+    query,
+    chainId: neededChains[index],
+  }));
   return useQuery({
     queryKey: [
       "mintable",
       "communis",
-      account,
-      native.map(({ stake }) => stake.key),
+      normalized,
+      native.map(({ stake, chain }) => `${stake.key} ${chain.hexDay}`),
+      reads.map(({ chainId, query }) =>
+        query.data
+          ? `${chainId}:${query.data.communis.staked.toString()}:${query.data.communis.needed.toString()}:${query.data.communis.bonusDay}`
+          : `${chainId}:${query.isError ? "error" : "pending"}`,
+      ),
     ],
     enabled:
-      !!account && reads.every(({ query }) => query.data || query.isError),
+      !!normalized &&
+      (native.length === 0 ||
+        reads.every(({ query }) => query.data || query.isError)),
     staleTime: MINUTE_MS,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
-      if (!account) return new Map();
-      const byChain = await Promise.all(
+      const mints = new Map<string, CommunisMint>();
+      if (!normalized || native.length === 0) return mints;
+      const settled = await Promise.allSettled(
         reads.map(async ({ query, chainId }) => {
+          if (chainId === undefined)
+            return [] as readonly [string, CommunisMint][];
           const stakes = native
             .filter(({ stake }) => stake.chainId === chainId)
             .map(({ stake }) => stake);
-          if (!query.data || stakes.length === 0) return [];
+          if (stakes.length === 0)
+            return [] as readonly [string, CommunisMint][];
+          if (!query.data)
+            throw (
+              query.error ??
+              new Error(`Could not read Communis stake state on ${chainId}`)
+            );
           const { chainId: id, communis } = query.data;
           return [
-            ...(await readCommunisMints(config, account, id, stakes, communis)),
+            ...(await readCommunisMints(
+              config,
+              normalized,
+              id,
+              stakes,
+              communis,
+            )),
           ];
         }),
       );
-      return new Map(byChain.flat());
+      let succeeded = 0;
+      let firstError: unknown;
+      for (const result of settled) {
+        if (result.status === "fulfilled") {
+          succeeded += 1;
+          for (const [key, mint] of result.value) mints.set(key, mint);
+        } else if (firstError === undefined) {
+          firstError = result.reason;
+        }
+      }
+      if (succeeded === 0 && firstError !== undefined) throw firstError;
+      return mints;
     },
   });
+}
+
+export interface UseLoanOptions {
+  hexDay?: number;
+  hdrnBalance?: bigint;
 }
 
 /** The HDRN that an HSI's loan takes to pay off, or its next payment. Fails when the wallet has less. */
@@ -264,49 +358,125 @@ export function useLoan(
   account: Address,
   stake: HexKind | undefined,
   part: "pay" | "repay" = "repay",
+  options?: UseLoanOptions,
 ) {
   const config = useConfig();
+  const normalized = getAddress(account);
+  const payments = stake?.kind === "hsi" ? stake.raw.loan?.payments : undefined;
   return useQuery({
-    queryKey: ["mintable", "loan", account, stake?.key, part],
+    queryKey: [
+      "mintable",
+      "loan",
+      normalized,
+      stake?.key,
+      part,
+      stake?.isLoaned,
+      stake?.raw.index,
+      payments,
+      options?.hexDay,
+      options?.hdrnBalance?.toString(),
+    ],
     enabled: !!stake?.isLoaned,
     retry: false,
+    refetchOnWindowFocus: true,
     queryFn: () => {
       if (!stake) throw new Error("No loan");
-      return readLoan(config, account, stake, part);
+      return readLoan(config, normalized, stake, part);
     },
   });
 }
 
 /** What a new HEX stake's shares cost on a chain, and HEX's day there. Each is missing until it is read. */
 export function useHexToday(chainId: number, enabled: boolean) {
-  const hex = { address: HEX, abi: stakeAbis.hex, chainId } as const;
-  const { data } = useReadContracts({
+  const validChain = toChainId(chainId);
+  const active = enabled && validChain !== undefined;
+  const hex =
+    validChain !== undefined
+      ? ({
+          address: tokenAddress(validChain, "HEX"),
+          abi: stakeAbis.hex,
+          chainId: validChain,
+        } as const)
+      : undefined;
+  const { data, isError, refetch } = useReadContracts({
     allowFailure: false,
-    contracts: [
-      { ...hex, functionName: "globalInfo" },
-      { ...hex, functionName: "currentDay" },
-    ],
-    query: { enabled },
+    contracts: hex
+      ? ([
+          { ...hex, functionName: "globalInfo" },
+          { ...hex, functionName: "currentDay" },
+        ] as const)
+      : undefined,
+    query: {
+      enabled: active,
+      staleTime: MINUTE_MS,
+      refetchOnWindowFocus: true,
+    },
   });
   return {
-    shareRate: data?.[0][2],
-    today: data && Number(data[1]),
+    shareRate: data?.[0]?.[2],
+    today: data?.[1] !== undefined ? Number(data[1]) : undefined,
+    isError,
+    refetch,
   };
+}
+
+/**
+ * Reads total supply of HDRN or ICSA on a chain (including burned `Icosa.icsaStakedSupply()` for ICSA),
+ * with error and refetch controls. Safe to call for non-Icosa symbols (such as `"ETH"` or `"PLS"`).
+ */
+export function useSupplyQuery(chainId: number, symbol: string) {
+  const validChain = toChainId(chainId);
+  const isHedron = symbol === "HDRN";
+  const isIcosa = symbol === "ICSA";
+  const enabled = validChain !== undefined && (isHedron || isIcosa);
+  const hdrnAddress =
+    validChain !== undefined && isHedron
+      ? tokenAddress(validChain, "HDRN")
+      : undefined;
+  const icsaAddress =
+    validChain !== undefined && isIcosa
+      ? tokenAddress(validChain, "ICSA")
+      : undefined;
+  const { data, isError, refetch } = useReadContracts({
+    allowFailure: false,
+    contracts: icsaAddress
+      ? ([
+          {
+            address: icsaAddress,
+            abi: erc20Abi,
+            chainId: validChain,
+            functionName: "totalSupply",
+          },
+          {
+            address: icsaAddress,
+            abi: stakeAbis.icosa,
+            chainId: validChain,
+            functionName: "icsaStakedSupply",
+          },
+        ] as const)
+      : hdrnAddress
+        ? ([
+            {
+              address: hdrnAddress,
+              abi: erc20Abi,
+              chainId: validChain,
+              functionName: "totalSupply",
+            },
+          ] as const)
+        : undefined,
+    query: {
+      enabled,
+      staleTime: MINUTE_MS,
+      refetchOnWindowFocus: true,
+    },
+  });
+  const total = data
+    ? (data as readonly bigint[]).reduce((sum, part) => sum + part, 0n)
+    : undefined;
+  return { data: total, isError, refetch };
 }
 
 /** All there is of HDRN or ICSA on a chain, which decides how long Icosa locks a stake. */
 export function useSupply(chainId: number, symbol: string): bigint | undefined {
-  const { data } = useReadContracts({
-    allowFailure: false,
-    contracts: [
-      {
-        address: tokenAddress(symbol),
-        abi: erc20Abi,
-        chainId,
-        functionName: "totalSupply",
-      },
-    ],
-    query: { enabled: ["HDRN", "ICSA"].includes(symbol) },
-  });
-  return data?.[0];
+  return useSupplyQuery(chainId, symbol).data;
 }

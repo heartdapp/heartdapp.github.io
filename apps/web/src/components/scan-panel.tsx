@@ -2,14 +2,21 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { parseAddress } from "../lib/saved-wallets";
+import { parsePaymentTarget } from "../lib/saved-wallets";
 
 const SCAN_EVERY_MS = 150;
 /** Enough to read a code, and small enough to read it quickly on a phone. */
 const MAX_IMAGE_PX = 640;
 
 /** Reads an address from a QR code. The picture is read in the page and never leaves it. */
-export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
+export function ScanPanel({
+  onScan,
+  active = true,
+}: {
+  onScan: (address: Address, chainId?: 1 | 369) => void;
+  /** Stops the camera and ignores decode callbacks immediately when the screen is leaving. */
+  active?: boolean;
+}) {
   const t = useTranslate();
   const video = useRef<HTMLVideoElement>(null);
   const [mirrored, setMirrored] = useState(false);
@@ -17,6 +24,7 @@ export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
   const found = useEffectEvent(onScan);
 
   useEffect(() => {
+    if (!active) return;
     let disposed = false;
     let stream: MediaStream | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,6 +32,9 @@ export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
       disposed = true;
       clearTimeout(timer);
       for (const track of stream?.getTracks() ?? []) track.stop();
+      if (video.current && video.current.srcObject === stream) {
+        video.current.srcObject = null;
+      }
     };
 
     const start = async () => {
@@ -41,6 +52,7 @@ export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
       player.play().catch(() => {}); // It was removed before it could start.
 
       const { decodeQR } = await import("qr/decode.js");
+      if (disposed) return stop();
       const canvas = document.createElement("canvas");
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) throw new Error("This browser cannot read pictures.");
@@ -71,10 +83,11 @@ export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
           } catch {
             // There is no code in this picture.
           }
-          const address = text && parseAddress(text);
-          if (address) {
+          if (disposed) return;
+          const target = text ? parsePaymentTarget(text) : undefined;
+          if (target) {
             stop();
-            found(address);
+            found(target.address, target.chainId);
             return;
           }
           if (text) setProblem("scanNotAddress");
@@ -97,7 +110,7 @@ export function ScanPanel({ onScan }: { onScan: (address: Address) => void }) {
       );
     });
     return stop;
-  }, []);
+  }, [active]);
 
   return (
     <>

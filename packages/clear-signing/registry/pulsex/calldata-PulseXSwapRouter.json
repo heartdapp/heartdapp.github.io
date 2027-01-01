@@ -96,7 +96,28 @@
           }
         ]
       },
-      "refundETH()": { "$id": "refundETH", "intent": "Return unused PLS", "fields": [] }
+      "refundETH()": { "$id": "refundETH", "intent": "Return unused PLS", "fields": [] },
+      "sweepToken(address token, uint256 amountMinimum, address recipient)": {
+        "$id": "sweepToken",
+        "intent": "Return unused tokens",
+        "interpolatedIntent": "Return at least {amountMinimum}, and send it to {recipient}",
+        "fields": [
+          {
+            "path": "amountMinimum",
+            "label": "Minimum to Receive",
+            "format": "tokenAmount",
+            "params": { "tokenPath": "token" },
+            "visible": "always"
+          },
+          {
+            "path": "recipient",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": { "types": ["eoa", "contract"], "sources": ["local", "ens"] },
+            "visible": "always"
+          }
+        ]
+      }
     }
   }
 }

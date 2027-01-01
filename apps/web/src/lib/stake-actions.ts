@@ -1,31 +1,38 @@
-import { type Config, simulateContract } from "@wagmi/core";
+import {
+  type Config,
+  getConnection,
+  readContract,
+  simulateContract,
+} from "@wagmi/core";
 import {
   type Abi,
   type Address,
   type ContractFunctionArgs,
   type ContractFunctionName,
+  erc20Abi,
+  erc721Abi,
   type Hash,
   parseAbi,
 } from "viem";
+import { isMock } from "../mock/config";
 import { type AllowStep, allow, type Taken } from "./allowance";
 import type { CommunisMint } from "./communis";
 import { portfolioChains } from "./snapshot";
 import {
-  COMMUNIS,
-  HEDRON,
-  HEX,
-  HSIM,
-  ICOSA,
+  contractAddress,
   lockContract,
   rewardPayer,
+  stakeAbis,
   tokenAddress,
 } from "./stake-reads";
 import {
   type ChainStaking,
   HEDRON_FIRST_DAY,
+  type HexGlobals,
   type HexStake,
   type HsiStake,
   hexReturn,
+  LOAN_PAYMENT_DAYS,
   type LockReward,
   lockOf,
   type Stake,
@@ -33,7 +40,7 @@ import {
   sumBySymbol,
 } from "./stakes";
 import type { ChainId } from "./transfer";
-import { switchTo, writeContract } from "./wallet";
+import { checkCanSend, switchTo, writeContract } from "./wallet";
 
 /** Only the functions used here. tests/abis.test.ts compares them with the contracts. */
 export const stakeActionAbis = {
@@ -95,21 +102,39 @@ export const stakeActionAbis = {
   ]),
 };
 
-const hex = { address: HEX, abi: stakeActionAbis.hex } as const;
-const hedron = { address: HEDRON, abi: stakeActionAbis.hedron } as const;
-const hsim = {
-  address: HSIM,
-  abi: stakeActionAbis.hexStakeInstanceManager,
-} as const;
-const icosa = { address: ICOSA, abi: stakeActionAbis.icosa } as const;
-const communis = { address: COMMUNIS, abi: stakeActionAbis.communis } as const;
-const team = {
-  address: lockContract("TEAM"),
-  abi: stakeActionAbis.team,
-} as const;
-const clubOf = (symbol: string) =>
+const hexOn = (chainId: ChainId) =>
   ({
-    address: lockContract(symbol),
+    address: tokenAddress(chainId, "HEX"),
+    abi: stakeActionAbis.hex,
+  }) as const;
+const hedronOn = (chainId: ChainId) =>
+  ({
+    address: tokenAddress(chainId, "HDRN"),
+    abi: stakeActionAbis.hedron,
+  }) as const;
+const hsimOn = (chainId: ChainId) =>
+  ({
+    address: contractAddress(chainId, "HEX Stake Instance"),
+    abi: stakeActionAbis.hexStakeInstanceManager,
+  }) as const;
+const icosaOn = (chainId: ChainId) =>
+  ({
+    address: tokenAddress(chainId, "ICSA"),
+    abi: stakeActionAbis.icosa,
+  }) as const;
+const communisOn = (chainId: ChainId) =>
+  ({
+    address: tokenAddress(chainId, "COM"),
+    abi: stakeActionAbis.communis,
+  }) as const;
+const teamOn = (chainId: ChainId) =>
+  ({
+    address: lockContract("TEAM", chainId),
+    abi: stakeActionAbis.team,
+  }) as const;
+const clubOf = (chainId: ChainId, symbol: string) =>
+  ({
+    address: lockContract(symbol, chainId),
     abi: stakeActionAbis.diamondHandsClub,
   }) as const;
 
@@ -117,6 +142,30 @@ export const MAX_STAKE_DAYS = 5555;
 const LONGEST_BONUS_DAYS = 3640;
 const LONGER_PAYS_BETTER = 1820;
 const BIGGER_PAYS_BETTER_HEARTS = 150_000_000 * 1e8;
+const BIGGER_PAYS_BETTER_CAP = 150_000_000n * 10n ** 8n;
+const HEX_INFLATION_NUM = 10_000n;
+const HEX_INFLATION_DEN = 100_448_995n;
+const LATE_GRACE_DAYS = 14;
+/** Minimum HDRN accepted by Icosa `hdrnStakeStart` and `hdrnStakeAddCapital` (`ICSA: TOO SMALL`). */
+const MIN_ICOSA_HDRN_STAKE = 1_000_000n;
+
+/** Exact integer shares HEX grants a new stake, matching `HEX._stakeStartBonusHearts`. */
+function expectedHexShares(
+  hearts: bigint,
+  days: number,
+  shareRate: bigint,
+): bigint {
+  if (hearts <= 0n || shareRate <= 0n || !Number.isInteger(days) || days < 1)
+    return 0n;
+  const longerDays = BigInt(Math.min(days - 1, LONGEST_BONUS_DAYS));
+  const capped =
+    hearts < BIGGER_PAYS_BETTER_CAP ? hearts : BIGGER_PAYS_BETTER_CAP;
+  const bpbs = BIGGER_PAYS_BETTER_CAP * 10n;
+  const bonus =
+    (hearts * (longerDays * bpbs + capped * BigInt(LONGER_PAYS_BETTER))) /
+    (BigInt(LONGER_PAYS_BETTER) * bpbs);
+  return ((hearts + bonus) * 100_000n) / shareRate;
+}
 
 /** The shares HEX gives a new stake, in T-shares. */
 export function newTShares(
@@ -124,6 +173,7 @@ export function newTShares(
   days: number,
   shareRate: bigint,
 ): number {
+  if (shareRate <= 0n || hearts <= 0n || days < 1) return 0;
   const amount = Number(hearts);
   const longer = Math.min(days - 1, LONGEST_BONUS_DAYS) / LONGER_PAYS_BETTER;
   const bigger =
@@ -144,21 +194,46 @@ export interface EndResult {
   early: boolean;
 }
 
+/**
+ * Estimates one day's HEX payout (in whole HEX) for `shares` using HEX's `_estimatePayoutRewardsDay` rules.
+ * When `forDay === storedDays`, live `stakePenaltyTotal` is included over `stakeSharesTotal`.
+ * When `forDay > storedDays`, `_dailyDataUpdateAuto` has flushed `storedDays`, resetting `stakePenaltyTotal`
+ * to 0 and folding `nextStakeSharesTotal` into `stakeSharesTotal`.
+ */
+function estimateHexDayPayout(
+  shares: bigint,
+  forDay: number,
+  globals: HexGlobals,
+): number {
+  const allocatedSupply = globals.totalSupply + globals.lockedHeartsTotal;
+  const basePayout = (allocatedSupply * HEX_INFLATION_NUM) / HEX_INFLATION_DEN;
+  const isFirstUnstored = forDay <= globals.storedDays;
+  const dayPayout = isFirstUnstored
+    ? basePayout + globals.stakePenaltyTotal
+    : basePayout;
+  const dayShares = isFirstUnstored
+    ? globals.stakeSharesTotal
+    : globals.stakeSharesTotal + globals.nextStakeSharesTotal;
+  if (dayShares <= 0n) return 0;
+  return Number((dayPayout * shares) / dayShares) / 1e8;
+}
+
 /** What a stake pays if it ends today, following HEX's own rules. In whole HEX. */
 export function endResult(
   stake: HexStake,
-  chain: Pick<ChainStaking, "hexDay" | "paidPerShare">,
+  chain: Pick<ChainStaking, "hexDay" | "paidPerShare"> &
+    Pick<Partial<ChainStaking>, "hexGlobals">,
 ): EndResult {
   const { lockedDay, stakedDays, unlockedDay, shares } = stake;
-  const { hexDay, paidPerShare } = chain;
+  const { hexDay, paidPerShare, hexGlobals } = chain;
   const { staked, interest: earned, latePenalty } = hexReturn(stake, chain);
   const result = (penalty: number, early: boolean) => {
-    const taken = Math.min(penalty, staked + earned);
+    const taken = Math.min(Math.max(0, penalty), staked + earned);
     return {
       staked,
       earned,
       penalty: taken,
-      returned: staked + earned - taken,
+      returned: Math.max(0, staked + earned - taken),
       early,
     };
   };
@@ -171,18 +246,36 @@ export function endResult(
 
   // The earnings of half its term, and of 90 days at least.
   const penaltyDays = Math.max(Math.ceil(stakedDays / 2), MIN_PENALTY_DAYS);
-  const lastPaid = paidPerShare.length - 1;
-  const paid = (from: number, to: number) =>
-    (Number(shares) *
-      ((paidPerShare[Math.min(to, lastPaid)] ?? 0) -
-        (paidPerShare[Math.min(from, lastPaid)] ?? 0))) /
-    1e8;
-  if (penaltyDays <= servedDays)
-    return result(paid(lockedDay, lockedDay + penaltyDays), true);
-  // Not served that long, so HEX fills the missing days with the average so far, or on the first day
-  // with what that day should pay.
-  const average =
-    servedDays > 0 ? earned / servedDays : paid(lastPaid - 1, lastPaid);
+  const lastPaid = Math.max(0, paidPerShare.length - 1);
+  const paid = (from: number, to: number) => {
+    const lo = Math.min(Math.max(0, from), lastPaid);
+    const hi = Math.min(Math.max(lo, to), lastPaid);
+    return (
+      (Number(shares) * ((paidPerShare[hi] ?? 0) - (paidPerShare[lo] ?? 0))) /
+      1e8
+    );
+  };
+  const lastStoredDay =
+    paidPerShare.length >= 2 ? paid(lastPaid - 1, lastPaid) : 0;
+  const estimatedDay = (forDay: number) =>
+    hexGlobals
+      ? estimateHexDayPayout(shares, forDay, hexGlobals)
+      : lastStoredDay;
+
+  if (servedDays === 0) return result(estimatedDay(hexDay) * penaltyDays, true);
+
+  if (penaltyDays <= servedDays) {
+    const penaltyEnd = lockedDay + penaltyDays;
+    let penalty = paid(lockedDay, Math.min(penaltyEnd, lastPaid));
+    for (let day = Math.max(lockedDay, lastPaid); day < penaltyEnd; day += 1)
+      penalty += estimatedDay(day);
+    return result(penalty, true);
+  }
+
+  // Not served that long, so HEX fills the missing days with the average so far.
+  // Divide only by stored paid days (never unstored days before `dailyDataUpdate`).
+  const paidDays = Math.max(0, Math.min(hexDay, lastPaid) - lockedDay);
+  const average = paidDays > 0 ? earned / paidDays : estimatedDay(lockedDay);
   return result(average * penaltyDays, true);
 }
 
@@ -247,10 +340,14 @@ export function endQuote(
     }
     case "icosa": {
       const { startDay, termDay, minDays } = stake.raw;
-      const today = chain.hexDay - HEDRON_FIRST_DAY;
+      const today = Math.max(
+        stake.hedronDay ?? Number.NEGATIVE_INFINITY,
+        chain.hexDay - HEDRON_FIRST_DAY,
+      );
       // One that started today can be taken back in full.
       if (startDay === today) return quote(staked, [], [], false);
-      const kept = Math.min(1, (today - termDay) / minDays);
+      const kept =
+        minDays > 0 ? Math.max(0, Math.min(1, (today - termDay) / minDays)) : 1;
       const penalty = [...(staked ? [staked] : []), ...earned].map(
         ({ symbol, amount }) => ({ symbol, amount: amount * (1 - kept) }),
       );
@@ -286,7 +383,10 @@ export function renewal(
   { pools }: ChainStaking,
 ): "extend" | "restake" | undefined {
   if (stake.kind !== "locked" || stake.raw.amount === 0n) return;
-  const period = pools[stake.raw.pool]?.period ?? 0;
+  const period = Math.max(
+    pools[stake.raw.pool]?.period ?? 0,
+    stake.poolPeriod ?? 0,
+  );
   if (stake.raw.expiryPeriod < period) return "restake";
   return stake.raw.expiryPeriod === period && period % 2 === 1
     ? "extend"
@@ -306,6 +406,7 @@ const LONGEST_SALE_BONUS = 110n;
 
 /** The ICSA that Icosa pays for an HSI's NFT, by its contract's rules. In whole tokens. */
 export function salePrice(stake: HsiStake, shareRate: bigint): number {
+  if (shareRate < 10n) return 0;
   const payout = (stake.shares * BigInt(unpaidDays(stake))) / (shareRate / 10n);
   const launch = (payout * (1000n + BigInt(stake.launchBonus))) / 1000n;
   const longest =
@@ -327,11 +428,20 @@ export type HsiAction =
   "tokenize" | "unwrap" | "sell" | "borrow" | "pay" | "repay";
 export function hsiActions(stake: Stake): HsiAction[] {
   if (stake.kind !== "hsi") return [];
-  if (stake.isLoaned) return ["pay", "repay"];
+  if (stake.isLoaned) {
+    const { loan } = stake.raw;
+    // When <= 30 days remain on the loan, `loanPayment` closes the whole loan and charges more interest than `loanPayoff`.
+    const hasPartialPayment =
+      !loan || (loan.payments + 1) * LOAN_PAYMENT_DAYS < loan.loanedDays;
+    return hasPartialPayment ? ["pay", "repay"] : ["repay"];
+  }
   const unpaid = unpaidDays(stake.raw) > 0;
   if (stake.tokenId !== undefined)
     return unpaid ? ["unwrap", "sell"] : ["unwrap"];
-  return unpaid ? ["tokenize", "borrow"] : ["tokenize"];
+  // Matured HSIs have zero future days left to advance; borrowing only converts free mintable HDRN into debt.
+  return unpaid && stake.status !== "ended"
+    ? ["tokenize", "borrow"]
+    : ["tokenize"];
 }
 
 export type StakeAction = { chainId: ChainId } & (
@@ -393,39 +503,52 @@ const call = <
 });
 
 function startCall({
+  chainId,
   symbol,
   amount,
-  days = 0,
+  days,
   hsi,
   adding,
 }: Extract<StakeAction, { type: "stake" }>): Call {
+  if (amount <= 0n) throw new Error("Amount must be positive");
   switch (symbol) {
     case "HEX":
+      if (
+        days === undefined ||
+        !Number.isInteger(days) ||
+        days < 1 ||
+        days > MAX_STAKE_DAYS
+      )
+        throw new Error("HEX stake term must be an integer from 1 to 5555");
       return hsi
         ? {
-            ...call(hsim, "hexStakeStart", [amount, BigInt(days)]),
-            takes: { token: HEX, amount },
+            ...call(hsimOn(chainId), "hexStakeStart", [amount, BigInt(days)]),
+            takes: { token: tokenAddress(chainId, "HEX"), amount },
           }
-        : call(hex, "stakeStart", [amount, BigInt(days)]);
+        : call(hexOn(chainId), "stakeStart", [amount, BigInt(days)]);
     case "HDRN":
       return {
-        ...call(icosa, adding ? "hdrnStakeAddCapital" : "hdrnStakeStart", [
-          amount,
-        ]),
-        takes: { token: HEDRON, amount },
+        ...call(
+          icosaOn(chainId),
+          adding ? "hdrnStakeAddCapital" : "hdrnStakeStart",
+          [amount],
+        ),
+        takes: { token: tokenAddress(chainId, "HDRN"), amount },
       };
     // Icosa burns ICSA, and TEAM burns TEAM, so neither needs to be allowed.
     case "ICSA":
-      return call(icosa, adding ? "icsaStakeAddCapital" : "icsaStakeStart", [
-        amount,
-      ]);
+      return call(
+        icosaOn(chainId),
+        adding ? "icsaStakeAddCapital" : "icsaStakeStart",
+        [amount],
+      );
     case "TEAM":
-      return call(team, "stakeTeam", [amount]);
+      return call(teamOn(chainId), "stakeTeam", [amount]);
     default: {
-      const token = lockOf(symbol) && tokenAddress(symbol);
+      const token = lockOf(symbol) && tokenAddress(chainId, symbol);
       if (!token) throw new Error(`${symbol} can't be staked`);
       return {
-        ...call(clubOf(symbol), "joinClub", [amount]),
+        ...call(clubOf(chainId, symbol), "joinClub", [amount]),
         takes: { token, amount },
       };
     }
@@ -443,34 +566,47 @@ export function takerOf(action: StakeAction): string | undefined {
 
 /** The contracts check the ID or address, so if the list has changed they refuse instead of ending another stake. */
 function endCall(stake: Stake, amount?: bigint): Call {
+  const { chainId } = stake;
   switch (stake.kind) {
     case "hex":
-      return call(hex, "stakeEnd", [BigInt(stake.raw.index), stake.raw.id]);
+      return call(hexOn(chainId), "stakeEnd", [
+        BigInt(stake.raw.index),
+        stake.raw.id,
+      ]);
     case "hsi":
-      return call(hsim, "hexStakeEnd", [
+      if (stake.isLoaned) throw new Error("Loan must be repaid first");
+      if (stake.tokenId !== undefined)
+        throw new Error("NFT must be unwrapped first");
+      return call(hsimOn(chainId), "hexStakeEnd", [
         BigInt(stake.raw.index),
         stake.raw.address,
       ]);
     case "icosa":
       return stake.raw.kind === "hdrn"
-        ? call(icosa, "hdrnStakeEnd", [])
-        : call(icosa, "icsaStakeEnd", []);
+        ? call(icosaOn(chainId), "hdrnStakeEnd", [])
+        : call(icosaOn(chainId), "icsaStakeEnd", []);
     case "nft":
-      return call(icosa, "nftStakeEnd", [stake.raw.tokenId ?? 0n]);
+      if (stake.raw.tokenId === undefined) throw new Error("Not an NFT");
+      return call(icosaOn(chainId), "nftStakeEnd", [stake.raw.tokenId]);
     case "locked": {
-      const args = [BigInt(stake.raw.id), amount ?? stake.raw.amount] as const;
+      const taken = amount ?? stake.raw.amount;
+      if (taken <= 0n || taken > stake.raw.amount)
+        throw new Error("Invalid lock withdrawal amount");
+      const args = [BigInt(stake.raw.id), taken] as const;
       if (stake.asset === "TEAM")
         return stake.status === "free"
-          ? call(team, "endCompletedStake", args)
-          : call(team, "earlyEndStakeTeam", args);
+          ? call(teamOn(chainId), "endCompletedStake", args)
+          : call(teamOn(chainId), "earlyEndStakeTeam", args);
       return stake.status === "free"
-        ? call(clubOf(stake.asset), "endCompletedStake", args)
-        : call(clubOf(stake.asset), "earlyEndStakeToken", args);
+        ? call(clubOf(chainId, stake.asset), "endCompletedStake", args)
+        : call(clubOf(chainId, stake.asset), "earlyEndStakeToken", args);
     }
-    case "communis":
-      return call(communis, "withdrawStakedCodeak", [
-        amount ?? stake.raw.staked,
-      ]);
+    case "communis": {
+      const taken = amount ?? stake.raw.staked;
+      if (taken <= 0n || taken > stake.raw.staked)
+        throw new Error("Invalid COM withdrawal amount");
+      return call(communisOn(chainId), "withdrawStakedCodeak", [taken]);
+    }
     case "pool":
       throw new Error("Only the pool can end its stake");
   }
@@ -482,7 +618,8 @@ const hsiOnly = (stake: HexKind) => {
 };
 
 const nftOf = (stake: HexKind) => {
-  const { tokenId } = hsiOnly(stake);
+  const { tokenId, isLoaned } = hsiOnly(stake);
+  if (isLoaned) throw new Error("Loaned HSI is not an NFT");
   if (tokenId === undefined) throw new Error("Not an NFT");
   return tokenId;
 };
@@ -495,63 +632,91 @@ const LOAN_CALLS = {
 
 /** The transaction an action is. */
 export function callOf(action: StakeAction, account: Address): Call {
+  if ("stake" in action && action.chainId !== action.stake.chainId)
+    throw new Error("Stake is on another chain");
+  const { chainId } = action;
   switch (action.type) {
     case "stake":
       return startCall(action);
     case "end":
       return endCall(action.stake, action.amount);
     case "renew": {
-      const { asset, raw } = action.stake;
       if (action.stake.kind !== "locked") throw new Error("Not a lock");
-      const id = [BigInt((raw as { id: number }).id)] as const;
+      const { asset, raw } = action.stake;
+      const id = [BigInt(raw.id)] as const;
       const name =
         action.how === "extend" ? "extendStake" : "restakeExpiredStake";
       return asset === "TEAM"
-        ? call(team, name, id)
-        : call(clubOf(asset), name, id);
+        ? call(teamOn(chainId), name, id)
+        : call(clubOf(chainId, asset), name, id);
     }
     case "hedron":
       return hedronCall(action.stake);
-    case "borrow":
+    case "borrow": {
+      const { index, address, isLoaned, tokenId } = hsiOnly(action.stake);
+      if (isLoaned || tokenId !== undefined)
+        throw new Error("HSI cannot borrow in its current state");
+      return call(hedronOn(chainId), LOAN_CALLS.borrow, [
+        BigInt(index),
+        address,
+      ]);
+    }
     case "pay":
     case "repay": {
-      const { index, address } = hsiOnly(action.stake);
-      return call(hedron, LOAN_CALLS[action.type], [BigInt(index), address]);
+      const { index, address, isLoaned } = hsiOnly(action.stake);
+      if (!isLoaned) throw new Error("HSI has no active loan");
+      return call(hedronOn(chainId), LOAN_CALLS[action.type], [
+        BigInt(index),
+        address,
+      ]);
     }
     case "tokenize": {
-      const { index, address } = hsiOnly(action.stake);
-      return call(hsim, "hexStakeTokenize", [BigInt(index), address]);
+      const { index, address, isLoaned, tokenId } = hsiOnly(action.stake);
+      if (isLoaned || tokenId !== undefined)
+        throw new Error("HSI cannot be tokenized in its current state");
+      return call(hsimOn(chainId), "hexStakeTokenize", [
+        BigInt(index),
+        address,
+      ]);
     }
     case "unwrap":
-      return call(hsim, "hexStakeDetokenize", [nftOf(action.stake)]);
+      return call(hsimOn(chainId), "hexStakeDetokenize", [nftOf(action.stake)]);
     case "sell": {
       const tokenId = nftOf(action.stake);
       return {
-        ...call(icosa, "hexStakeSell", [tokenId]),
-        takes: { token: HSIM, tokenId },
+        ...call(icosaOn(chainId), "hexStakeSell", [tokenId]),
+        takes: {
+          token: contractAddress(chainId, "HEX Stake Instance"),
+          tokenId,
+        },
       };
     }
     case "wrap": {
-      const coin = portfolioChains.find(({ id }) => id === action.chainId);
-      if (!coin) throw new Error(`No coin on ${action.chainId}`);
+      if (action.amount <= 0n) throw new Error("Amount must be positive");
+      const coin = portfolioChains.find(({ id }) => id === chainId);
+      if (!coin) throw new Error(`No coin on ${chainId}`);
       const wrapped = { address: coin.wrapped, abi: stakeActionAbis.weth };
       return action.back
         ? call(wrapped, "withdraw", [action.amount])
         : { ...call(wrapped, "deposit", []), value: action.amount };
     }
     case "communis": {
+      if (action.stake.kind !== "hex")
+        throw new Error("Only native HEX stakes can mint COM");
+      if (action.staking < 0n || action.staking > action.mint.amount)
+        throw new Error("Invalid COM staking amount");
       const { index, id } = action.stake.raw;
       const { bonus, restake } = action.mint;
       // Naming yourself as the referrer pays you the 1% that would go to someone else.
       return bonus === "start"
-        ? call(communis, "mintStartBonus", [
+        ? call(communisOn(chainId), "mintStartBonus", [
             BigInt(index),
             BigInt(id),
             restake,
             account,
             action.staking,
           ])
-        : call(communis, "mintEndBonus", [
+        : call(communisOn(chainId), "mintEndBonus", [
             BigInt(index),
             BigInt(id),
             account,
@@ -559,12 +724,12 @@ export function callOf(action: StakeAction, account: Address): Call {
           ]);
     }
     case "bonus":
-      return call(communis, "mintStakeBonus", []);
+      return call(communisOn(chainId), "mintStakeBonus", []);
     case "reward": {
       const { symbol, period, ticker, stakeId } = action.reward;
       return call(
         {
-          address: rewardPayer(symbol),
+          address: rewardPayer(symbol, chainId),
           abi: stakeActionAbis.rewardDistributor,
         },
         "claimRewards",
@@ -574,13 +739,21 @@ export function callOf(action: StakeAction, account: Address): Call {
   }
 }
 
-const hedronCall = (stake: HexKind) =>
-  stake.kind === "hsi"
-    ? call(hedron, "mintInstanced", [
-        BigInt(stake.raw.index),
-        stake.raw.address,
-      ])
-    : call(hedron, "mintNative", [BigInt(stake.raw.index), stake.raw.id]);
+const hedronCall = (stake: HexKind) => {
+  const { chainId } = stake;
+  if (stake.kind === "hsi") {
+    if (stake.isLoaned || stake.tokenId !== undefined)
+      throw new Error("HSI cannot mint HDRN while loaned or tokenized");
+    return call(hedronOn(chainId), "mintInstanced", [
+      BigInt(stake.raw.index),
+      stake.raw.address,
+    ]);
+  }
+  return call(hedronOn(chainId), "mintNative", [
+    BigInt(stake.raw.index),
+    stake.raw.id,
+  ]);
+};
 
 /** Runs a call without sending it, so one that would fail never reaches the wallet. */
 const simulate = (
@@ -634,27 +807,192 @@ export async function readLoan(
 
 export type ActionStep = AllowStep | "send";
 
+/** Ensures the active connected account still matches `account` (protecting against account switch or watch-only sends). */
+function assertConnectedAccount(config: Config, account: Address) {
+  const connection = getConnection(config);
+  if (connection.address !== undefined) {
+    if (connection.address.toLowerCase() !== account.toLowerCase())
+      throw new Error("Wallet account changed");
+    return;
+  }
+  if (!isMock(config) || connection.status !== undefined)
+    throw new Error("Wallet is not connected");
+}
+
+/**
+ * Verifies preconditions before executing an on-chain `allow()` approval, so reverting dust/stale actions
+ * never burn approval gas or leave lingering ERC-20/ERC-721 approvals.
+ */
+async function precheckBeforeAllow(
+  config: Config,
+  account: Address,
+  action: StakeAction,
+  takes: Taken,
+) {
+  const { chainId } = action;
+  if ("tokenId" in takes) {
+    if (
+      action.type === "sell" &&
+      action.stake.kind === "hsi" &&
+      unpaidDays(action.stake.raw) <= 0
+    )
+      throw new Error("No unpaid days left to sell");
+    const owner = await readContract(config, {
+      chainId,
+      address: takes.token,
+      abi: erc721Abi,
+      functionName: "ownerOf",
+      args: [takes.tokenId],
+    });
+    if (owner.toLowerCase() !== account.toLowerCase())
+      throw new Error("Wallet does not own this NFT");
+    return;
+  }
+
+  const balance = await readContract(config, {
+    chainId,
+    address: takes.token,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: [account],
+  });
+  if (balance < takes.amount) throw new Error("Insufficient token balance");
+
+  if (action.type === "stake" && action.symbol === "HEX") {
+    const info = await readContract(config, {
+      chainId,
+      address: tokenAddress(chainId, "HEX"),
+      abi: stakeAbis.hex,
+      functionName: "globalInfo",
+    });
+    if (expectedHexShares(action.amount, action.days ?? 0, info[2]) <= 0n)
+      throw new Error("Stake amount is too small to earn shares");
+  }
+
+  if (action.type === "stake" && action.symbol === "HDRN") {
+    if (action.amount < MIN_ICOSA_HDRN_STAKE)
+      throw new Error("HDRN stake amount is too small");
+    const [, , , isActive] = await readContract(config, {
+      chainId,
+      address: tokenAddress(chainId, "ICSA"),
+      abi: stakeAbis.icosa,
+      functionName: "hdrnStakes",
+      args: [account],
+    });
+    if (isActive !== Boolean(action.adding))
+      throw new Error("HDRN stake state changed; refresh and try again");
+  }
+}
+
+/**
+ * For destructive `end` actions quoted penalty-free (or active lock early-end), cross-checks the fresh
+ * on-chain day/period so a stale-`hexDay` post-midnight rollover cannot silently slash principal.
+ */
+async function checkFreshEndState(
+  config: Config,
+  action: Extract<StakeAction, { type: "end" }>,
+) {
+  const { chainId, stake } = action;
+  if (stake.kind === "hex" || stake.kind === "hsi") {
+    const quotedPending = stake.status === "pending";
+    const quotedGrace =
+      stake.status === "ended" && !stake.latePenalty && !stake.raw.unlockedDay;
+    if (!quotedPending && !quotedGrace) return;
+    const today = Number(
+      await readContract(config, {
+        chainId,
+        address: tokenAddress(chainId, "HEX"),
+        abi: stakeAbis.hex,
+        functionName: "currentDay",
+      }),
+    );
+    if (quotedPending && today >= stake.raw.lockedDay)
+      throw new Error("Stake locked after midnight; refresh before ending");
+    if (
+      quotedGrace &&
+      today > stake.raw.lockedDay + stake.raw.stakedDays + LATE_GRACE_DAYS
+    )
+      throw new Error(
+        "Late penalty started after midnight; refresh before ending",
+      );
+    return;
+  }
+
+  if (stake.kind === "icosa") {
+    const quotedSameDayCancel =
+      stake.status === "active" &&
+      (stake.hedronDay === stake.raw.startDay ||
+        (stake.hedronDay === undefined &&
+          stake.raw.startDay === stake.raw.termDay &&
+          stake.progress === 0));
+    if (!quotedSameDayCancel) return;
+    const today = Number(
+      await readContract(config, {
+        chainId,
+        address: tokenAddress(chainId, "HDRN"),
+        abi: stakeAbis.hedron,
+        functionName: "currentDay",
+      }),
+    );
+    if (today !== stake.raw.startDay)
+      throw new Error(
+        "Stake day changed after midnight; refresh before ending",
+      );
+    return;
+  }
+
+  if (stake.kind === "locked" && stake.status === "active") {
+    const freshPeriod = Number(
+      await readContract(config, {
+        chainId,
+        address: tokenAddress(chainId, stake.raw.pool),
+        abi: stakeAbis.perpetualPool,
+        functionName: "getCurrentPeriod",
+      }),
+    );
+    if (freshPeriod > stake.raw.expiryPeriod)
+      throw new Error(
+        "Lock period already completed; refresh to end without penalty",
+      );
+  }
+}
+
 /** Asks the connected wallet to send an action, and returns once it has. */
 export async function sendAction(
   config: Config,
   account: Address,
   action: StakeAction,
   onStep: (step: ActionStep) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<Hash> {
+  signal?.throwIfAborted();
+  checkCanSend(config);
+  assertConnectedAccount(config, account);
   const { chainId } = action;
   const wanted = callOf(action, account);
-  if (wanted.takes)
+  if (action.type === "end") await checkFreshEndState(config, action);
+  if (wanted.takes) {
+    await precheckBeforeAllow(config, account, action, wanted.takes);
+    signal?.throwIfAborted();
+    assertConnectedAccount(config, account);
     await allow(
       config,
       account,
       { chainId, spender: wanted.address, ...wanted.takes },
       onStep,
     );
+  }
+  signal?.throwIfAborted();
+  assertConnectedAccount(config, account);
   onStep("send");
   const { request, result } = await simulate(config, account, chainId, wanted);
   // Minted somewhere else since the list was read. Hedron would accept it, and pay nothing.
   if (action.type === "hedron" && result === 0n)
     throw new Error("Nothing to mint");
+  signal?.throwIfAborted();
+  assertConnectedAccount(config, account);
   await switchTo(config, chainId);
+  signal?.throwIfAborted();
+  assertConnectedAccount(config, account);
   return writeContract(config, request as Parameters<typeof writeContract>[1]);
 }

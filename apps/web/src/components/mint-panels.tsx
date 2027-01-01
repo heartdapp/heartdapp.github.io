@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import type { MessageKey } from "../i18n/en";
@@ -39,27 +39,44 @@ interface ActionRow {
 /** Actions that need no more than a press, each its own transaction. */
 function ActionList({
   account,
+  sender,
+  readOnly = false,
   own,
   rows,
   hint,
   empty,
+  header,
   onDone,
 }: {
   account: Address;
+  sender?: Address;
+  readOnly?: boolean;
   own: ChainSnapshot[];
   rows: ActionRow[];
   hint: string;
   /** Said when there are none. */
   empty: MessageKey;
+  /** Rendered above the list when rows are shown, hidden on TransactionStatus. */
+  header?: (isPending: boolean) => ReactNode;
   /** Leave it out to go back to the list, for what is left of it. */
   onDone?: () => void;
 }) {
   const t = useTranslate();
   const tokens = useTokens();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
-    useStakeAction(account);
+    useStakeAction(readOnly ? undefined : (sender ?? account));
   // Kept as it was pressed, because its row is gone once it is done.
   const [pressed, setPressed] = useState<ActionRow>();
+  // Keeps just-submitted rows hidden until the stakes query refetches and drops them.
+  const [submitted, setSubmitted] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const rowKeys = new Set(rows.map((row) => row.key));
+  const activeSubmitted = [...submitted].filter((key) => rowKeys.has(key));
+  if (activeSubmitted.length !== submitted.size) {
+    setSubmitted(new Set(activeSubmitted));
+  }
+  const visibleRows = rows.filter((row) => !submitted.has(row.key));
 
   if (sent && pressed) {
     return (
@@ -69,29 +86,41 @@ function ActionList({
         isSuccess={isSuccess}
         error={error}
         done={t(pressed.done)}
-        onDone={onDone ?? reset}
+        onDone={() => {
+          if (!error) {
+            setSubmitted((prev) => new Set(prev).add(pressed.key));
+          }
+          setPressed(undefined);
+          reset();
+          onDone?.();
+        }}
       >
         <span className="sent-detail">{tokens(pressed.amount)}</span>
       </TransactionStatus>
     );
   }
-  if (rows.length === 0) return <p className="drawer-note">{t(empty)}</p>;
+  if (visibleRows.length === 0)
+    return <p className="drawer-note">{t(empty)}</p>;
 
   return (
     <>
+      {header?.(isPending)}
       <p className="pairing-hint">{hint}</p>
       <ActionError error={error} />
-      {[...new Set(rows.map(({ action }) => action.chainId))].map((chainId) => (
-        <GasNote key={chainId} chainId={chainId} own={own} />
-      ))}
+      {[...new Set(visibleRows.map(({ action }) => action.chainId))].map(
+        (chainId) => (
+          <GasNote key={chainId} chainId={chainId} own={own} />
+        ),
+      )}
       <ul className="stakes">
-        {rows.map((row) => (
+        {visibleRows.map((row) => (
           <li key={row.key}>
             <button
               type="button"
               className="stake stake-choice"
-              disabled={isPending}
+              disabled={readOnly || isPending}
               onClick={() => {
+                if (readOnly || isPending) return;
                 setPressed(row);
                 mutate(row.action);
               }}
@@ -140,14 +169,24 @@ const largestFirst = (a: ActionRow, b: ActionRow) =>
 
 interface PanelProps {
   account: Address;
+  /** Connected wallet allowed to sign; omitted in preview/read-only mode. */
+  sender?: Address;
+  readOnly?: boolean;
   /** The connected wallet's own stakes. */
   stakes: OwnStake[];
   own: ChainSnapshot[];
 }
-type OnceProps = PanelProps & { onDone: () => void };
+type OnceProps = PanelProps & { onDone?: () => void };
 
 /** Mints the HDRN that HEX stakes have earned. */
-export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
+export function MintHedronPanel({
+  account,
+  sender,
+  readOnly,
+  stakes,
+  own,
+  onDone,
+}: OnceProps) {
   const t = useTranslate();
   const tokens = useTokens();
   const { data, isError, refetch } = useMintable(account, stakes);
@@ -173,6 +212,8 @@ export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
   return (
     <ActionList
       account={account}
+      sender={sender}
+      readOnly={readOnly}
       own={own}
       rows={rows.sort(largestFirst)}
       hint={t("mintHint")}
@@ -183,7 +224,14 @@ export function MintHedronPanel({ account, stakes, own, onDone }: OnceProps) {
 }
 
 /** Mints the COM that HEX stakes can, and stakes it if that is wanted. */
-export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
+export function MintCommunisPanel({
+  account,
+  sender,
+  readOnly,
+  stakes,
+  own,
+  onDone,
+}: OnceProps) {
   const t = useTranslate();
   const tokens = useTokens();
   const [staking, setStaking] = useState(false);
@@ -227,8 +275,15 @@ export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
     ];
   });
   return (
-    <>
-      {rows.length > 0 && (
+    <ActionList
+      account={account}
+      sender={sender}
+      readOnly={readOnly}
+      own={own}
+      rows={rows.sort(largestFirst)}
+      hint={t(staking ? "communisStake" : "mintHint")}
+      empty="nothingToMint"
+      header={(isPending) => (
         <SegmentedControl
           label="COM"
           options={[
@@ -236,43 +291,48 @@ export function MintCommunisPanel({ account, stakes, own, onDone }: OnceProps) {
             { value: "stake", label: t("stake") },
           ]}
           value={staking ? "stake" : "keep"}
+          disabled={isPending}
           onChange={(choice) => setStaking(choice === "stake")}
         />
       )}
-      <ActionList
-        account={account}
-        own={own}
-        rows={rows.sort(largestFirst)}
-        hint={t(staking ? "communisStake" : "mintHint")}
-        empty="nothingToMint"
-        onDone={onDone}
-      />
-    </>
+      onDone={onDone}
+    />
   );
 }
 
 /** Claims what staked COM has earned. */
-export function ClaimBonusPanel({ account, stakes, own, onDone }: OnceProps) {
+export function ClaimBonusPanel({
+  account,
+  sender,
+  readOnly,
+  stakes,
+  own,
+  onDone,
+}: OnceProps) {
   const t = useTranslate();
   const tokens = useTokens();
-  const rows = stakes.flatMap(
-    ({ stake: { key, chainId, earned, staked } }): ActionRow[] =>
-      earned[0]
-        ? [
-            {
-              key,
-              action: { type: "bonus", chainId },
-              amount: earned[0],
-              label: "claim",
-              done: "claimed",
-              details: [staked && tokens(staked), chainName(chainId)],
-            },
-          ]
-        : [],
+  const rows = stakes.flatMap(({ stake }): ActionRow[] =>
+    stake.kind === "communis" && stake.earned[0]
+      ? [
+          {
+            key: stake.key,
+            action: { type: "bonus", chainId: stake.chainId },
+            amount: stake.earned[0],
+            label: "claim",
+            done: "claimed",
+            details: [
+              stake.staked && tokens(stake.staked),
+              chainName(stake.chainId),
+            ],
+          },
+        ]
+      : [],
   );
   return (
     <ActionList
       account={account}
+      sender={sender}
+      readOnly={readOnly}
       own={own}
       rows={rows}
       hint={t("bonusHint")}
@@ -285,22 +345,29 @@ export function ClaimBonusPanel({ account, stakes, own, onDone }: OnceProps) {
 /** Claims what locked tokens earned in pool periods that are over. */
 export function ClaimRewardsPanel({
   account,
+  sender,
+  readOnly,
   stakes,
   rewards,
   own,
-}: PanelProps & { rewards: (LockReward & Pick<StakeAction, "chainId">)[] }) {
+  onDone,
+}: PanelProps & {
+  rewards: (LockReward & Pick<StakeAction, "chainId">)[];
+  onDone?: () => void;
+}) {
   const t = useTranslate();
   const tokens = useTokens();
   const rows = rewards.map(({ chainId, ...reward }): ActionRow => {
-    const { stakeId, period, ticker, amount } = reward;
+    const { symbol, stakeId, period, ticker, amount } = reward;
     const staked = stakes.find(
       ({ stake }) =>
         stake.kind === "locked" &&
+        stake.asset === symbol &&
         stake.chainId === chainId &&
         stake.raw.id === stakeId,
     )?.stake.staked;
     return {
-      key: [chainId, stakeId, period, ticker].join(" "),
+      key: [chainId, symbol, stakeId, period, ticker].join(" "),
       action: { type: "reward", chainId, reward },
       amount: { symbol: ticker, amount },
       label: "claim",
@@ -311,16 +378,26 @@ export function ClaimRewardsPanel({
   return (
     <ActionList
       account={account}
+      sender={sender}
+      readOnly={readOnly}
       own={own}
       rows={rows.sort(largestFirst)}
       hint={t("rewardHint")}
       empty="nothingToClaim"
+      onDone={onDone}
     />
   );
 }
 
 /** Keeps locked tokens in for the pool's next stake. */
-export function ExtendPanel({ account, stakes, own, onDone }: OnceProps) {
+export function ExtendPanel({
+  account,
+  sender,
+  readOnly,
+  stakes,
+  own,
+  onDone,
+}: OnceProps) {
   const t = useTranslate();
   const dateOf = useDate();
   const rows = stakes.flatMap(({ stake, chain }): ActionRow[] => {
@@ -350,6 +427,8 @@ export function ExtendPanel({ account, stakes, own, onDone }: OnceProps) {
   return (
     <ActionList
       account={account}
+      sender={sender}
+      readOnly={readOnly}
       own={own}
       rows={rows}
       hint={t("extendHint")}

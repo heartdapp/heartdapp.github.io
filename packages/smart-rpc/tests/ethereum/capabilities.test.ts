@@ -166,4 +166,66 @@ describe("endpoint capability routing", () => {
       expect(pool.snapshot().every((entry) => !entry.ejected && !entry.quarantined && entry.inflight === 0)).toBe(true);
     } finally { pool.close(); }
   });
+
+  test("G3-1: { archive: false, pinning: true } allows LatestPin-rewritten recent state but blocks historical state", async () => {
+    const caps = { archive: false, pinning: true };
+    expect(supportsEvmRequest(caps, { method: "eth_call", params: [{}, "0x64"], pinned: true })).toBe(true);
+    expect(supportsEvmRequest(caps, { method: "eth_call", params: [{}, "0x64"] })).toBe(false);
+    expect(supportsEvmRequest(caps, { method: "eth_call", params: [{}, { blockNumber: "0x64" }], pinned: true })).toBe(true);
+    expect(supportsEvmRequest({ archive: false, pinning: false }, { method: "eth_call", params: [{}, "0x64"], pinned: true })).toBe(false);
+    expect(supportsEvmRequest({ archive: false }, { method: "eth_call", params: [{}, "0x64"], pinned: true })).toBe(false);
+
+    const { calls, fetchFn } = fixture((req) => (req.method === "eth_blockNumber" ? "0x64" : "0x2a"));
+    const pool = ethereum({
+      endpoints: [
+        { url: "https://full-a.example", capabilities: { archive: false, pinning: true } },
+        { url: "https://full-b.example", capabilities: { archive: false, pinning: true } },
+      ],
+      fetchFn,
+      headLag: { probeInterval: false },
+      race: false,
+      cache: false,
+      now: () => 0,
+    });
+    try {
+      await pool.probe();
+      await expect(pool.request({ method: "eth_call", params: [{ to: "0x01" }, "latest"] })).resolves.toBe("0x2a");
+      expect(calls.find((c) => c.request.method === "eth_call")?.request.params).toEqual([{ to: "0x01" }, "0x64"]);
+      await expect(pool.request({ method: "eth_call", params: [{ to: "0x01" }, "0x1"] })).rejects.toThrow(/capability|No RPC endpoint/i);
+    } finally {
+      pool.close();
+    }
+  });
+
+  test("G3-1: endpoint.pinning only gates state methods, not eth_blockNumber or non-state reads", async () => {
+    const { calls, fetchFn } = fixture((req, url) => {
+      if (req.method === "eth_blockNumber") return url.includes("archive") ? "0x32" : "0x64"; // archive trails by 50 blocks
+      if (req.method === "eth_getBlockByNumber") return { number: "0x64", hash: "0xaa" };
+      if (req.method === "eth_feeHistory") return { baseFeePerGas: ["0x1"] };
+      return "0x2a";
+    });
+    const pool = ethereum({
+      endpoints: [
+        { url: "https://archive.example", capabilities: { archive: true, pinning: true } },
+        { url: "https://full.example", capabilities: { archive: false, pinning: false } },
+      ],
+      fetchFn,
+      headLag: { probeInterval: false },
+      race: false,
+      cache: false,
+      now: () => 0,
+    });
+    try {
+      await pool.probe();
+      // Non-archive endpoint at 0x64 is not excluded from eth_blockNumber by pinning: false.
+      await expect(pool.request({ method: "eth_blockNumber" })).resolves.toBe("0x64");
+      // Non-state reads (eth_getBlockByNumber, eth_feeHistory) can route to full.example even when pinned.
+      await expect(pool.request({ method: "eth_getBlockByNumber", params: ["latest", false] })).resolves.toEqual({ number: "0x64", hash: "0xaa" });
+      expect(calls.filter((c) => c.request.method === "eth_getBlockByNumber").every((c) => c.url.includes("full.example"))).toBe(true);
+      await expect(pool.request({ method: "eth_feeHistory", params: ["0x1", "latest", []] })).resolves.toEqual({ baseFeePerGas: ["0x1"] });
+      expect(calls.filter((c) => c.request.method === "eth_feeHistory").every((c) => c.url.includes("full.example"))).toBe(true);
+    } finally {
+      pool.close();
+    }
+  });
 });

@@ -82,7 +82,7 @@ export interface PoolEndpointConfig {
   /** False when the endpoint cannot serve `method`. Default: every method. */
   supports?: ((method: string) => boolean) | undefined;
   /** Parameter-sensitive capability check, evaluated before routing. */
-  supportsRequest?: ((request: { method: string; params?: unknown }) => boolean) | undefined;
+  supportsRequest?: ((request: { method: string; params?: unknown; pinned?: boolean | undefined }) => boolean) | undefined;
   /** False for latest-only endpoints that cannot serve numeric state reads. */
   pinning?: boolean | undefined;
   /** URLs sharing a provider quota use the same group inside this pool. */

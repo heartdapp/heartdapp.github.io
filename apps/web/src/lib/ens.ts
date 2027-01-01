@@ -25,17 +25,21 @@ export function useEnsLookup(name: string | undefined) {
   }, [name]);
 
   const waiting = name !== settled;
-  const { data, isError, isPending } = useEnsAddress({
+  const { data, isError, isPending, isFetching } = useEnsAddress({
     chainId: mainnet.id,
     name: settled,
     query: { enabled: !!settled, retry: 1 },
   });
   if (!name) return { pending: false };
-  if (waiting || isPending) return { pending: true };
+  if (waiting || isPending || isFetching) return { pending: true };
   const problem: MessageKey | undefined = isError
     ? "ensFailed"
     : data
       ? undefined
       : "ensNotFound";
-  return { pending: false, address: data ?? undefined, problem };
+  return {
+    pending: false,
+    address: isError ? undefined : (data ?? undefined),
+    problem,
+  };
 }

@@ -63,17 +63,22 @@ export function resolvePin(value: boolean | PinLatestOptions | undefined): PinCo
   };
 }
 
-/** Where a method carries its block tag, and whether an omitted tag means `"latest"`. */
-const BLOCK_SLOTS: ReadonlyMap<string, { index: number; implied: boolean }> = /* @__PURE__ */ new Map([
-  ["eth_call", { index: 1, implied: true }],
-  ["eth_getBalance", { index: 1, implied: true }],
-  ["eth_getCode", { index: 1, implied: true }],
-  ["eth_getTransactionCount", { index: 1, implied: true }],
-  ["eth_getStorageAt", { index: 2, implied: true }],
-  ["eth_estimateGas", { index: 1, implied: false }],
-  ["eth_getBlockByNumber", { index: 0, implied: false }],
-  ["eth_feeHistory", { index: 1, implied: false }],
+/** Where a method carries its block tag, whether an omitted tag means `"latest"`, and whether it reads state. */
+const BLOCK_SLOTS: ReadonlyMap<string, { index: number; implied: boolean; state: boolean }> = /* @__PURE__ */ new Map([
+  ["eth_call", { index: 1, implied: true, state: true }],
+  ["eth_getBalance", { index: 1, implied: true, state: true }],
+  ["eth_getCode", { index: 1, implied: true, state: true }],
+  ["eth_getTransactionCount", { index: 1, implied: true, state: true }],
+  ["eth_getStorageAt", { index: 2, implied: true, state: true }],
+  ["eth_estimateGas", { index: 1, implied: false, state: true }],
+  ["eth_getBlockByNumber", { index: 0, implied: false, state: false }],
+  ["eth_feeHistory", { index: 1, implied: false, state: false }],
 ]);
+
+/** True when rewriting `"latest"` to a numeric block requires state pinning (`endpoint.pinning`). */
+export function isStatePinMethod(method: string): boolean {
+  return BLOCK_SLOTS.get(method)?.state === true || method === "eth_getProof";
+}
 
 /**
  * `params` with every `"latest"`, given or implied, replaced by `block`. A copy, never the caller's object.

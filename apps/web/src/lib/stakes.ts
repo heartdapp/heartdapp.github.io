@@ -1,4 +1,4 @@
-import type { Address } from "viem";
+import { type Address, getAddress } from "viem";
 import type { ChainId } from "./transfer";
 import type { Holding, PriceOf, StakedAmount } from "./valuation";
 
@@ -22,8 +22,8 @@ export interface HsiStake extends HexStake {
   mintedDays: number;
   launchBonus: number;
   isLoaned: boolean;
-  /** The Hedron day its loan started, and how many of its payments are made. */
-  loan?: { startDay: number; payments: number };
+  /** The Hedron day its loan started, how many days it was loaned for, and how many payments are made. */
+  loan?: { startDay: number; loanedDays: number; payments: number };
 }
 
 export interface IcosaStake {
@@ -77,12 +77,26 @@ export interface AccountStakes {
   account: Address;
   chainId: ChainId;
   hedronDay: number;
+  /** Hedron's Advance-to-Mint Ratio bonus multiplier for `hedronDay`, in tenths (0 means 1x). */
+  hedronMintMultiplier?: number;
+  /** Fresh `getCurrentPeriod()` per Maximus pool observed alongside locked stakes. */
+  poolPeriods?: Record<string, number>;
   hex: HexStake[];
   hsis: HsiStake[];
   icosa: IcosaStake[];
   locked: LockedStake[];
   rewards: LockReward[];
   communis: CommunisStake;
+}
+
+/** Live HEX globals used to estimate unstored and current-day payouts. */
+export interface HexGlobals {
+  lockedHeartsTotal: bigint;
+  nextStakeSharesTotal: bigint;
+  stakePenaltyTotal: bigint;
+  stakeSharesTotal: bigint;
+  totalSupply: bigint;
+  storedDays: number;
 }
 
 export interface PoolStake {
@@ -102,6 +116,7 @@ export interface ChainStaking {
   /** Hearts paid per share before each day, so the difference between two days is what a share earned. */
   paidPerShare: number[];
   pools: Record<string, PoolStake>;
+  hexGlobals?: HexGlobals;
 }
 
 export interface StakeAmount {
@@ -144,10 +159,16 @@ interface StakeDetails {
   end?: number;
   /** How much of its term it has served, from 0 to 1. */
   progress?: number;
+  /** Fresh Hedron day observed when this stake was read (for Icosa quotes). */
+  hedronDay?: number;
+  /** Fresh pool period observed when this lock was read. */
+  poolPeriod?: number;
 }
 
 /** A stake as the drawer lists it. */
 export type Stake = StakeDetails & StakeSource;
+/** A wallet-owned stake (excluding liquid Maximus pool shares). */
+export type OwnedStake = Exclude<Stake, { kind: "pool" }>;
 
 /** Maximus pools. Each keeps one HEX stake, and its token is a share of it. */
 export const POOLS = ["MAXI", "DECI", "LUCKY", "TRIO", "BASE"];
@@ -212,7 +233,7 @@ export const hexDate = (day: number) => HEX_LAUNCH + day * DAY_MS;
 const hedronDate = (day: number) => hexDate(HEDRON_FIRST_DAY + day);
 
 const served = (days: number, term: number) =>
-  Math.min(Math.max(0, days / term), 1);
+  term > 0 ? Math.min(Math.max(0, days / term), 1) : 0;
 
 const LATE_GRACE_DAYS = 14;
 const LATE_SCALE_DAYS = 700;
@@ -265,8 +286,9 @@ export function hexReturn(
     1e8;
   const lateDays = Math.max(0, today - endDay - LATE_GRACE_DAYS);
   const latePenalty =
-    ((staked + interest) * Math.min(lateDays, LATE_SCALE_DAYS)) /
-    LATE_SCALE_DAYS;
+    lateDays >= LATE_SCALE_DAYS
+      ? staked + interest
+      : ((staked + interest) * lateDays) / LATE_SCALE_DAYS;
   return { staked, interest, latePenalty };
 }
 
@@ -285,23 +307,44 @@ function hexStatus(
 }
 
 /** HDRN an HSI can mint for the days it has served, as Hedron counts them. */
-export function mintableHdrn(stake: HsiStake, hexDay: number): number {
+export function mintableHdrn(
+  stake: HsiStake,
+  hexDay: number,
+  mintMultiplier = 0,
+): number {
   if (stake.isLoaned) return 0;
   const daysServed = Math.min(hexDay - stake.lockedDay, stake.stakedDays);
   const days = Math.max(0, daysServed - stake.mintedDays);
-  const hdrn = (Number(stake.shares) / 1e12) * 1000 * days;
-  return stake.launchBonus > 0 ? (hdrn * (10 + stake.launchBonus)) / 10 : hdrn;
+  let hdrn = (Number(stake.shares) / 1e12) * 1000 * days;
+  if (stake.launchBonus > 0) hdrn = (hdrn * (10 + stake.launchBonus)) / 10;
+  if (mintMultiplier > 0) hdrn = (hdrn * (10 + mintMultiplier)) / 10;
+  return hdrn;
 }
 
-const LOAN_PAYMENT_DAYS = 30;
+export const LOAN_PAYMENT_DAYS = 30;
 const LOAN_DEFAULT_DAYS = 90;
-/** The HEX day from which anyone can take a loaned HSI, unless more is paid before then. */
+/**
+ * The HEX day from which anyone can take a loaned HSI via Hedron `loanLiquidate`, unless another payment
+ * is made before then. Hedron defaults at `loanStart + paymentsMade * 30 + 90` regardless of `loanedDays`.
+ */
 export const loanDeadline = ({ loan }: HsiStake) =>
   loan &&
   HEDRON_FIRST_DAY +
     loan.startDay +
     loan.payments * LOAN_PAYMENT_DAYS +
     LOAN_DEFAULT_DAYS;
+
+/** The HEX day a loan's full `loanedDays` term finishes. */
+export const loanTermEnd = ({ loan }: HsiStake) =>
+  loan && HEDRON_FIRST_DAY + loan.startDay + loan.loanedDays;
+
+/** Whether the loan liquidation deadline falls after the underlying HEX stake matures (incurring late penalties). */
+export const loanOutlastsStake = (stake: HsiStake) => {
+  const deadline = loanDeadline(stake);
+  return (
+    deadline !== undefined && deadline > stake.lockedDay + stake.stakedDays
+  );
+};
 
 /** The pool period that tokens locked now serve. Those are odd. */
 export const nextPeriod = (period: number) =>
@@ -383,9 +426,10 @@ export function sumBySymbol(amounts: StakeAmount[]): StakeAmount[] {
 export function listStakes(
   wallets: AccountStakes[],
   chain: ChainStaking,
-): Stake[] {
+): OwnedStake[] {
   const { chainId, hexDay, pools } = chain;
-  const stakes: Stake[] = [];
+  const stakes: OwnedStake[] = [];
+  const seenWallets = new Set<Address>();
 
   const hexStake = (stake: HexStake) => {
     const { staked, interest, latePenalty } = hexReturn(stake, chain);
@@ -401,11 +445,25 @@ export function listStakes(
   };
 
   for (const wallet of wallets) {
-    const { account, hedronDay, hex, hsis, icosa, locked, rewards, communis } =
-      wallet;
+    const account = getAddress(wallet.account);
+    if (seenWallets.has(account)) continue;
+    seenWallets.add(account);
+
+    const {
+      hedronDay,
+      hedronMintMultiplier = 0,
+      poolPeriods,
+      hex,
+      hsis,
+      icosa,
+      locked,
+      rewards,
+      communis,
+    } = wallet;
     const add = (
       name: string | number | bigint | undefined,
-      stake: Omit<StakeDetails, "key" | "owner" | "chainId"> & StakeSource,
+      stake: Omit<StakeDetails, "key" | "owner" | "chainId"> &
+        Exclude<StakeSource, { kind: "pool" }>,
     ) =>
       stakes.push({
         ...stake,
@@ -414,11 +472,25 @@ export function listStakes(
         key: [chainId, account, stake.kind, stake.asset, name].join(" "),
       });
 
-    for (const raw of hex) add(raw.id, { kind: "hex", raw, ...hexStake(raw) });
+    const seenHex = new Set<number>();
+    for (const raw of hex) {
+      if (seenHex.has(raw.id)) continue;
+      seenHex.add(raw.id);
+      add(raw.id, { kind: "hex", raw, ...hexStake(raw) });
+    }
 
+    const hsisById = new Map<number, HsiStake>();
     for (const raw of hsis) {
+      const existing = hsisById.get(raw.id);
+      if (
+        !existing ||
+        (existing.tokenId === undefined && raw.tokenId !== undefined)
+      )
+        hsisById.set(raw.id, raw);
+    }
+    for (const raw of hsisById.values()) {
       const { earned, ...rest } = hexStake(raw);
-      const mintable = mintableHdrn(raw, hexDay);
+      const mintable = mintableHdrn(raw, hexDay, hedronMintMultiplier);
       add(raw.id, {
         kind: "hsi",
         raw,
@@ -456,6 +528,7 @@ export function listStakes(
         status: hedronDay < endDay ? "active" : "ended",
         end: hedronDate(endDay),
         progress: served(hedronDay - raw.termDay, raw.minDays),
+        hedronDay,
       });
     }
 
@@ -468,8 +541,23 @@ export function listStakes(
     for (const raw of locked) {
       const pool = pools[raw.pool];
       if (!pool) continue;
-      const day = unlockDay(raw, pool);
-      const over = raw.expiryPeriod < pool.period;
+      const period = Math.max(pool.period, poolPeriods?.[raw.pool] ?? 0);
+      const freshPool =
+        period === pool.period
+          ? pool
+          : {
+              ...pool,
+              period,
+              // If period advanced beyond stale `chain.pools`, don't reuse an outdated reloadEndDay.
+              reloadEndDay:
+                period % 2 === 0 && pool.stake
+                  ? pool.stake.lockedDay +
+                    pool.stake.stakedDays +
+                    (lockOf(raw.symbol)?.reloadDays ?? 0)
+                  : pool.reloadEndDay,
+            };
+      const day = unlockDay(raw, freshPool);
+      const over = raw.expiryPeriod < period;
       add(raw.id, {
         kind: "locked",
         raw,
@@ -481,6 +569,7 @@ export function listStakes(
         earned: rewardsOf(raw),
         status: over || raw.amount === 0n ? "free" : "active",
         end: day && hexDate(day),
+        poolPeriod: period,
       });
     }
 
@@ -511,7 +600,7 @@ export function poolShare(
   balance: number,
 ): Stake | undefined {
   const pool = chain.pools[symbol];
-  if (!pool?.stake || balance <= 0) return;
+  if (!pool?.stake || pool.supply <= 0n || balance <= 0) return;
   const share = (balance * 1e8) / Number(pool.supply);
   const { staked, interest, latePenalty } = hexReturn(pool.stake, chain);
   return {
@@ -537,15 +626,20 @@ export const bySoonest = (a: Stake, b: Stake) =>
   sizeOf(b) - sizeOf(a);
 
 /** All that a stake holds: what was put in and what it earned, less any late penalty. */
-export const contentsOf = ({
+export function contentsOf({
   staked,
   earned,
   latePenalty = 0,
-}: Stake): StakeAmount[] => [
-  ...(staked ? [staked] : []),
-  ...earned,
-  ...(latePenalty > 0 ? [{ symbol: "HEX", amount: -latePenalty }] : []),
-];
+}: Stake): StakeAmount[] {
+  const combined = sumBySymbol([
+    ...(staked ? [staked] : []),
+    ...earned,
+    ...(latePenalty > 0 ? [{ symbol: "HEX", amount: -latePenalty }] : []),
+  ]);
+  return combined
+    .map(({ symbol, amount }) => ({ symbol, amount: Math.max(0, amount) }))
+    .filter(({ amount }) => amount > 0);
+}
 
 /**
  * What a stake is worth now, or nothing when a price is missing. A loaned HSI also owes HDRN, so it gets no
@@ -559,44 +653,76 @@ export function stakeValue(stake: Stake, priceOf: PriceOf): number | undefined {
     if (price === undefined) return;
     usd += amount * price;
   }
-  return usd;
+  return Math.max(0, usd);
 }
 
-/** What stakes add to each token's balance. A loaned HSI adds nothing. */
-export const stakedAmounts = (stakes: Stake[]): StakedAmount[] =>
+/** What stakes add to each token's balance. A loaned HSI or pool share adds nothing. */
+export const stakedAmounts = (stakes: readonly Stake[]): StakedAmount[] =>
   stakes.flatMap((stake) =>
-    stake.isLoaned
+    stake.isLoaned || stake.kind === "pool"
       ? []
       : contentsOf(stake).map((held) => ({ ...held, chainId: stake.chainId })),
   );
 
 /**
  * Stakes as assets of their own, one for each token that was staked. The amount is what they hold of that
- * token. The value also counts what they earned in others. One that is loaned adds nothing to either.
+ * token. The value also counts what they earned in others, only when every component of each stake on that
+ * chain has a price (matching `stakeValue`). One that is loaned adds nothing to either; pool shares are excluded.
  */
-export function stakedHoldings(stakes: Stake[], priceOf: PriceOf): Holding[] {
-  const bySymbol = new Map<string, Holding>();
+export function stakedHoldings(
+  stakes: readonly Stake[],
+  priceOf: PriceOf,
+): Holding[] {
+  const bySymbol = new Map<
+    string,
+    { holding: Holding; incomplete: Set<number> }
+  >();
   for (const stake of stakes) {
+    if (stake.kind === "pool") continue;
     const { asset, chainId, isLoaned } = stake;
-    const held = bySymbol.get(asset) ?? {
-      symbol: asset,
-      staked: true,
-      amount: 0,
-      chains: [],
-    };
-    bySymbol.set(asset, held);
+    let entry = bySymbol.get(asset);
+    if (!entry) {
+      entry = {
+        holding: {
+          symbol: asset,
+          staked: true,
+          amount: 0,
+          chains: [],
+        },
+        incomplete: new Set(),
+      };
+      bySymbol.set(asset, entry);
+    }
+    const { holding: held, incomplete } = entry;
     let here = held.chains.find((chain) => chain.chainId === chainId);
     if (!here) {
       here = { chainId, symbol: asset, amount: 0 };
       held.chains.push(here);
     }
-    for (const { symbol, amount } of isLoaned ? [] : contentsOf(stake)) {
-      const price = priceOf(chainId, symbol);
-      for (const total of [held, here]) {
-        if (symbol === asset) total.amount += amount;
-        if (price !== undefined) total.usd = (total.usd ?? 0) + amount * price;
-      }
+    if (isLoaned) continue;
+
+    const contents = contentsOf(stake);
+    for (const { symbol, amount } of contents) {
+      if (symbol !== asset) continue;
+      held.amount += amount;
+      here.amount += amount;
+    }
+
+    const value = stakeValue(stake, priceOf);
+    if (value === undefined) {
+      incomplete.add(chainId);
+      here.usd = undefined;
+    } else if (!incomplete.has(chainId) && contents.length > 0) {
+      here.usd = Math.max(0, (here.usd ?? 0) + value);
     }
   }
-  return [...bySymbol.values()];
+
+  return [...bySymbol.values()].map(({ holding }) => {
+    let totalUsd: number | undefined;
+    for (const chain of holding.chains) {
+      if (chain.usd !== undefined)
+        totalUsd = Math.max(0, (totalUsd ?? 0) + chain.usd);
+    }
+    return totalUsd === undefined ? holding : { ...holding, usd: totalUsd };
+  });
 }

@@ -103,6 +103,9 @@ export function createHttpConnection(
       const body = parseJson(text);
       const envelope = isRecord(body) ? body : undefined;
       if (envelope && hasRpcError(envelope)) {
+        if (Object.hasOwn(envelope, "id") && envelope.id !== null && envelope.id !== id) {
+          throw responseError("Invalid JSON-RPC response: mismatched id.", response);
+        }
         throw rpcItemError(envelope.error, response);
       }
       if (!response.ok) {
@@ -110,6 +113,9 @@ export function createHttpConnection(
       }
       if (!envelope || !Object.hasOwn(envelope, "result")) {
         throw responseError("Invalid JSON-RPC response: missing result.", response);
+      }
+      if (envelope.id !== id) {
+        throw responseError("Invalid JSON-RPC response: mismatched id.", response);
       }
       return envelope.result;
     } catch (error) {

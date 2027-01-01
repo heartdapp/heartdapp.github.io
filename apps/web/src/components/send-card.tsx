@@ -1,5 +1,10 @@
 import NumberFlow, { type Format } from "@number-flow/react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useSyncExternalStore,
+} from "react";
 import { useTranslate } from "../i18n";
 import { currencyAffixes, numberLocale, useFormat } from "../lib/format";
 import { language } from "../lib/settings";
@@ -17,6 +22,36 @@ const chainLogo = (chainId: number) =>
   tokenInfo(portfolioChains.find(({ id }) => id === chainId)?.symbol ?? "")
     .logo;
 
+const KEYPAD_MEDIA = "(max-width: 47.9375rem), (any-pointer: coarse)";
+
+const subscribeKeypad = (onStoreChange: () => void) => {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return () => {};
+  }
+  const query = window.matchMedia(KEYPAD_MEDIA);
+  query.addEventListener?.("change", onStoreChange);
+  return () => query.removeEventListener?.("change", onStoreChange);
+};
+
+const getKeypadSnapshot = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(KEYPAD_MEDIA).matches;
+
+const getKeypadServerSnapshot = () => false;
+
+/** Whether the custom keypad below is shown, matching `send.css`. */
+function useHasKeypad() {
+  return useSyncExternalStore(
+    subscribeKeypad,
+    getKeypadSnapshot,
+    getKeypadServerSnapshot,
+  );
+}
+
 /** A token's logo, with its chain's in the corner. */
 export function TokenLogo({
   symbol,
@@ -25,7 +60,7 @@ export function TokenLogo({
   symbol: string;
   chainId: ChainId;
 }) {
-  const { logo } = tokenInfo(symbol);
+  const { logo } = tokenInfo(symbol, chainId);
   return (
     <span className="token-logo">
       <span className="asset-logo">
@@ -46,7 +81,7 @@ export function SendParty({
   chainId: ChainId;
   symbol: string;
 }) {
-  const { logo, name } = tokenInfo(symbol);
+  const { logo, name } = tokenInfo(symbol, chainId);
   return (
     <span className="send-party">
       <span className="send-stack" aria-hidden="true">
@@ -65,8 +100,19 @@ export function SendParty({
   );
 }
 
-const DOLLARS: Format = { maximumFractionDigits: 2 };
-const TOKENS: Format = { maximumFractionDigits: 8 };
+const DOLLAR_MAX_DECIMALS = 2;
+const TOKEN_MAX_DECIMALS = 8;
+const DOLLARS: Format = { maximumFractionDigits: DOLLAR_MAX_DECIMALS };
+const TOKENS: Format = { maximumFractionDigits: TOKEN_MAX_DECIMALS };
+
+/** Intl format options for BigNumber, clamping minimumFractionDigits so Intl.NumberFormat never throws RangeError. */
+export function bigNumberFormat(text: string, inDollars: boolean): Format {
+  const maxDecimals = inDollars ? DOLLAR_MAX_DECIMALS : TOKEN_MAX_DECIMALS;
+  return {
+    ...(inDollars ? DOLLARS : TOKENS),
+    minimumFractionDigits: Math.min(decimalsIn(text), maxDecimals),
+  };
+}
 
 /** The large number. Its digits roll as they change. */
 function BigNumber({ text, inDollars }: { text: string; inDollars: boolean }) {
@@ -74,16 +120,14 @@ function BigNumber({ text, inDollars }: { text: string; inDollars: boolean }) {
   const locale = numberLocale(chosen);
   const { before, after, decimal } = currencyAffixes(chosen);
   const trailing = text.endsWith(".") ? decimal : "";
+  const parsed = Number(text);
   return (
     <NumberFlow
-      value={Number(text)}
+      value={Number.isFinite(parsed) ? parsed : 0}
       locales={locale}
       prefix={inDollars && before ? before : undefined}
       suffix={inDollars ? trailing + after || undefined : trailing || undefined}
-      format={{
-        ...(inDollars ? DOLLARS : TOKENS),
-        minimumFractionDigits: decimalsIn(text),
-      }}
+      format={bigNumberFormat(text, inDollars)}
     />
   );
 }
@@ -106,13 +150,14 @@ export function SendAmount({
   usd: number | undefined;
   symbol: string;
   inDollars: boolean;
-  onFlip: () => void;
+  onFlip?: () => void;
   field?: RefObject<HTMLInputElement | null>;
   /** Takes what is typed. Without it, the amount only follows another. */
   onText?: (text: string) => void;
 }) {
   const t = useTranslate();
   const fmt = useFormat();
+  const hasKeypad = useHasKeypad();
   const { before, after } = currencyAffixes(fmt.language);
   const other = inDollars
     ? `${fmt.amount(tokens)} ${symbol}`
@@ -120,6 +165,16 @@ export function SendAmount({
   const affixWidth = inDollars
     ? (before + after).replace(/[\u200e\u200f]/g, "").length
     : 1;
+  const equivalent = (
+    <>
+      <span className="send-equals">=</span>
+      {inDollars || usd === undefined ? (
+        <RollingNumber value={tokens} as="amount" after={` ${symbol}`} />
+      ) : (
+        <RollingNumber value={usd} as="usd" />
+      )}
+    </>
+  );
 
   return (
     <div
@@ -136,8 +191,8 @@ export function SendAmount({
             ref={field}
             data-vaul-no-drag
             aria-label={t("amount")}
-            // The keypad below does this on phones.
-            inputMode="none"
+            // Suppress the OS keyboard only when the custom keypad below is shown.
+            inputMode={hasKeypad ? "none" : "decimal"}
             autoComplete="off"
             enterKeyHint="done"
             value={text}
@@ -145,22 +200,20 @@ export function SendAmount({
           />
         )}
       </div>
-      {other && (
-        <button
-          type="button"
-          className="send-pill"
-          aria-label={`${other}. ${t("switchUnits")}`}
-          onClick={onFlip}
-        >
-          <span className="send-equals">=</span>
-          {inDollars || usd === undefined ? (
-            <RollingNumber value={tokens} as="amount" after={` ${symbol}`} />
-          ) : (
-            <RollingNumber value={usd} as="usd" />
-          )}
-          <FlipIcon />
-        </button>
-      )}
+      {other &&
+        (onFlip ? (
+          <button
+            type="button"
+            className="send-pill"
+            aria-label={`${other}. ${t("switchUnits")}`}
+            onClick={onFlip}
+          >
+            {equivalent}
+            <FlipIcon />
+          </button>
+        ) : (
+          <span className="send-pill">{equivalent}</span>
+        ))}
     </div>
   );
 }

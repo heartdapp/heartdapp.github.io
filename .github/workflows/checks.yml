@@ -12,16 +12,17 @@ permissions:
 jobs:
   test:
     name: Lint, types, tests, build
+    needs: [osv-scan, dependency-audit]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun run lint
       - run: bun run typecheck
       # Runs all the tests, and measures how many lines of the code they run.
@@ -29,7 +30,7 @@ jobs:
           bun run coverage --reporter=default --reporter=github-actions
           --reporter=json --outputFile.json=coverage/tests.json
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: result-tests
           path: |
@@ -37,8 +38,48 @@ jobs:
             coverage/coverage-summary.json
           overwrite: true
       - run: bun run build
+      - name: Verify CSP and frame guard in built HTML pages
+        run: |
+          node --input-type=module <<'EOF'
+          import { readdirSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+
+          const walk = (dir) =>
+            readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+              const full = join(dir, entry.name);
+              return entry.isDirectory()
+                ? walk(full)
+                : full.endsWith(".html")
+                  ? [full]
+                  : [];
+            });
+
+          for (const root of ["apps/web/dist", "apps/docs/dist"]) {
+            const htmls = walk(root);
+            if (!htmls.length) throw new Error(`No HTML files found under ${root}`);
+            const missingCsp = [];
+            const missingFrame = [];
+            for (const file of htmls) {
+              const html = readFileSync(file, "utf8");
+              if (!/<meta\s[^>]*http-equiv=["']?content-security-policy["']?/i.test(html)) {
+                missingCsp.push(file);
+              }
+              if (!html.includes("app.safe.global")) {
+                missingFrame.push(file);
+              }
+            }
+            if (missingCsp.length || missingFrame.length) {
+              throw new Error(
+                `HTML security check failed in ${root} (${htmls.length} pages): ` +
+                  `missing CSP=[${missingCsp.join(", ")}], ` +
+                  `missing frame guard=[${missingFrame.join(", ")}]`,
+              );
+            }
+            console.log(`Verified CSP and frame guard on ${htmls.length} HTML pages in ${root}.`);
+          }
+          EOF
       # For the history on codecov.io. If the upload fails, the checks still pass.
-      - uses: codecov/codecov-action@v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         continue-on-error: true
         with:
           files: coverage/lcov.info
@@ -49,8 +90,8 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
@@ -58,7 +99,7 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bun audit --json > dependencies.json || true
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: result-dependencies
           path: dependencies.json
@@ -73,7 +114,7 @@ jobs:
       OSV_VERSION: v2.8.1
       OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install osv-scanner
         run: |
           curl -fsSL --retry 3 -o osv-scanner "https://github.com/google/osv-scanner/releases/download/$OSV_VERSION/osv-scanner_linux_amd64"
@@ -83,7 +124,7 @@ jobs:
       - if: ${{ !cancelled() }}
         run: ./osv-scanner scan source --lockfile=bun.lock --all-packages --format=json --output-file=osv.json || true
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: result-osv
           path: osv.json
@@ -92,44 +133,92 @@ jobs:
   # Calls every default endpoint. Fails on false data or an unsafe address, not on an outage.
   rpc-audit:
     name: RPC security audit
+    needs: [osv-scan, dependency-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - run: >-
           bun run --cwd packages/smart-rpc audit:rpc --reporter=default --reporter=github-actions
           --reporter=json --outputFile.json=rpc.json
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: result-rpc
           path: packages/smart-rpc/rpc.json
           overwrite: true
 
   # Compares every contract and ABI with both chains, Etherscan and the PulseChain explorer. Fails on a
-  # difference, not on an outage. contracts.yml runs it every day too.
+  # difference, a wrong-chain RPC, or an outage that leaves a chain unverified. contracts.yml runs it every day too.
   contracts:
     name: Contracts and ABIs
+    needs: [osv-scan, dependency-audit]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run --cwd packages/contracts verify:contracts --allow-outage | tee contracts.txt
-        # Bash, so that a failed check still fails the step.
+      - run: |
+          set -o pipefail
+          bun run --cwd packages/contracts verify:contracts --allow-outage | tee contracts.txt
+        # Bash with pipefail, so a failed check still fails the step.
         shell: bash
+      - name: Verify contract verification floor
+        run: |
+          bun - <<'EOF'
+          import { readFileSync } from "node:fs";
+
+          const text = readFileSync("contracts.txt", "utf8");
+          const chains = new Map();
+          let current;
+          for (const line of text.split("\n")) {
+            const chain = line.match(/^(\w+): (\d+) contracts$/);
+            const contract = line.match(/^ {2}(ok|FAIL|\?{4}) +(0x[0-9a-f]{40}) {2}/i);
+            if (chain) {
+              current = { size: Number(chain[2]), ok: 0, fail: 0, unchecked: 0 };
+              chains.set(chain[1], current);
+            } else if (contract && current) {
+              const status = contract[1];
+              if (status === "ok") current.ok += 1;
+              else if (status === "FAIL") current.fail += 1;
+              else current.unchecked += 1;
+            }
+          }
+
+          const errors = [];
+          for (const name of ["ethereum", "pulsechain"]) {
+            const c = chains.get(name);
+            if (!c || c.size === 0 || c.ok + c.fail + c.unchecked !== c.size) {
+              errors.push(`${name}: incomplete contract report`);
+              continue;
+            }
+            if (c.fail > 0) errors.push(`${name}: ${c.fail} contract(s) failed`);
+            if (c.ok === 0) {
+              errors.push(`${name}: 0 of ${c.size} contracts verified (total outage or RPC operator collapse)`);
+            }
+          }
+          if (/could not check .*serves chain \d+/i.test(text)) {
+            errors.push("RPC endpoint served the wrong chain ID");
+          }
+          if (errors.length) throw new Error(errors.join("; "));
+          console.log(
+            [...chains.entries()]
+              .map(([name, c]) => `${name}: ${c.ok}/${c.size} ok (${c.unchecked} unchecked)`)
+              .join(", "),
+          );
+          EOF
       - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: result-contracts
           path: contracts.txt

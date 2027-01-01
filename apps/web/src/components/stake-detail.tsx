@@ -46,7 +46,10 @@ function useFacts(stake: Stake, chain: ChainStaking | undefined): Fact[] {
         ...(stake.kind === "pool"
           ? ([
               ["poolStake", tokens({ symbol: "HEX", amount: whole })],
-              ["poolPart", fmt.share((staked?.amount ?? 0) / whole)],
+              [
+                "poolPart",
+                fmt.share(whole > 0 ? (staked?.amount ?? 0) / whole : 0),
+              ],
             ] satisfies Fact[])
           : []),
         ...(start !== undefined && status !== "pending"

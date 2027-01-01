@@ -12,7 +12,7 @@ export interface LogRangeOptions {
   autoBisect?: boolean | undefined;
   /** Bound total upstream requests across initial splits and bisections. Default: 100. */
   maxRequests?: number | undefined;
-  /** Optional cap on chunks dispatched in one `requestBatch` wave. Omit to send each wave in one batch. */
+  /** Cap on chunks dispatched in one `requestBatch` wave. Default: 16. */
   concurrency?: number | undefined;
   chainId?: string | undefined;
   signal?: AbortSignal | undefined;
@@ -23,6 +23,8 @@ interface LogChunk {
   readonly end: bigint;
   logs: readonly unknown[];
 }
+
+const DEFAULT_LOG_CONCURRENCY = 16;
 
 const ADVERTISED_BLOCK_LIMIT =
   /(?:(?:limited to|max(?:imum)?|up to|at most|exceeds?|over)\s+(?:a\s+)?(?:block\s+range\s+(?:of\s+)?|range\s+(?:of\s+)?)?(\d+)\s+blocks?|(?:max(?:imum)?\s+)?block\s+range(?:\s+(?:is|of|limit|exceeded))?[:\s]+(\d+))/i;
@@ -47,7 +49,7 @@ export async function requestLogs(
     minBlockRange = 1,
     autoBisect = true,
     maxRequests = 100,
-    concurrency,
+    concurrency = DEFAULT_LOG_CONCURRENCY,
     chainId,
     signal,
   } = typeof options === "object" && options !== null ? options : {};

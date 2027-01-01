@@ -1,5 +1,7 @@
 import { promises as dns, type LookupAddress } from "node:dns";
+import https from "node:https";
 import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
 
 import { readResponseText } from "../src/core/http-util.js";
 import type { AuditedEndpoint } from "./chains.js";
@@ -18,6 +20,12 @@ type Reply = { readonly result: unknown } | { readonly error: string };
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 8 * 1024 * 1024;
 
+/** Methods where JSON-RPC `result: null` can legitimately mean "not found" rather than a protocol violation. */
+const NULLABLE_METHODS: ReadonlySet<string> = new Set([
+  "eth_getBlockByNumber",
+  "eth_getTransactionReceipt",
+]);
+
 const PRIVATE = new BlockList();
 for (const [network, prefix] of [
   ["0.0.0.0", 8],
@@ -26,16 +34,120 @@ for (const [network, prefix] of [
   ["127.0.0.0", 8],
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
   ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
 ] as const) {
   PRIVATE.addSubnet(network, prefix, "ipv4");
 }
 PRIVATE.addAddress("::1", "ipv6");
 PRIVATE.addAddress("::", "ipv6");
-PRIVATE.addSubnet("fc00::", 7, "ipv6");
-PRIVATE.addSubnet("fe80::", 10, "ipv6");
+for (const [network, prefix] of [
+  ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["100::", 64],
+  ["2001::", 32],
+  ["2001:db8::", 32],
+  ["2002::", 16],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["fec0::", 10],
+  ["ff00::", 8],
+  ["::ffff:0:0:0", 96],
+] as const) {
+  PRIVATE.addSubnet(network, prefix, "ipv6");
+}
+
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function hasDisallowedControl(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (
+      (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x061c ||
+      code === 0x200e ||
+      code === 0x200f ||
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Send one HTTPS POST pinned to pre-validated IP addresses so DNS rebinding
+ * between `checkAddress()` and the TCP connection cannot reach a private IP.
+ */
+function pinnedHttpsPost(
+  url: string,
+  payload: string,
+  addresses: readonly LookupAddress[],
+  signal: AbortSignal,
+): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    const parsed = new URL(url);
+    const req = https.request(
+      parsed,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(Buffer.byteLength(payload)),
+        },
+        signal,
+        lookup: (_host, opts, callback) => {
+          if (typeof opts === "object" && opts !== null && opts.all === true) {
+            callback(null, [...addresses]);
+            return;
+          }
+          const wanted =
+            typeof opts === "object" && opts !== null ? opts.family : undefined;
+          const match =
+            (wanted === 4 || wanted === 6
+              ? addresses.find((entry) => entry.family === wanted)
+              : undefined) ?? addresses[0];
+          if (!match) {
+            callback(new Error("no verified address available"), "", 4);
+            return;
+          }
+          callback(null, match.address, match.family);
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 500;
+        const headers = new Headers();
+        for (const [key, value] of Object.entries(res.headers)) {
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const item of value) headers.append(key, item);
+          } else {
+            headers.set(key, value);
+          }
+        }
+        if (NULL_BODY_STATUSES.has(status) || (status >= 300 && status < 400)) {
+          res.resume();
+          resolve(new Response(null, { status, headers }));
+          return;
+        }
+        const stream = Readable.toWeb(res) as ReadableStream<Uint8Array>;
+        resolve(new Response(stream, { status, headers }));
+      },
+    );
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
 
 /** One RPC under audit. Collects what it did wrong and what it could not answer. */
 export class Endpoint {
@@ -44,6 +156,8 @@ export class Endpoint {
   /** Calls without an answer. An outage is not evidence of malice. */
   readonly unanswered: string[] = [];
   readonly url: string;
+  readonly #blocklist: ReadonlySet<string>;
+  #addresses: readonly LookupAddress[] = [];
   #blocked = false;
   #id = 0;
 
@@ -52,6 +166,11 @@ export class Endpoint {
     readonly options: AuditOptions,
   ) {
     this.url = entry.url;
+    this.#blocklist = new Set(
+      [...options.blocklist].map((domain) =>
+        domain.toLowerCase().replace(/\.+$/, ""),
+      ),
+    );
   }
 
   flag(detail: string): void {
@@ -60,22 +179,54 @@ export class Endpoint {
 
   /** Check the address itself. Nothing is sent to an endpoint that fails. */
   async checkAddress(): Promise<void> {
-    const { protocol, hostname, username, password } = new URL(this.url);
+    let parsed: URL;
+    try {
+      parsed = new URL(this.url);
+    } catch {
+      this.flag("the URL is malformed");
+      this.#blocked = true;
+      return;
+    }
+    const { protocol, hostname, username, password } = parsed;
+    const normalizedHost = hostname.toLowerCase().replace(/\.+$/, "");
     if (protocol !== "https:") this.flag("the URL is not https");
     if (username || password) this.flag("the URL contains credentials");
-    if (isIP(hostname.replace(/^\[|\]$/g, "")))
+    if (isIP(normalizedHost.replace(/^\[|\]$/g, "")))
       this.flag("the URL is a bare IP address");
-    if (hostname.includes("xn--"))
+    if (normalizedHost.includes("xn--"))
       this.flag("the hostname uses look-alike characters");
-    this.#checkHost(hostname, "the endpoint");
+    this.#checkHost(normalizedHost, "the endpoint");
+    if (this.malicious.length > 0) {
+      this.#blocked = true;
+      return;
+    }
     const lookup =
       this.options.lookup ?? ((host) => dns.lookup(host, { all: true }));
-    const addresses = await lookup(hostname).catch(() => []);
+    let addresses: readonly LookupAddress[];
+    try {
+      addresses = await lookup(normalizedHost);
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      this.unanswered.push(`dns: ${reason}`);
+      this.#blocked = true;
+      return;
+    }
+    if (!Array.isArray(addresses) || addresses.length === 0) {
+      this.unanswered.push("dns: lookup returned no addresses");
+      this.#blocked = true;
+      return;
+    }
     for (const { address, family } of addresses) {
-      if (PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4")) {
+      const detected = isIP(address);
+      const effectiveFamily = detected === 6 ? 6 : detected === 4 ? 4 : family;
+      if (
+        detected === 0 ||
+        PRIVATE.check(address, effectiveFamily === 6 ? "ipv6" : "ipv4")
+      ) {
         this.flag(`${hostname} resolves to the private address ${address}`);
       }
     }
+    this.#addresses = addresses;
     this.#blocked = this.malicious.length > 0;
   }
 
@@ -87,7 +238,17 @@ export class Endpoint {
     if (this.#blocked || this.entry.unsupportedMethods?.includes(method))
       return undefined;
     const reply = await this.request(method, params);
-    if ("result" in reply) return reply.result ?? undefined;
+    if ("result" in reply) {
+      if (reply.result === null || reply.result === undefined) {
+        if (NULLABLE_METHODS.has(method)) {
+          this.unanswered.push(`${method}: returned null`);
+        } else {
+          this.flag(`${method} returned null`);
+        }
+        return undefined;
+      }
+      return reply.result;
+    }
     this.unanswered.push(`${method}: ${reply.error}`);
     return undefined;
   }
@@ -119,41 +280,88 @@ export class Endpoint {
   ): Promise<{ result: unknown } | { error: string; retry: boolean }> {
     this.#id += 1;
     const id = this.#id;
-    const response = await (this.options.fetchFn ?? fetch)(this.url, {
-      method: "POST",
-      redirect: "manual",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params });
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    let response: Response;
+    if (this.options.fetchFn) {
+      response = await this.options.fetchFn(this.url, {
+        method: "POST",
+        redirect: "manual",
+        headers: { "content-type": "application/json" },
+        body: payload,
+        signal,
+      });
+    } else {
+      if (this.#addresses.length === 0) {
+        this.#blocked = true;
+        return { error: "address not verified", retry: false };
+      }
+      response = await pinnedHttpsPost(
+        this.url,
+        payload,
+        this.#addresses,
+        signal,
+      );
+    }
     const location = response.headers.get("location");
     if (location !== null) {
-      const target = new URL(location, this.url);
-      if (target.origin !== new URL(this.url).origin) {
-        this.flag(`redirects requests to ${target.origin}`);
-        this.#checkHost(target.hostname, "its redirect target");
+      let target: URL;
+      try {
+        target = new URL(location, this.url);
+      } catch {
+        this.flag("redirects requests to a malformed Location header");
+        this.#blocked = true;
+        return {
+          error: `HTTP ${response.status} malformed redirect`,
+          retry: false,
+        };
+      }
+      if (
+        target.protocol !== "https:" ||
+        target.origin !== new URL(this.url).origin
+      ) {
+        this.flag(
+          `redirects requests to ${target.origin !== "null" ? target.origin : target.href}`,
+        );
+        if (target.hostname)
+          this.#checkHost(target.hostname, "its redirect target");
         this.#blocked = true;
       }
       return { error: `HTTP ${response.status} redirect`, retry: false };
     }
+    if (response.status >= 300 && response.status < 400) {
+      this.flag(
+        `returned HTTP ${response.status} redirect without a Location header`,
+      );
+      this.#blocked = true;
+      return {
+        error: `HTTP ${response.status} redirect without Location`,
+        retry: false,
+      };
+    }
     const text = await readResponseText(response, MAX_BYTES);
-    let body: { id?: unknown; result?: unknown; error?: unknown };
+    let body: unknown;
     try {
       body = JSON.parse(text);
     } catch {
       // Outage and bot-check pages are HTML. No JSON-RPC client would use one.
       return { error: `HTTP ${response.status}, not JSON`, retry: true };
     }
-    this.#checkText(text);
-    if (typeof body !== "object" || body === null) {
+    this.#checkBody(body);
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return { error: "not a JSON-RPC response", retry: false };
     }
-    if (body.error == null && "result" in body) {
-      if (body.id === id) return { result: body.result };
+    const envelope = body as {
+      id?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
+    if (envelope.error == null && "result" in envelope) {
+      if (envelope.id === id) return { result: envelope.result };
       this.flag(`answered ${method} with a response to another request`);
       return { error: "mismatched id", retry: false };
     }
-    const detail = JSON.stringify(body.error ?? body).slice(0, 200);
+    const detail = JSON.stringify(envelope.error ?? envelope).slice(0, 200);
     const retry =
       response.status === 429 ||
       response.status >= 500 ||
@@ -162,24 +370,51 @@ export class Endpoint {
   }
 
   #checkHost(host: string, what: string): void {
-    const labels = host.toLowerCase().split(".");
+    const normalized = host.toLowerCase().replace(/\.+$/, "");
+    if (!normalized) return;
+    const labels = normalized.split(".");
     for (let index = 0; index < labels.length - 1; index += 1) {
       const domain = labels.slice(index).join(".");
-      if (this.options.blocklist.has(domain)) {
+      if (this.#blocklist.has(domain)) {
         this.flag(`${what} is on the phishing blocklist: ${domain}`);
       }
     }
   }
 
-  /** Error messages reach users and logs, so check what they carry. */
-  #checkText(text: string): void {
-    if (text.includes('"__proto__"'))
-      this.flag("a response tries to alter object prototypes");
-    if (/<script|javascript:/i.test(text))
+  /** Walk decoded JSON keys and strings so RFC-8259 escapes cannot bypass inspection. */
+  #checkBody(root: unknown): void {
+    const stack: unknown[] = [root];
+    while (stack.length > 0) {
+      const value = stack.pop();
+      if (typeof value === "string") {
+        this.#checkString(value);
+        continue;
+      }
+      if (typeof value !== "object" || value === null) continue;
+      if (Array.isArray(value)) {
+        for (let index = value.length - 1; index >= 0; index -= 1) {
+          stack.push(value[index]);
+        }
+        continue;
+      }
+      const record = value as Record<string, unknown>;
+      for (const key of Object.keys(record)) {
+        if (key === "__proto__") {
+          this.flag("a response tries to alter object prototypes");
+        }
+        this.#checkString(key);
+        stack.push(record[key]);
+      }
+    }
+  }
+
+  /** Error messages reach users and logs, so check what decoded strings carry. */
+  #checkString(value: string): void {
+    if (/<script|javascript:/i.test(value))
       this.flag("a response contains a script");
-    if (/\\u001b/i.test(text))
+    if (hasDisallowedControl(value))
       this.flag("a response contains terminal control codes");
-    for (const [link] of text.matchAll(/https?:\/\/[^\s"'\\<>)]+/gi)) {
+    for (const [link] of value.matchAll(/https?:\/\/[^\s"'\\<>)]+/gi)) {
       if (URL.canParse(link))
         this.#checkHost(new URL(link).hostname, "a link it returned");
     }

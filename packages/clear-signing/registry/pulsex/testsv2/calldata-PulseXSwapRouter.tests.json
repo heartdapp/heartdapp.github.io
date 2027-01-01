@@ -201,6 +201,25 @@
         "owner": "PulseX",
         "fields": []
       }
+    },
+    {
+      "description": "sweepToken on PulseChain",
+      "rawTx": "0x02f8848201718080808094da9aba4eacf54e0273f56dffee6b8f1e20b23bba80b864df2ab5bb0000000000000000000000002b591e99afe9f32eaa6214f7b7629768c40eeb3900000000000000000000000000000000000000000000000000000000000000000000000000000000000000001234567890123456789012345678901234567890c0",
+      "expected": {
+        "intent": "Return unused tokens",
+        "interpolatedIntent": "Return at least 0 HEX, and send it to 0x1234567890123456789012345678901234567890",
+        "owner": "PulseX",
+        "fields": [
+          {
+            "label": "Minimum to Receive",
+            "value": "0 HEX"
+          },
+          {
+            "label": "Recipient",
+            "value": "0x1234567890123456789012345678901234567890"
+          }
+        ]
+      }
     }
   ]
 }

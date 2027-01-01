@@ -87,22 +87,39 @@ const tokenOf = (name: string, source: string) => {
   said.setAttribute("role", "status");
   document.body.append(said);
 
+  const buttonTimers = new WeakMap<HTMLButtonElement, number>();
+  let saidTimer: number | undefined;
+
   document.addEventListener("click", async ({ target }) => {
     const button =
       target instanceof Element &&
       target.closest<HTMLButtonElement>("[data-copy]");
     const text = button && button.dataset.copy;
-    if (!text) return;
+    if (!text || !navigator.clipboard?.writeText) return;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       return; // The browser refused, so nothing says "Copied".
     }
+
+    const previousButtonTimer = buttonTimers.get(button);
+    if (previousButtonTimer !== undefined) {
+      window.clearTimeout(previousButtonTimer);
+    }
     button.dataset.copied = "";
+    buttonTimers.set(
+      button,
+      window.setTimeout(() => {
+        delete button.dataset.copied;
+        buttonTimers.delete(button);
+      }, SHOWN_MS),
+    );
+
+    if (saidTimer !== undefined) window.clearTimeout(saidTimer);
     said.textContent = `Copied ${text}`;
-    setTimeout(() => {
-      delete button.dataset.copied;
+    saidTimer = window.setTimeout(() => {
       said.textContent = "";
+      saidTimer = undefined;
     }, SHOWN_MS);
   });
 </script>

@@ -16,6 +16,7 @@ import {
   type SwapQuote,
   type SwapStep,
   sendSwap,
+  TOO_MUCH,
 } from "../lib/swap";
 import { useSwapQuote } from "../lib/swap-query";
 import {
@@ -40,13 +41,12 @@ import "./send.css";
 const RESERVED_GAS = 1_000_000n;
 /** From here on, the page says how much worse the price gets. */
 const WORSE = 0.05;
-/** From here on, it is almost certainly a mistake. */
-const TOO_MUCH = 0.5;
 
 interface SwapRequest {
   chainId: ChainId;
   quote: SwapQuote;
   minimum: bigint;
+  slippage: string;
 }
 
 const inTokens = (
@@ -82,13 +82,28 @@ export function SwapPanel({
   const fmt = useFormat();
   const [step, setStep] = useState<SwapStep>();
   const { mutate, isPending, isSuccess, error, sent, reset } = useTransaction(
-    (config, request: SwapRequest) =>
-      sendSwap(config, account, request, setStep),
+    (config, request: SwapRequest, signal) =>
+      sendSwap(
+        config,
+        account,
+        {
+          quote: request.quote,
+          minimum: request.minimum,
+          slippage: request.slippage,
+          maxImpact: TOO_MUCH,
+        },
+        setStep,
+        signal,
+      ),
   );
-  const amount = useAmount(isPending, reset);
+  const { from, to } = planSwap(tokensIn(own), draft);
+  const amount = useAmount(
+    isPending,
+    reset,
+    from ? `${from.chainId}:${from.symbol}` : undefined,
+  );
   const percent = slippage.use();
 
-  const { from, to } = planSwap(tokensIn(own), draft);
   const isNative = !!from && !from.token;
   const { data: fees } = useEstimateFeesPerGas({
     chainId: from?.chainId,
@@ -131,7 +146,9 @@ export function SwapPanel({
   const { chainId, symbol, balance, decimals } = from;
   const tokens = toWhole(value, decimals);
   const max = isNative
-    ? feePerGas && balance - RESERVED_GAS * feePerGas
+    ? feePerGas !== undefined
+      ? balance - RESERVED_GAS * feePerGas
+      : undefined
     : balance;
 
   const quote = (to && value > 0n && quoted.data) || undefined;
@@ -139,13 +156,15 @@ export function SwapPanel({
   const arriving = quote ? toWhole(quote.amountOut, quote.to.decimals) : 0;
   const priceThere = to && priceOf(chainId, to.symbol);
   const inDollarsThere = inDollars && priceThere !== undefined;
-  const failed = quoted.isError && !quoted.data;
+  const failed = !!to && value > 0n && quoted.isError;
 
   /** Why it can't be swapped yet. */
   const waitingFor = () => {
     if (!to) return undefined;
     if (value === 0n) return t("enterAmount");
-    if (value > balance) return t("notEnough", { symbol });
+    if (value > balance || (isNative && max !== undefined && value > max))
+      return t("notEnough", { symbol });
+    if (quoted.isFetching) return t("swapFinding");
     if (failed) return t("swapUnknown");
     if (quoted.isPlaceholderData || quoted.data === undefined)
       return t("swapFinding");
@@ -161,7 +180,10 @@ export function SwapPanel({
       : error instanceof PriceMoved
         ? "swapMoved"
         : "swapFailed");
-  const amountProps = { inDollars, onFlip };
+  const amountProps = {
+    inDollars,
+    onFlip: price !== undefined ? onFlip : undefined,
+  };
   const party = (one: TokenBalance) => (
     <SendParty address={account} chainId={chainId} symbol={one.symbol} />
   );
@@ -174,9 +196,10 @@ export function SwapPanel({
         event.preventDefault();
         if (isPending) return;
         if (!to) return onTo();
-        if (waiting || !quote || !minimum) return;
+        if (waiting || failed || quoted.isFetching || !quote || !minimum)
+          return;
         setStep(undefined);
-        mutate({ chainId, quote, minimum });
+        mutate({ chainId, quote, minimum, slippage: percent });
       }}
     >
       <fieldset className="send-sides" disabled={isPending}>
@@ -280,6 +303,7 @@ export function SwapPanel({
             {t("swapTwice", { name: quote.exchange.name })}
           </p>
         ) : (
+          !failed &&
           quote &&
           minimum && (
             <p className="send-note">
@@ -290,9 +314,14 @@ export function SwapPanel({
             </p>
           )
         )}
-        {quote && quote.impact >= WORSE && (
+        {!failed && quote && quote.impact >= WORSE && (
           <p className="wallet-error" role="alert">
             {t("swapWorse", { share: fmt.share(quote.impact) })}
+          </p>
+        )}
+        {failed && (
+          <p className="wallet-error" role="alert">
+            {t("swapUnknown")}
           </p>
         )}
         {problem && (

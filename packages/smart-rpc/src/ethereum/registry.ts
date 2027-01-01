@@ -21,7 +21,7 @@ export interface EthereumPublicRpcEndpoint extends Omit<PublicRpcEndpoint, "rps"
   readonly capabilities?: EthereumEndpointCapabilities | undefined;
 }
 
-const DRPC_FILTER_METHODS = [
+const FILTER_METHODS = [
   "eth_newFilter",
   "eth_newBlockFilter",
   "eth_newPendingTransactionFilter",
@@ -36,16 +36,17 @@ export const ETHEREUM_MAINNET_RUNTIME_ENDPOINTS: readonly EthereumEndpointConfig
     url: "https://eth.drpc.org",
     // The published free-tier CU allowance applies to keyed free accounts; keyless public
     // endpoints use separate, unpublished per-network limits, so no budget is asserted.
-    unsupportedMethods: DRPC_FILTER_METHODS,
+    unsupportedMethods: FILTER_METHODS,
     // "Batch requests are limited to 3 items" (rate-limiting docs; a 4-item batch is rejected).
     // Keyless eth_getLogs rejects spans over ~101 blocks with code 35 regardless of result count.
     capabilities: { archive: true, batch: true, maxBatchSize: 3, maxLogBlockRange: 100 },
   },
   {
     url: "https://mainnet.rpc.sentio.xyz",
-    // Live-verified 2026-12-08: distinct historical archive state at block 1, 5-item JSON-RPC
-    // batches (10-item batches return 429), and eth_getLogs capped at 1,000 blocks.
-    capabilities: { archive: true, batch: true, maxBatchSize: 5, maxLogBlockRange: 1_000 },
+    // Live-verified 2026-12-31: archive state at block 1, 5-item JSON-RPC batches (10-item
+    // batches fail), no filter methods (-32601), and public eth_getLogs capped at 100 blocks (429).
+    unsupportedMethods: FILTER_METHODS,
+    capabilities: { archive: true, batch: true, maxBatchSize: 5, maxLogBlockRange: 100 },
   },
   {
     url: "https://mainnet.gateway.tenderly.co",
@@ -57,15 +58,16 @@ export const ETHEREUM_MAINNET_RUNTIME_ENDPOINTS: readonly EthereumEndpointConfig
   },
   {
     url: "https://ethereum-public.nodies.app",
-    // Live-verified 2026-12-08: distinct historical archive state at block 1 and 10-item batches.
-    // Replaces slower NOWNodes (220ms) and Pocket (195ms) defaults.
-    capabilities: { archive: true, batch: true, maxBatchSize: 10 },
+    // Live-verified 2026-12-31: archive state at block 1, 10-item batches, no filter methods
+    // (-32601), and public eth_getLogs capped at 50 bounded blocks (-32001).
+    unsupportedMethods: FILTER_METHODS,
+    capabilities: { archive: true, batch: true, maxBatchSize: 10, maxLogBlockRange: 50 },
   },
   {
     url: "https://ethereum-rpc.publicnode.com",
     // No numeric keyless limit is published. Historical state (even ~1,000 blocks back)
     // returns HTTP 403 "Archive requests require a personal token".
-    capabilities: { archive: false, batch: true, maxBatchSize: 10 },
+    capabilities: { archive: false, pinning: true, batch: true, maxBatchSize: 10 },
   },
 ];
 
@@ -77,7 +79,7 @@ const ETHEREUM_MAINNET_METADATA = [
       "https://drpc.org/docs/ethereum-api",
       "https://drpc.org/docs/howitworks/ratelimiting",
     ],
-    reviewedAt: "2026-12-08",
+    reviewedAt: "2026-12-31",
   },
   {
     id: "ethereum-sentio",
@@ -86,7 +88,7 @@ const ETHEREUM_MAINNET_METADATA = [
       "https://chainlist.org/chain/1",
       "https://docs.sentio.xyz/docs/supported-network",
     ],
-    reviewedAt: "2026-12-08",
+    reviewedAt: "2026-12-31",
   },
   {
     id: "ethereum-tenderly",
@@ -95,7 +97,7 @@ const ETHEREUM_MAINNET_METADATA = [
       "https://docs.tenderly.co/node-rpc/rpc-reference",
       "https://docs.tenderly.co/node-rpc/overview#public-endpoint-limits",
     ],
-    reviewedAt: "2026-12-08",
+    reviewedAt: "2026-12-31",
   },
   {
     id: "ethereum-nodies",
@@ -104,13 +106,13 @@ const ETHEREUM_MAINNET_METADATA = [
       "https://docs.nodies.app/",
       "https://chainlist.org/chain/1",
     ],
-    reviewedAt: "2026-12-08",
+    reviewedAt: "2026-12-31",
   },
   {
     id: "ethereum-publicnode",
     provider: "PublicNode",
     sourceUrls: ["https://ethereum.publicnode.com/"],
-    reviewedAt: "2026-12-08",
+    reviewedAt: "2026-12-31",
   },
 ] as const;
 

@@ -1,27 +1,9 @@
 import { createHash } from "node:crypto";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
+import { CANONICAL_SITE_URL, CSP_CONNECT_SOURCES } from "./src/lib/endpoints";
 import { FRAME_SCRIPT } from "./src/lib/frame";
 import { THEME_SCRIPT } from "./src/lib/theme";
-
-// Servers the page may contact. Reown's tracking server, pulse.walletconnect.org, is left out on
-// purpose: its code reports wallet addresses there, and has no setting to stop it.
-const connectSources = [
-  "'self'",
-  // Ethereum and PulseChain, matching src/lib/wagmi.ts.
-  "https://ethereum-rpc.publicnode.com",
-  "https://eth.drpc.org",
-  "https://rpc.pulsechain.com",
-  "https://pulsechain-rpc.publicnode.com",
-  // PulseChain's list of what each wallet sent over its bridge.
-  "https://graph.ethereum.pulsechain.com",
-  "https://graph.pulsechain.com",
-  // WalletConnect's relay.
-  "wss://relay.walletconnect.org",
-  // Coinbase Wallet's phone app.
-  "wss://www.walletlink.org",
-  "https://www.walletlink.org",
-];
 
 /** Its port is set in apps/docs/astro.config.ts. */
 const DOCS_SERVER = "http://localhost:5557";
@@ -32,10 +14,19 @@ const scriptHashes = [FRAME_SCRIPT, THEME_SCRIPT].map(
     `sha256-${createHash("sha256").update(script).digest("base64")}` as const,
 );
 
+const explicitSite = process.env.SITE_URL?.trim();
+const isProductionBuild =
+  process.env.NODE_ENV === "production" || process.argv.includes("build");
+const site = explicitSite
+  ? new URL(explicitSite).href
+  : isProductionBuild
+    ? CANONICAL_SITE_URL
+    : undefined;
+
 // The deploy workflow sets both from the repository's GitHub Pages settings, so
 // project sites (/repo), user sites (/) and custom domains all work.
 export default defineConfig({
-  site: process.env.SITE_URL || undefined,
+  site,
   base: process.env.BASE_PATH || "/",
   output: "static",
   integrations: [react()],
@@ -65,16 +56,21 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'none'",
-        `connect-src ${connectSources.join(" ")}`,
+        `connect-src ${CSP_CONNECT_SOURCES.join(" ")}`,
         "img-src 'self' data: blob:",
         "font-src 'self'",
+        "manifest-src 'self'",
         // Demo's mock chains run in one.
         "worker-src 'self'",
         "frame-src https://verify.walletconnect.org",
         "base-uri 'none'",
         "form-action 'none'",
       ],
-      scriptDirective: { hashes: scriptHashes },
+      scriptDirective: {
+        hashes: scriptHashes,
+        // Keep 'self' alongside 'wasm-unsafe-eval' so Demo's ZEVM WebAssembly compiles under HTTP CSP or blob workers.
+        resources: ["'self'", "'wasm-unsafe-eval'"],
+      },
       // Vaul adds its styles while running, so they cannot be hashed.
       styleDirective: {
         resources: [

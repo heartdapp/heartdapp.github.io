@@ -37,6 +37,18 @@ pulsechain({ providers });
 
 Alchemy, dRPC, Dwellir and OnFinality cover Ethereum only.
 
+## Ethereum defaults
+
+| Endpoint                      | Old state | Logs             | Filters | Notes                                                        |
+| ----------------------------- | --------- | ---------------- | ------- | ------------------------------------------------------------ |
+| `eth.drpc.org`                | Yes       | Up to 100 blocks | No      | Batches limited to 3 calls                                   |
+| `mainnet.rpc.sentio.xyz`      | Yes       | Up to 100 blocks | No      | Batches limited to 5 calls                                   |
+| `mainnet.gateway.tenderly.co` | Yes       | No               | Yes     | 1 GB/day per-IP limit; log queries routed to other endpoints |
+| `ethereum-public.nodies.app`  | Yes       | Up to 50 blocks  | No      |                                                              |
+| `ethereum-rpc.publicnode.com` | No        | Yes              | Yes     |                                                              |
+
+Measured on 2026-12-31. Wide log queries go to `ethereum-rpc.publicnode.com`; old state spreads across the four archive endpoints.
+
 ## PulseChain defaults
 
 | Endpoint                        | Old state | Logs | Filters        | Notes                                                                         |

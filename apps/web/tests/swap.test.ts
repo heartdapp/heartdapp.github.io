@@ -1,32 +1,85 @@
 import { contracts } from "@heartdapp/contracts";
 import {
+  getBlock,
+  getBlockNumber,
+  getConnection,
+  multicall,
+  readContract,
+  simulateContract,
+  switchChain,
+  waitForTransactionReceipt,
+  writeContract,
+} from "@wagmi/core";
+import {
   type Address,
+  BaseError,
+  ContractFunctionRevertedError,
   decodeFunctionData,
   getAddress,
   type Hex,
   parseUnits,
+  zeroAddress,
 } from "viem";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEMO_ACCOUNT } from "../src/lib/demo";
 import {
   canSwap,
   EXCHANGES,
   encodePath,
+  isPriceMovedRevert,
   isTraded,
   minimumOf,
   outOf,
+  PriceMoved,
   planSwap,
   poolsOf,
   type Reserves,
+  readSwapQuote,
   routesOn,
   type SwapHop,
   type SwapPool,
   type SwapQuote,
+  sendSwap,
   swapAbis,
   swapCalls,
   virtualReserves,
 } from "../src/lib/swap";
 import { type ChainId, tokensIn } from "../src/lib/transfer";
 import { poolsOn } from "../src/lib/valuation";
+import { createMockConfig } from "../src/mock/config";
+
+vi.mock("@wagmi/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wagmi/core")>();
+  return {
+    ...actual,
+    getBlock: vi.fn(),
+    getBlockNumber: vi.fn(),
+    getConnection: vi.fn(),
+    multicall: vi.fn(),
+    readContract: vi.fn(),
+    simulateContract: vi.fn(),
+    switchChain: vi.fn(),
+    waitForTransactionReceipt: vi.fn(),
+    writeContract: vi.fn(),
+  };
+});
+
+const nothing = async () => null;
+const mockConfig = createMockConfig(DEMO_ACCOUNT, { 1: nothing, 369: nothing });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getConnection).mockReturnValue({
+    chainId: 1,
+    address: DEMO_ACCOUNT,
+    status: "connected",
+  } as never);
+  vi.mocked(getBlock).mockResolvedValue({ timestamp: 1_000n } as never);
+  vi.mocked(getBlockNumber).mockResolvedValue(20_000_000n as never);
+  vi.mocked(readContract).mockResolvedValue((10n ** 30n) as never);
+  vi.mocked(waitForTransactionReceipt).mockResolvedValue({} as never);
+  vi.mocked(writeContract).mockResolvedValue(`0x${"55".repeat(32)}`);
+});
 
 const ME = getAddress("0x00000000000000000000000000000000000000aa");
 const exchange = (name: string) => {
@@ -276,7 +329,7 @@ describe("the call to the router", () => {
     );
   });
 
-  it("is one for pools of the same version", () => {
+  it("is one for pools of the same version and sweeps intermediate tokens entering V3 hops", () => {
     const hops = [hop(A, B, v3), hop(B, C, v3Next)];
     expect(read(swapCalls(quote("Uniswap", hops), ME, 985n))).toEqual([
       [
@@ -288,6 +341,47 @@ describe("the call to the router", () => {
           amountOutMinimum: 985n,
         },
       ],
+      ["sweepToken", getAddress(B), 0n, ME],
+    ]);
+
+    // Single-hop V3 pulls from account directly -> no sweepToken needed.
+    expect(
+      read(swapCalls(quote("Uniswap", [hop(A, B, v3)]), ME, 985n)),
+    ).toEqual([
+      [
+        "exactInput",
+        {
+          path: encodePath([hop(A, B, v3)]),
+          recipient: ME,
+          amountIn: 1_000n,
+          amountOutMinimum: 985n,
+        },
+      ],
+    ]);
+
+    // V2 -> V3 leaves intermediate B in the router -> sweeps B back to account.
+    const v2First = hop(A, B, pool([A, B], "V2"));
+    const v3Second = hop(B, C, v3Next);
+    expect(
+      read(swapCalls(quote("Uniswap", [v2First, v3Second]), ME, 985n)),
+    ).toEqual([
+      [
+        "swapExactTokensForTokens",
+        1_000n,
+        0n,
+        [A, B].map((one) => getAddress(one)),
+        router("Uniswap"),
+      ],
+      [
+        "exactInput",
+        {
+          path: encodePath([v3Second]),
+          recipient: ME,
+          amountIn: 0n,
+          amountOutMinimum: 985n,
+        },
+      ],
+      ["sweepToken", getAddress(B), 0n, ME],
     ]);
   });
 
@@ -361,5 +455,227 @@ describe("the call to the router", () => {
       ],
       ["refundETH"],
     ]);
+  });
+
+  it("dispatches V2 router ABI by exchange capability (9mm uses uniswap style, not PulseX V1/V2)", () => {
+    const hops = [hop(B, C, v2)];
+    expect(read(swapCalls(quote("9mm", hops), ME, 985n))).toEqual([
+      [
+        "swapExactTokensForTokens",
+        1_000n,
+        985n,
+        [B, C].map((one) => getAddress(one)),
+        ME,
+      ],
+    ]);
+  });
+});
+
+describe("swap quote & execution invariants", () => {
+  it("handles checksummed addresses in routesOn without dropping pools", () => {
+    const known: [SwapPool, Reserves][] = [
+      [pool([A, B]), [10n ** 20n, 10n ** 20n]],
+    ];
+    const routes = routesOn(
+      exchange("PulseX"),
+      known.map(([one]) => one),
+      new Map(known.map(([one, reserves]) => [one.address, reserves])),
+      { from: getAddress(A), to: getAddress(B), amount: 10n ** 12n },
+    );
+    expect(routes).toHaveLength(1);
+    expect(routes[0]?.amountOut).toBeGreaterThan(0n);
+  });
+
+  it("pins states + isolated V3 quoter calls to one block, uses exact sqrtPriceX96 for impact, and keeps liquidity=0 V3 fallback", async () => {
+    const uni = exchange("Uniswap");
+    const uniPools = poolsOf(uni);
+    const hexUsdcV3 = uniPools.find(
+      (p) =>
+        p.version === "V3" &&
+        p.tokens.includes(token(1, "HEX").token as Address) &&
+        p.tokens.includes(token(1, "USDC").token as Address),
+    );
+    if (!hexUsdcV3) throw new Error("No HEX/USDC V3 pool");
+
+    // Set every pool empty except HEX/USDC V3 with liquidity=0n (initialized sqrtPriceX96 > 0) to verify fallback!
+    const sqrtPriceX96 = 2n ** 96n; // raw 1:1
+    const statesResult = uniPools.flatMap((p) => {
+      if (p.address === hexUsdcV3.address) return [[sqrtPriceX96], 0n];
+      return p.version === "V3" ? [[0n], 0n] : [[0n, 0n]];
+    });
+    vi.mocked(multicall).mockResolvedValueOnce(statesResult as never);
+    // Quoter returns 990_000n for 1_000_000n input (fee 0.3% => ~0.7% impact, exact sqrtPriceX96 = 1).
+    vi.mocked(simulateContract).mockResolvedValueOnce({
+      result: [990_000n, [sqrtPriceX96], [0], 100_000n],
+      request: {},
+    } as never);
+
+    const quoted = await readSwapQuote(mockConfig, {
+      from: token(1, "HEX"),
+      to: token(1, "USDC"),
+      amount: 1_000_000n,
+    });
+    expect(quoted).toBeDefined();
+    expect(quoted?.amountOut).toBe(990_000n);
+    // Verify states multicall pinned to blockNumber with allowFailure: false.
+    expect(multicall).toHaveBeenCalledWith(
+      mockConfig,
+      expect.objectContaining({
+        chainId: 1,
+        blockNumber: 20_000_000n,
+        allowFailure: false,
+      }),
+    );
+    // Verify isolated eth_call quoter invocation pinned to the exact same blockNumber.
+    expect(simulateContract).toHaveBeenCalledWith(
+      mockConfig,
+      expect.objectContaining({
+        chainId: 1,
+        blockNumber: 20_000_000n,
+        account: zeroAddress,
+        address: uni.quoter,
+        functionName: "quoteExactInput",
+      }),
+    );
+    expect(quoted?.impact).toBeLessThan(0.02);
+  });
+
+  it("classifies only slippage/deadline reverts as PriceMoved, not balance/allowance/blacklist reverts", () => {
+    const revertWith = (reason: string) => {
+      const inner = new ContractFunctionRevertedError({
+        abi: swapAbis.router,
+        functionName: "multicall",
+        message: reason,
+      });
+      Object.assign(inner, { reason });
+      return new BaseError("Execution reverted", { cause: inner });
+    };
+    expect(isPriceMovedRevert(revertWith("Too little received"))).toBe(true);
+    expect(
+      isPriceMovedRevert(
+        revertWith("PulseXRouter: INSUFFICIENT_OUTPUT_AMOUNT"),
+      ),
+    ).toBe(true);
+    expect(isPriceMovedRevert(revertWith("Transaction too old"))).toBe(true);
+    expect(isPriceMovedRevert(revertWith("STF"))).toBe(false);
+    expect(
+      isPriceMovedRevert(revertWith("Blacklistable: account is blacklisted")),
+    ).toBe(false);
+  });
+
+  it("enforces minimum bounds, re-quotes after allow(), tightens minimum on better price, and respects AbortSignal", async () => {
+    const pulseX = exchange("PulseX");
+    const pxPools = poolsOf(pulseX);
+    const hexWpls = pxPools.find(
+      (p) =>
+        p.tokens.includes(token(369, "HEX").token as Address) &&
+        p.tokens.includes(token(369, "WPLS").token as Address),
+    );
+    if (!hexWpls) throw new Error("No HEX/WPLS pool");
+    const hex = token(369, "HEX");
+    const wpls = token(369, "WPLS");
+    const baseQuote: SwapQuote = {
+      chainId: 369,
+      exchange: pulseX,
+      hops: [
+        {
+          pool: hexWpls,
+          from: hex.token as Address,
+          to: wpls.token as Address,
+        },
+      ],
+      from: hex,
+      to: wpls,
+      amountIn: 1_000n,
+      amountOut: 1_000n,
+      fee: 0.0029,
+      impact: 0.01,
+    };
+
+    // Rejects invalid minimum bounds.
+    await expect(
+      sendSwap(mockConfig, DEMO_ACCOUNT, { quote: baseQuote, minimum: 0n }),
+    ).rejects.toThrow("Invalid minimum");
+    await expect(
+      sendSwap(mockConfig, DEMO_ACCOUNT, { quote: baseQuote, minimum: 1_001n }),
+    ).rejects.toThrow("Invalid minimum");
+
+    // Non-slippage revert (STF) does NOT wrap in PriceMoved.
+    const stfInner = new ContractFunctionRevertedError({
+      abi: swapAbis.router,
+      functionName: "multicall",
+      message: "STF",
+    });
+    Object.assign(stfInner, { reason: "STF" });
+    vi.mocked(simulateContract).mockRejectedValueOnce(
+      new BaseError("Execution reverted", { cause: stfInner }),
+    );
+    await expect(
+      sendSwap(mockConfig, DEMO_ACCOUNT, { quote: baseQuote, minimum: 990n }),
+    ).rejects.not.toBeInstanceOf(PriceMoved);
+
+    // After allow() approves, sendSwap re-quotes on the same exchange and tightens minimum if price improved.
+    vi.mocked(getConnection).mockReturnValue({
+      chainId: 369,
+      address: DEMO_ACCOUNT,
+      status: "connected",
+    } as never);
+    vi.mocked(readContract)
+      .mockResolvedValueOnce(0n as never) // needs approval
+      .mockResolvedValueOnce(1_000n as never); // post-approval allowance ok
+    // Re-quote states: HEX/WPLS gives ~2_000n out for 1_000n in (2x improvement!).
+    const r0 = hexWpls.tokens[0] === hex.token ? 10n ** 18n : 2n * 10n ** 18n;
+    const r1 = hexWpls.tokens[0] === hex.token ? 2n * 10n ** 18n : 10n ** 18n;
+    const reQuoteStates = pxPools.map((p) =>
+      p.address === hexWpls.address ? [r0, r1] : [0n, 0n],
+    );
+    vi.mocked(multicall).mockResolvedValueOnce(reQuoteStates as never);
+    vi.mocked(simulateContract)
+      .mockResolvedValueOnce({
+        request: { approve: true },
+        result: true,
+      } as never) // approve sim
+      .mockResolvedValueOnce({ request: { swap: true }, result: [] } as never); // swap sim
+
+    await sendSwap(mockConfig, DEMO_ACCOUNT, {
+      quote: baseQuote,
+      minimum: 990n,
+      slippage: "1",
+    });
+    expect(multicall).toHaveBeenCalledOnce();
+    const [, swapSim] = vi.mocked(simulateContract).mock.calls.at(-1) ?? [];
+    const calls = swapSim?.args?.[1] as Hex[];
+    const decoded = decodeFunctionData({
+      abi: [...swapAbis.router, ...swapAbis.pulseXRouter],
+      data: calls[0] as Hex,
+    });
+    // Tightened minimum > original 990n (around 1_974n for 1% slippage on ~1_994n fresh output).
+    expect((decoded.args?.[1] as bigint) > 990n).toBe(true);
+
+    // AbortSignal aborts before Step 2 writeContract after allow() finishes.
+    const controller = new AbortController();
+    vi.mocked(readContract)
+      .mockResolvedValueOnce(0n as never)
+      .mockImplementationOnce(async () => {
+        controller.abort(new Error("drawer closed"));
+        return 1_000n as never;
+      });
+    vi.mocked(simulateContract).mockResolvedValueOnce({
+      request: { approve: true },
+      result: true,
+    } as never);
+    vi.mocked(writeContract).mockClear();
+    await expect(
+      sendSwap(
+        mockConfig,
+        DEMO_ACCOUNT,
+        { quote: baseQuote, minimum: 990n },
+        vi.fn(),
+        controller.signal,
+      ),
+    ).rejects.toThrow("drawer closed");
+    // Only Step 1 approve wrote; Step 2 swap never ran!
+    expect(writeContract).toHaveBeenCalledTimes(1);
+    expect(switchChain).not.toHaveBeenCalled();
   });
 });

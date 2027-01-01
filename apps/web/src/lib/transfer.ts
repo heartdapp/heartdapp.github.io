@@ -1,5 +1,9 @@
 import { contracts, tokenList } from "@heartdapp/contracts";
-import { simulateContract, waitForTransactionReceipt } from "@wagmi/core";
+import {
+  estimateGas,
+  simulateContract,
+  waitForTransactionReceipt,
+} from "@wagmi/core";
 import {
   type Address,
   erc20Abi,
@@ -12,8 +16,14 @@ import type { Config } from "wagmi";
 import type { MessageKey } from "../i18n/en";
 import { whileRunning } from "./running";
 import { portfolioChains } from "./snapshot";
-import { assetOf, type ChainSnapshot, tokensOn } from "./valuation";
-import { sendTransaction, switchTo, writeContract } from "./wallet";
+import { assetOf, type ChainSnapshot, isBridged, tokensOn } from "./valuation";
+import {
+  isSafeConnector,
+  sendTransaction,
+  switchTo,
+  waitForSafeTransaction,
+  writeContract,
+} from "./wallet";
 
 export type ChainId = (typeof portfolioChains)[number]["id"];
 
@@ -40,9 +50,22 @@ export const chainsOf = (symbol: string) =>
       tokensOn(chain.id).some((token) => token.symbol === symbol),
   );
 
+function assertSingleWalletSnapshots(snapshots: ChainSnapshot[]) {
+  const seen = new Set<number>();
+  for (const { chainId } of snapshots) {
+    if (seen.has(chainId)) {
+      throw new Error(
+        `Expected at most one snapshot per chain (duplicate chainId ${chainId})`,
+      );
+    }
+    seen.add(chainId);
+  }
+}
+
 /** Every token there is, with what one wallet has of it. Takes that wallet's snapshots only. */
-export const tokensIn = (snapshots: ChainSnapshot[]): TokenBalance[] =>
-  portfolioChains.flatMap(({ id: chainId, symbol: native }) => {
+export const tokensIn = (snapshots: ChainSnapshot[]): TokenBalance[] => {
+  assertSingleWalletSnapshots(snapshots);
+  return portfolioChains.flatMap(({ id: chainId, symbol: native }) => {
     const snapshot = snapshots.find((one) => one.chainId === chainId);
     if (!snapshot) return [];
     const { balance } = snapshot.native;
@@ -57,15 +80,21 @@ export const tokensIn = (snapshots: ChainSnapshot[]): TokenBalance[] =>
       })),
     ];
   });
+};
 
-/** Every token of an asset that one wallet holds, its copies last. Takes that wallet's snapshots only. */
+/** Every token of an asset that one wallet holds, native before bridged copies. Takes that wallet's snapshots only. */
 export const balancesOf = (
   snapshots: ChainSnapshot[],
   asset: string,
 ): TokenBalance[] =>
   tokensIn(snapshots)
     .filter(({ symbol, balance }) => balance > 0n && assetOf(symbol) === asset)
-    .sort((a, b) => Number(a.symbol !== asset) - Number(b.symbol !== asset));
+    .sort(
+      (a, b) =>
+        Number(isBridged(a.chainId, a.symbol)) -
+          Number(isBridged(b.chainId, b.symbol)) ||
+        Number(a.symbol !== asset) - Number(b.symbol !== asset),
+    );
 
 /**
  * Tidies a typed amount. Some phones' number pads have a comma for the decimal point. In "1,000" it
@@ -91,12 +120,22 @@ export function parseAmount(
   return value > 0n ? value : undefined;
 }
 
-// Lowercase, on any chain, because most of these have the same address on both.
-const knownContracts = new Set<string>([
+const BURN_ADDRESSES = [
   zeroAddress,
-  ...contracts.map(({ address }) => address),
-  ...tokenList.tokens.map(({ address }) => address),
-]);
+  "0x000000000000000000000000000000000000dead",
+  "0x0000000000000000000000000000000000000369",
+] as const;
+
+// Lowercase, on any chain, because most of these have the same address on both.
+const knownContracts = new Set<string>(
+  [
+    ...BURN_ADDRESSES,
+    ...contracts.flatMap(({ address, implementation }) =>
+      implementation ? [address, implementation] : [address],
+    ),
+    ...tokenList.tokens.map(({ address }) => address),
+  ].map((address) => address.toLowerCase()),
+);
 
 /** Why tokens should not go to an address, if there is a reason. */
 export function recipientProblem(
@@ -119,23 +158,64 @@ export interface Transfer {
 export async function sendToken(
   config: Config,
   { from: account, to, value, held: { chainId, token } }: Transfer,
+  signal?: AbortSignal,
 ): Promise<Hash> {
+  if (value <= 0n) throw new Error("Amount must be greater than zero");
+  const problem = recipientProblem(to, account);
+  if (problem) throw new Error(`Invalid recipient: ${problem}`);
+  signal?.throwIfAborted();
   // Run without sending first, so a transfer that would fail never reaches the wallet.
-  const simulated =
-    token &&
-    (await simulateContract(config, {
-      account,
-      chainId,
-      address: token,
-      abi: erc20Abi,
-      functionName: "transfer",
-      args: [to, value],
-    }));
+  const simulated = token
+    ? await simulateContract(config, {
+        account,
+        chainId,
+        address: token,
+        abi: erc20Abi,
+        functionName: "transfer",
+        args: [to, value],
+      })
+    : undefined;
   if (simulated && !simulated.result) throw new Error("Transfer refused");
-  await switchTo(config, chainId);
+  if (!token) {
+    await estimateGas(config, { account, chainId, to, value });
+  }
+  signal?.throwIfAborted();
+  await switchTo(config, chainId, account);
+  signal?.throwIfAborted();
   return simulated
     ? writeContract(config, simulated.request)
     : sendTransaction(config, { account, chainId, to, value });
+}
+
+export const CONFIRM_TIMEOUT_MS = 180_000;
+
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    promise.catch(() => {});
+    return Promise.reject(
+      signal.reason ?? new DOMException("Aborted", "AbortError"),
+    );
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      promise.catch(() => {});
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 /** Waits until a transaction is in a block. Throws if it failed there, or something else took its place. */
@@ -143,18 +223,33 @@ export async function confirmTransaction(
   config: Config,
   { chainId, hash }: { chainId: ChainId; hash: Hash },
   onHash: (hash: Hash) => void,
+  options: { timeout?: number; signal?: AbortSignal } = {},
 ) {
+  const { timeout = CONFIRM_TIMEOUT_MS, signal } = options;
+  signal?.throwIfAborted();
+  if (isSafeConnector(config)) {
+    await whileRunning(config, () =>
+      waitForSafeTransaction(config, hash, { onHash, timeout, signal }),
+    );
+    return;
+  }
   let replaced = false;
-  await whileRunning(config, () =>
-    waitForTransactionReceipt(config, {
+  await whileRunning(config, () => {
+    const wait = waitForTransactionReceipt(config, {
       chainId,
       hash,
+      timeout,
+      signal,
       onReplaced({ reason, transaction }) {
-        onHash(transaction.hash);
         // Raising the fee sends the same transfer again under a new hash.
-        replaced = reason !== "repriced";
+        if (reason === "repriced") {
+          onHash(transaction.hash);
+        } else {
+          replaced = true;
+        }
       },
-    }),
-  );
+    });
+    return signal ? raceWithAbort(wait, signal) : wait;
+  });
   if (replaced) throw new Error("Transaction replaced");
 }

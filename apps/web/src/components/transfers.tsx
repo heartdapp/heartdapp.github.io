@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
@@ -46,6 +46,34 @@ const STEPS_DONE: Record<BridgeStatus["stage"], number> = {
   arrived: 4,
 };
 
+/** Progress ratio clamped to `[0, 1]`, avoiding division by zero on malformed RPC counts. */
+export const progressShare = (done: number, needed: number) =>
+  needed > 0 ? Math.min(1, Math.max(0, done / needed)) : 0;
+
+/** Matches an open transfer against live updates, including repriced/replaced tx hashes. */
+export function reconcileTransfer(
+  chosen: BridgeTransfer,
+  transfers: readonly FollowedTransfer[],
+): BridgeTransfer {
+  const chosenHash = chosen.hash.toLowerCase();
+  const byKeyOrHash = transfers.find(
+    ({ transfer }) =>
+      transfer.key === chosen.key || transfer.hash.toLowerCase() === chosenHash,
+  );
+  if (byKeyOrHash) return byKeyOrHash.transfer;
+  const repriced = transfers.find(
+    ({ transfer }) =>
+      transfer.from === chosen.from &&
+      transfer.symbol === chosen.symbol &&
+      transfer.amount === chosen.amount &&
+      transfer.sentAt === chosen.sentAt &&
+      (!chosen.to ||
+        !transfer.to ||
+        transfer.to.toLowerCase() === chosen.to.toLowerCase()),
+  );
+  return repriced?.transfer ?? chosen;
+}
+
 /** Follows a transfer over the bridge, and claims it when that is needed. */
 export function TransferPanel({
   transfer,
@@ -64,8 +92,8 @@ export function TransferPanel({
   const config = useConfig();
   const { data: status, isError, refetch } = useBridgeStatus(transfer);
   const claim = useTransaction(
-    (on, { account }: { chainId: ChainId; account: Address }) =>
-      claimBridge(on, account, transfer),
+    (on, { account }: { chainId: ChainId; account: Address }, signal) =>
+      claimBridge(on, account, transfer, signal),
   );
 
   const { from, to, hash, arrives } = transfer;
@@ -77,8 +105,11 @@ export function TransferPanel({
   const byItself = arrivesByItself(from);
   const stage = status?.stage ?? "sending";
   const done = STEPS_DONE[stage];
-  const explorer = config.chains.find(({ id }) => id === from)?.blockExplorers
-    ?.default.url;
+  const isTerminalFailure = stage === "failed" || stage === "unsent";
+  const explorerOf = (chainId: ChainId) =>
+    config.chains.find(({ id }) => id === chainId)?.blockExplorers?.default.url;
+  const explorer = explorerOf(claim.sent ? there : from);
+  const viewedHash = claim.sent?.hash ?? hash;
   const count = (message: "blocksOf" | "signaturesOf") =>
     (status?.stage === "confirming" || status?.stage === "signing") && (
       <RollingText
@@ -89,26 +120,38 @@ export function TransferPanel({
       />
     );
   const steps = [
-    { label: t("stepSent", { network: networks.from }) },
+    { id: "sent", label: t("stepSent", { network: networks.from }) },
     {
+      id: "confirmed",
       label: t("stepConfirmed", { network: networks.from }),
       detail: count("blocksOf"),
-      share: status?.stage === "confirming" && status.done / status.needed,
+      share:
+        status?.stage === "confirming"
+          ? progressShare(status.done, status.needed)
+          : undefined,
     },
     {
+      id: "signed",
       label: t("stepSigned"),
       detail: count("signaturesOf"),
-      share: status?.stage === "signing" && status.done / status.needed,
+      share:
+        status?.stage === "signing"
+          ? progressShare(status.done, status.needed)
+          : undefined,
     },
     {
-      label: t(
-        byItself
-          ? "stepArrived"
-          : stage === "arrived"
-            ? "stepClaimed"
-            : "claimOn",
-        { network: networks.to },
-      ),
+      id: "arrived",
+      label:
+        stage === "failed"
+          ? t("notArrived")
+          : t(
+              byItself
+                ? "stepArrived"
+                : stage === "arrived"
+                  ? "stepClaimed"
+                  : "claimOn",
+              { network: networks.to },
+            ),
     },
   ];
   const waiting = done > 0 && done < 3;
@@ -126,11 +169,21 @@ export function TransferPanel({
         {to && to !== connected && <ShortAddress address={to} />}
       </div>
       <ol className="transfer-steps" aria-live="polite">
-        {steps.map(({ label, detail, share }, index) => {
+        {steps.map(({ id, label, detail, share }, index) => {
           const state =
-            index < done ? "done" : index === done ? "now" : "later";
+            index < done
+              ? "done"
+              : index === done
+                ? isTerminalFailure
+                  ? "failed"
+                  : "now"
+                : "later";
           return (
-            <li key={label} data-state={state} aria-current={state === "now"}>
+            <li
+              key={id}
+              data-state={state}
+              aria-current={state === "now" ? "step" : undefined}
+            >
               <span className="transfer-mark">
                 {state === "done" && <CheckIcon />}
               </span>
@@ -204,30 +257,36 @@ export function TransferPanel({
           <button
             type="button"
             className="wallet-action wallet-action-primary"
-            disabled={!connected || claim.isPending}
-            onClick={() =>
-              connected && claim.mutate({ chainId: there, account: connected })
-            }
+            disabled={!connected || claim.isPending || claim.isSuccess}
+            onClick={() => {
+              if (connected && !claim.isPending && !claim.isSuccess) {
+                claim.mutate({ chainId: there, account: connected });
+              }
+            }}
           >
-            {claim.sent && claim.isPending
-              ? t("confirming")
-              : claim.isPending
-                ? t("approveInWallet")
-                : t("claimOn", { network: networks.to })}
+            {claim.isSuccess
+              ? t("stepClaimed", { network: networks.to })
+              : claim.sent && claim.isPending
+                ? t("confirming")
+                : claim.isPending
+                  ? t("approveInWallet")
+                  : t("claimOn", { network: networks.to })}
           </button>
         </>
       )}
       {isMock(config) ? (
         <p className="pairing-hint">{t("demoSent")}</p>
       ) : (
-        <a
-          className="wallet-action"
-          href={`${explorer}/tx/${hash}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {t("viewTransaction")}
-        </a>
+        explorer && (
+          <a
+            className="wallet-action"
+            href={`${explorer}/tx/${viewedHash}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("viewTransaction")}
+          </a>
+        )
       )}
       {onDone && (
         <button type="button" className="wallet-action" onClick={onDone}>
@@ -239,9 +298,11 @@ export function TransferPanel({
 }
 
 function TransferRow({
+  index,
   followed: { transfer, status },
   onOpen,
 }: {
+  index: number;
   followed: FollowedTransfer;
   onOpen: (row: HTMLButtonElement) => void;
 }) {
@@ -267,7 +328,7 @@ function TransferRow({
     );
 
   return (
-    <li>
+    <li style={{ "--index": Math.min(index, 6) } as CSSProperties}>
       <button
         type="button"
         className="asset"
@@ -329,6 +390,17 @@ export function Transfers({
     (a, b) =>
       Number(b.status?.stage === "ready") - Number(a.status?.stage === "ready"),
   );
+  const live = chosen ? reconcileTransfer(chosen, transfers) : undefined;
+
+  useEffect(() => {
+    if (
+      chosen &&
+      live &&
+      (live.key !== chosen.key || live.hash !== chosen.hash)
+    ) {
+      setChosen(live);
+    }
+  }, [chosen, live]);
 
   return (
     <>
@@ -336,17 +408,20 @@ export function Transfers({
         <PageSection title={t("bridge")}>
           {sorted.length > 0 && (
             <ul className="assets transfers">
-              {(all ? sorted : sorted.slice(0, SHOWN)).map((followed) => (
-                <TransferRow
-                  key={followed.transfer.key}
-                  followed={followed}
-                  onOpen={(button) => {
-                    row.current = button;
-                    setChosen(followed.transfer);
-                    setOpen(true);
-                  }}
-                />
-              ))}
+              {(all ? sorted : sorted.slice(0, SHOWN)).map(
+                (followed, index) => (
+                  <TransferRow
+                    key={followed.transfer.key}
+                    index={index}
+                    followed={followed}
+                    onOpen={(button) => {
+                      row.current = button;
+                      setChosen(followed.transfer);
+                      setOpen(true);
+                    }}
+                  />
+                ),
+              )}
             </ul>
           )}
           {!all && sorted.length > SHOWN && (
@@ -379,8 +454,8 @@ export function Transfers({
           next?.focus({ preventScroll: true });
         }}
       >
-        {chosen && (
-          <TransferScreens transfer={chosen} connected={connected} own={own} />
+        {live && (
+          <TransferScreens transfer={live} connected={connected} own={own} />
         )}
       </FloatingDrawer>
     </>

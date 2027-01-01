@@ -7,9 +7,9 @@ import { portfolioChains } from "../lib/snapshot";
 import type { Stake } from "../lib/stakes";
 import { tokenColor } from "../lib/token-colors";
 import {
-  assetOf,
   type ChainAmount,
   type Holding,
+  isBridged,
   type WalletPart,
 } from "../lib/valuation";
 import { AssetSummary, useTokenPlace } from "./asset";
@@ -17,13 +17,13 @@ import { WalletStakes } from "./stakes";
 import { WalletTag } from "./wallet-tag";
 
 /** A chain has the color of its own coin. A copy from the other chain has a paler one. */
-function placeColor(chainId: number, symbol: string) {
+export function placeColor(chainId: number, symbol: string) {
   const color = tokenColor(
     portfolioChains.find(({ id }) => id === chainId)?.symbol ?? "",
   );
-  return assetOf(symbol) === symbol
-    ? color
-    : `color-mix(in oklab, ${color} 45%, var(--card))`;
+  return isBridged(chainId, symbol)
+    ? `color-mix(in oklab, ${color} 45%, var(--card))`
+    : color;
 }
 
 /** An asset, how it is split between the chains, and what each wallet has of it on them. */
@@ -40,9 +40,14 @@ export function AssetOverview({
   const inUnits = denomination.use() === "units";
   const { usd: totalUsd, amount: total, chains } = asset;
   // By value, or by amount when some of it has no price.
-  const byValue = totalUsd && chains.every(({ usd }) => usd !== undefined);
-  const shareOf = ({ usd = 0, amount }: ChainAmount) =>
-    byValue ? usd / totalUsd : total && amount / total;
+  const byValue =
+    totalUsd !== undefined &&
+    totalUsd > 0 &&
+    chains.every(({ usd }) => usd !== undefined);
+  const shareOf = ({ usd = 0, amount }: ChainAmount) => {
+    const raw = byValue ? usd / totalUsd : total > 0 ? amount / total : 0;
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  };
   const largestFirst = (amounts: ChainAmount[]) =>
     amounts
       .map((one) => ({
@@ -54,6 +59,8 @@ export function AssetOverview({
       .sort((a, b) => b.share - a.share);
   const textOf = ({ usd, amount }: { usd?: number; amount: number }) =>
     usd === undefined || inUnits ? fmt.amount(amount) : fmt.usd(usd);
+  const barChains = largestFirst(chains);
+  const hasShare = barChains.some(({ share }) => share > 0);
 
   return (
     <>
@@ -69,8 +76,14 @@ export function AssetOverview({
             </span>
           </h3>
           <div className="asset-bar" aria-hidden="true">
-            {largestFirst(chains).map(({ key, share, color }) => (
-              <span key={key} style={{ flexGrow: share, background: color }} />
+            {barChains.map(({ key, share, color }) => (
+              <span
+                key={key}
+                style={{
+                  flexGrow: hasShare ? share * 1000 : 1,
+                  background: color,
+                }}
+              />
             ))}
           </div>
           {parts.map(({ account, held }) => (

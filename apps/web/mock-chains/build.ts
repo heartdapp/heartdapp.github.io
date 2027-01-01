@@ -1,6 +1,6 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { contracts } from "@heartdapp/contracts";
@@ -52,16 +52,18 @@ const save = () => {
 
 if (!only) {
   console.log("Reading what the last copies needed");
-  const last = <Copy>(path: string): Copy =>
-    JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
   await Promise.all(
-    chainIds.map((id) =>
-      readAhead(
+    chainIds.map((id) => {
+      const stateUrl = new URL(`../src/mock/state/${id}.json`, import.meta.url);
+      const emptyUrl = new URL(`empty-${id}.json`, import.meta.url);
+      if (!existsSync(stateUrl) || !existsSync(emptyUrl))
+        return Promise.resolve();
+      return readAhead(
         recorders[id],
-        last(`../src/mock/state/${id}.json`),
-        last(`empty-${id}.json`),
-      ),
-    ),
+        JSON.parse(readFileSync(stateUrl, "utf8")) as SavedChain,
+        JSON.parse(readFileSync(emptyUrl, "utf8")),
+      );
+    }),
   );
   save();
 }
@@ -85,15 +87,20 @@ const sent = await fillWallet(labs, config);
 if (only) {
   const part = PARTS.find((one) => String(one) === only);
   if (!part) throw new Error(`No part ${only}`);
-  const problems = await tryEverything(part, labs, config, console.log);
+  // Record extra V3 tick headroom during snapshot builds so large post-unstake swaps stay covered.
+  const problems = await tryEverything(part, labs, config, console.log, {
+    v3ProbeUsd: 50_000,
+  });
+  const finish = () => {
+    if (problems.length > 0) console.error(problems.join("\n"));
+    process.exit(problems.length > 0 ? 1 : 0);
+  };
+  if (!process.send) finish();
   const read = chainIds.map((id) => {
     const { codes, accounts, slots } = recorders[id];
     return [id, { codes, accounts, slots }];
   });
-  process.send?.(Object.fromEntries(read), () => {
-    if (problems.length > 0) console.error(problems.join("\n"));
-    process.exit(problems.length > 0 ? 1 : 0);
-  });
+  process.send?.(Object.fromEntries(read), finish);
   // Until it is sent.
   await new Promise(() => {});
 }

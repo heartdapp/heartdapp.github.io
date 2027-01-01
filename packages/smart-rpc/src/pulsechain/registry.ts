@@ -56,6 +56,7 @@ export const PULSECHAIN_MAINNET_REGISTRY: readonly PulseChainPublicRpcEndpoint[]
       reviewedAt: REVIEWED_AT,
       capabilities: {
         archive: false,
+        pinning: true,
         debug: false,
         trace: false,
         batch: true,
@@ -71,6 +72,7 @@ export const PULSECHAIN_MAINNET_REGISTRY: readonly PulseChainPublicRpcEndpoint[]
       unsupportedMethods: [...FILTER_METHODS, "eth_getBlockReceipts"],
       capabilities: {
         archive: false,
+        pinning: true,
         debug: false,
         trace: false,
         batch: true,
@@ -89,6 +91,7 @@ export const PULSECHAIN_MAINNET_REGISTRY: readonly PulseChainPublicRpcEndpoint[]
       unsupportedMethods: ["eth_getLogs", "eth_newFilter", "eth_getFilterLogs"],
       capabilities: {
         archive: false,
+        pinning: true,
         debug: false,
         trace: false,
         batch: true,

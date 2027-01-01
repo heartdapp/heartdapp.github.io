@@ -37,7 +37,7 @@ describe("rolling numbers", () => {
         for (const amount of AMOUNTS) {
           const parts = rollingParts(amount, as);
           const digits = new Intl.NumberFormat(locale, parts.format);
-          expect(parts.prefix + digits.format(parts.value)).toBe(
+          expect(parts.prefix + digits.format(parts.value) + parts.suffix).toBe(
             format(amount, lang),
           );
         }
@@ -49,21 +49,21 @@ describe("rolling numbers", () => {
 describe("localized numbers", () => {
   it("uses each locale's separators, grouping, compact units and affixes", () => {
     expect(formatUsd(1_234.56, "en")).toBe("$1,234.56");
-    expect(formatUsd(0.001, "en")).toBe("<$0.01");
+    expect(formatUsd(0.001, "en")).toBe("\u2066<$0.01\u2069");
     expect(formatUsd(1_234.56, "de")).toBe("1.234,56\u00a0$");
-    expect(formatUsd(0.001, "de")).toBe("<0,01\u00a0$");
+    expect(formatUsd(0.001, "de")).toBe("\u2066<0,01\u00a0$\u2069");
     expect(formatUsd(1_234.56, "fr")).toBe("1\u202f234,56\u00a0$");
     expect(formatUsd(1_234.56, "pt-BR")).toBe("$\u00a01.234,56");
 
     expect(formatAmount(123_456.78, "hi")).toBe("1,23,456.78");
-    expect(formatAmount(0.00001, "de")).toBe("<0,0001");
+    expect(formatAmount(0.00001, "de")).toBe("\u2066<0,0001\u2069");
     expect(formatCompact(1_482_000, "zh")).toBe("148.2万");
     expect(formatCompact(1_482_000, "zh-Hant")).toBe("148.2萬");
     expect(formatCompact(1_482_000, "ko")).toBe("148.2만");
     expect(formatCompact(1_482_000, "de")).toBe("1,482\u00a0Mio.");
 
     expect(formatShare(0, "fr")).toBe("0\u00a0%");
-    expect(formatShare(0.0005, "tr")).toBe("<%0,1");
+    expect(formatShare(0.0005, "tr")).toBe("\u2066<%0,1\u2069");
     expect(formatShare(0.125, "tr")).toBe("%12,5");
 
     expect(formatInteger(5_555, "en")).toBe("5,555");
@@ -107,9 +107,41 @@ describe("localized numbers", () => {
       );
     }
   });
+
+  it("isolates dust `<` strings in LTR isolate marks for RTL locales and guards negative shares", () => {
+    for (const lang of ["ar", "he"] as const) {
+      expect(formatUsd(0.001, lang)).toMatch(/^\u2066<.*\u2069$/);
+      expect(formatAmount(0.00001, lang)).toMatch(/^\u2066<.*\u2069$/);
+      expect(formatShare(0.0005, lang)).toMatch(/^\u2066<.*\u2069$/);
+    }
+    expect(formatShare(-1e-17, "en")).toBe("0%");
+    expect(formatShare(Number.NaN, "en")).toBe("0%");
+    expect(rollingParts(-1e-17, "share")).toMatchObject({
+      value: 0,
+      prefix: "",
+      suffix: "",
+    });
+    expect(formatUsd(-0, "en")).toBe("$0.00");
+    expect(formatAmount(-0, "en")).toBe("0");
+  });
 });
 
 describe("rolling dates", () => {
+  it("guards out-of-range or non-finite day timestamps instead of throwing RangeError", () => {
+    for (const bad of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      1e20,
+      -1e20,
+    ]) {
+      expect(dayFormat("en").format(bad)).toBe("—");
+      expect(dayFormat("en").formatToParts(bad)).toEqual([
+        { type: "literal", value: "—" },
+      ]);
+      expect(dayNumbers("en", bad)).toEqual([]);
+    }
+  });
   it.each(Object.keys(messages) as Language[])(
     "spells every day of a year in %s",
     (language) => {
