@@ -87,7 +87,8 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   }, [chosen]);
 
   useEffect(() => {
-    if (chosen !== "demo" && mock) {
+    // Not only `chosen`, which is "live" while this part of the page loads, even in Demo.
+    if (chosen !== "demo" && mode.get() !== "demo" && mock) {
       const stale = mock;
       mock = undefined;
       stale.queryClient.clear();
