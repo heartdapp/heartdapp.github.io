@@ -22,9 +22,13 @@ import {
   compareSource,
 } from "../verify/compare.js";
 import {
+  type ExplorerClients,
+  type ExplorerState,
+  getVerifiedSource,
   parseSource,
   parseSourcify,
   parseSseJsonRpc,
+  RateLimitCapError,
   readBoundedText,
 } from "../verify/explorers.js";
 import {
@@ -296,6 +300,15 @@ describe("parseSource", () => {
     expect(() => parseSource(error)).toThrow("Rate limited");
     const keyless = { ok: false, error: "Rate limited" };
     expect(() => parseSource(keyless)).toThrow("Rate limited");
+    const hourlyCap = {
+      ok: false,
+      error: "Etherscan API proxy rate limit exceeded",
+      details: {
+        rateLimitScope: "hourly",
+        bodySnippet: "rate limit exceeded (hourly cap)",
+      },
+    };
+    expect(() => parseSource(hourlyCap)).toThrow(RateLimitCapError);
   });
 
   it("validates ABI array shape and item structure (M94)", () => {
@@ -747,6 +760,136 @@ describe("cli verification gates and error handling (M90, M94, M96)", () => {
     expect(reports[0]?.unchecked).toEqual([
       "Etherscan: busy, and Sourcify has no source",
     ]);
+  });
+
+  it("falls back Etherscan -> Sourcify -> Routescan and fast-fails on hourly quota cap", async () => {
+    const calls: string[] = [];
+    const state: ExplorerState = {};
+    const clients: ExplorerClients = {
+      etherscan: async () => {
+        calls.push("etherscan");
+        throw new RateLimitCapError("hourly cap");
+      },
+      sourcify: async () => {
+        calls.push("sourcify");
+        return null;
+      },
+      routescan: async () => {
+        calls.push("routescan");
+        return source;
+      },
+      pulsechainExplorer: async () => null,
+    };
+
+    // First call hits hourly cap -> immediately falls back to Sourcify -> Routescan verified source.
+    const first = await getVerifiedSource(
+      1,
+      usdc.address,
+      Date.now() + 10_000,
+      state,
+      clients,
+    );
+    expect(first).toEqual({ explorer: "Routescan", source });
+    expect(state.etherscanCapped).toBe(true);
+    expect(calls).toEqual(["etherscan", "sourcify", "routescan"]);
+
+    // Subsequent call skips Etherscan completely once capped; Sourcify verified hit skips Routescan.
+    calls.length = 0;
+    const second = await getVerifiedSource(
+      1,
+      usdc.address,
+      Date.now() + 10_000,
+      state,
+      {
+        ...clients,
+        sourcify: async () => {
+          calls.push("sourcify");
+          return source;
+        },
+      },
+    );
+    expect(second).toEqual({ explorer: "Sourcify", source });
+    expect(calls).toEqual(["sourcify"]);
+
+    // When both Sourcify and Routescan answer null cleanly, returns alsoChecked: "Sourcify".
+    const bothNull = await getVerifiedSource(
+      1,
+      usdc.address,
+      Date.now() + 10_000,
+      state,
+      { ...clients, routescan: async () => null },
+    );
+    expect(bothNull).toEqual({
+      explorer: "Routescan",
+      source: null,
+      alsoChecked: "Sourcify",
+    });
+
+    // When Sourcify returns null and Routescan fails, returns Sourcify null so cli marks it unchecked.
+    const routescanDown = await getVerifiedSource(
+      1,
+      usdc.address,
+      Date.now() - 100_000,
+      state,
+      {
+        ...clients,
+        routescan: async () => {
+          throw new Error("HTTP 503");
+        },
+      },
+    );
+    expect(routescanDown).toEqual({ explorer: "Sourcify", source: null });
+  });
+
+  it("handles Routescan fallback in checkExplorer without false failures or unchecked unverified regressions", async () => {
+    const unverifiedDist = contracts.find(
+      (c) => c.chainId === 1 && c.unverified,
+    );
+    if (!unverifiedDist) throw new Error("Missing unverified contract fixture");
+
+    // 1. unverified: true confirmed null by BOTH Sourcify and Routescan -> ok (unpublished), not unchecked.
+    const r1 = [mkReport()];
+    await checkExplorer(1, [unverifiedDist], r1, async () => ({
+      explorer: "Routescan",
+      source: null,
+      alsoChecked: "Sourcify",
+    }));
+    expect(r1[0]?.problems).toEqual([]);
+    expect(r1[0]?.unchecked).toEqual([]);
+    expect(r1[0]?.explorers).toEqual(["Sourcify", "Routescan"]);
+
+    // 2. unverified: true with lone Routescan null (Sourcify threw) -> stays unchecked.
+    const r2 = [mkReport()];
+    await checkExplorer(1, [unverifiedDist], r2, async () => ({
+      explorer: "Routescan",
+      source: null,
+    }));
+    expect(r2[0]?.problems).toEqual([]);
+    expect(r2[0]?.unchecked).toEqual([
+      "Etherscan: busy, and Routescan has no source",
+    ]);
+
+    // 3. Verified contract with null on both Sourcify and Routescan while Etherscan was busy -> unchecked, NOT FAIL.
+    const r3 = [mkReport()];
+    await checkExplorer(1, [usdc], r3, async () => ({
+      explorer: "Routescan",
+      source: null,
+      alsoChecked: "Sourcify",
+    }));
+    expect(r3[0]?.problems).toEqual([]);
+    expect(r3[0]?.unchecked).toEqual([
+      "Etherscan: busy, and neither Sourcify nor Routescan has source",
+    ]);
+
+    // 4. Verified contract answered by Routescan -> verified ok!
+    const r4 = [mkReport()];
+    await checkExplorer(1, [usdc], r4, async (_chain, address) => ({
+      explorer: "Routescan",
+      source: address === usdc.address ? source : implementation,
+    }));
+    expect(r4[0]?.problems).toEqual([]);
+    expect(r4[0]?.unchecked).toEqual([]);
+    expect(r4[0]?.explorers).toEqual(["Routescan"]);
   });
 
   it("throws in abiOf on missing ABI and checks tokens.json parity (M96)", () => {

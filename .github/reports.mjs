@@ -302,6 +302,7 @@ const explorers = {
     `https://scan.pulsechain.com/address/${address}`,
   Etherscan: (address) => `https://etherscan.io/address/${address}#code`,
   Sourcify: (address) => `https://repo.sourcify.dev/1/${address}`,
+  Routescan: (address) => `https://1.routescan.io/address/${address}`,
 };
 
 function contracts() {

@@ -22,6 +22,7 @@ import {
 import { compareBytecode } from "./bytecode.js";
 import { compareOnchain, compareSource } from "./compare.js";
 import {
+  type ExplorerState,
   FALLBACK_BUDGET_MS,
   getVerifiedSource,
   type Lookup,
@@ -237,14 +238,17 @@ export async function checkExplorer(
     id: ChainId,
     address: Address,
     deadline: number,
+    state?: ExplorerState,
   ) => Promise<Lookup> = getVerifiedSource,
   budgetMs = EXPLORER_BUDGET_MS,
 ): Promise<void> {
   const deadline = Date.now() + budgetMs;
+  const state: ExplorerState = {};
   const answers = new Map<Address, Promise<Lookup>>();
   /** Asks once per address, because bridged tokens share an implementation. */
   const lookUp = (address: Address) => {
-    const answer = answers.get(address) ?? lookupFn(chainId, address, deadline);
+    const answer =
+      answers.get(address) ?? lookupFn(chainId, address, deadline, state);
     answers.set(address, answer);
     return answer;
   };
@@ -267,14 +271,31 @@ export async function checkExplorer(
         continue;
       }
 
-      report.explorers = [...new Set([own.explorer, code.explorer])];
-      // Sourcify lacks some contracts that Etherscan has verified, so a Sourcify null proves nothing —
-      // even for `unverified: true` contracts (which may have been verified on Etherscan).
-      const gap = [own, code].some(
-        ({ explorer, source }) => explorer === "Sourcify" && !source,
-      );
+      report.explorers = [
+        ...new Set(
+          [own, code].flatMap(({ explorer, alsoChecked }) =>
+            alsoChecked ? [alsoChecked, explorer] : [explorer],
+          ),
+        ),
+      ];
+      // Fallback explorers can lag Etherscan for some verified contracts, so when Etherscan was busy:
+      // - a lone Sourcify or Routescan null proves nothing (even for `unverified: true`);
+      // - a fallback null on a verified contract stays unchecked (never a false-positive FAIL);
+      // - for `unverified: true`, matching nulls from BOTH Sourcify and Routescan confirm no published source.
+      const gap = [own, code].find(({ explorer, source, alsoChecked }) => {
+        if (source) return false;
+        if (explorer === "Sourcify") return true;
+        if (explorer === "Routescan") {
+          return !contract.unverified || alsoChecked !== "Sourcify";
+        }
+        return false;
+      });
       if (gap) {
-        report.unchecked.push("Etherscan: busy, and Sourcify has no source");
+        report.unchecked.push(
+          gap.alsoChecked
+            ? `Etherscan: busy, and neither ${gap.alsoChecked} nor ${gap.explorer} has source`
+            : `Etherscan: busy, and ${gap.explorer} has no source`,
+        );
         continue;
       }
 

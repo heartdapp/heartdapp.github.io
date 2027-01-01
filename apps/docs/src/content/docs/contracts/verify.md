@@ -13,7 +13,7 @@ description: How the site knows that a contract is unmodified, has the right ABI
 
 Ethereum uses Etherscan. Etherscan does not cover PulseChain, so that chain uses the PulseChain explorer. Neither needs an API key.
 
-Everyone without a key shares Etherscan's limit of 20 calls a second, so it is sometimes busy. The tool retries for 45 seconds, then checks the remaining contracts on [Sourcify](https://sourcify.dev), which also verifies source against the deployed bytecode. Each line of the output names the explorer that answered.
+Everyone without a key shares Etherscan's rate limit, so it is sometimes busy or hourly-capped. The tool retries for up to 45 seconds (or fails fast on an hourly/daily cap), then checks the remaining contracts on [Sourcify](https://sourcify.dev) and falls back to [Routescan](https://routescan.io) for any contracts Sourcify does not cover. Each line of the output names the explorer that answered.
 
 ## Not verified by any explorer
 
