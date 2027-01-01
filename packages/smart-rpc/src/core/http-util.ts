@@ -152,6 +152,29 @@ export function urlRedactionPairs(
         add(clean.href, replacement);
         const trimmedClean = stripTrailingSlashes(clean.href);
         if (trimmedClean !== clean.href) add(trimmedClean, replacement);
+        if (parsed.password.length >= 4) {
+          add(parsed.password, "[redacted]");
+          add(decodeURIComponent(parsed.password), "[redacted]");
+        }
+        const basic = Buffer.from(
+          `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`,
+          "utf8",
+        ).toString("base64");
+        add(`Basic ${basic}`, "Basic [redacted]");
+        add(basic, "[redacted]");
+      }
+      // Also scrub standalone secret path/query substrings omitted from `replacement`.
+      if (parsed.pathname && parsed.pathname !== "/" && !replacement.includes(parsed.pathname)) {
+        add(parsed.pathname, "/[redacted]");
+        for (const seg of parsed.pathname.split("/")) {
+          if (seg.length >= 8 && !replacement.includes(seg)) add(seg, "[redacted]");
+        }
+      }
+      if (parsed.search && !replacement.includes(parsed.search)) {
+        add(parsed.search, "?[redacted]");
+        for (const [, val] of parsed.searchParams) {
+          if (val.length >= 6 && !replacement.includes(val)) add(val, "[redacted]");
+        }
       }
     } catch {
       // Non-URL secret strings still scrub via exact replacement above.
@@ -213,7 +236,9 @@ function scrubDataValue(
   seen: WeakMap<object, unknown>,
 ): unknown {
   if (typeof value === "string") return scrubString(value, pairs);
-  if (depth >= MAX_REDACT_DEPTH || typeof value !== "object" || value === null) return value;
+  if (typeof value !== "object" || value === null) return value;
+  // Fail closed past MAX_REDACT_DEPTH so deeply nested objects cannot smuggle credentials unredacted.
+  if (depth >= MAX_REDACT_DEPTH) return "[redacted]";
   if (seen.has(value)) return seen.get(value);
   if (Array.isArray(value)) {
     const next: unknown[] = [];
@@ -376,19 +401,54 @@ export function redactError(
   if (typeof error === "string") return scrubString(error, pairs);
   if (typeof error !== "object" || error === null) return error;
   let leaked = false;
-  let current: unknown = error;
   const seen = new WeakSet<object>();
-  for (let depth = 0; depth < MAX_REDACT_DEPTH && typeof current === "object" && current !== null; depth += 1) {
-    if (seen.has(current)) break;
-    seen.add(current);
-    const record = current as Record<string, unknown>;
+  const stack: Array<{ node: object; depth: number }> = [{ node: error, depth: 0 }];
+  while (stack.length > 0) {
+    const { node, depth } = stack.pop()!;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    if (depth >= MAX_REDACT_DEPTH) {
+      leaked = true;
+      continue;
+    }
+    const record = node as Record<string, unknown>;
     if (scrubSingleRecord(record, pairs)) leaked = true;
     const nextCause = safeRead(record, "cause");
     if (nextCause === READ_ERROR) {
       leaked = true;
-      break;
+    } else if (typeof nextCause === "string") {
+      if (containsAnySecret(nextCause, pairs)) {
+        const redacted = scrubString(nextCause, pairs);
+        try {
+          record.cause = redacted;
+        } catch {
+          leaked = true;
+        }
+        if (safeRead(record, "cause") !== redacted) leaked = true;
+      }
+    } else if (typeof nextCause === "object" && nextCause !== null) {
+      stack.push({ node: nextCause, depth: depth + 1 });
     }
-    current = nextCause;
+    const nestedErrors = safeRead(record, "errors");
+    if (nestedErrors === READ_ERROR) {
+      leaked = true;
+    } else if (Array.isArray(nestedErrors)) {
+      for (let i = 0; i < nestedErrors.length; i += 1) {
+        const item = nestedErrors[i];
+        if (typeof item === "string") {
+          if (containsAnySecret(item, pairs)) {
+            const redacted = scrubString(item, pairs);
+            try {
+              nestedErrors[i] = redacted;
+            } catch {
+              leaked = true;
+            }
+          }
+        } else if (typeof item === "object" && item !== null) {
+          stack.push({ node: item, depth: depth + 1 });
+        }
+      }
+    }
   }
   if (!leaked) return error;
   return buildRedactedReplacement(error as Record<string, unknown>, pairs, fallbackMessage);

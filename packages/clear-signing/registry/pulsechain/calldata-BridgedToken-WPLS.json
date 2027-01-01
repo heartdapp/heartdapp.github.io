@@ -34,6 +34,7 @@
             "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
             "visible": "always"
           },
+          { "path": "_data.[40:]", "label": "Message to receiver", "format": "raw", "visible": { "ifNotIn": ["0x"] } },
           { "value": "PLS", "label": "Arrives as", "format": "raw", "visible": "always" }
         ]
       }

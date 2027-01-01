@@ -152,7 +152,9 @@ export function SendToPanel({
     here !== undefined && symbol !== undefined
       ? routeFrom(here, symbol)
       : undefined;
-  const targetChain = parsePaymentTarget(draft.recipient)?.chainId;
+  const targetChain =
+    draft.targetChain ?? parsePaymentTarget(draft.recipient)?.chainId;
+  const recipientKey = `${draft.recipient}|${targetChain ?? ""}`;
   const canReachTarget =
     targetChain === undefined ||
     (here !== undefined &&
@@ -163,15 +165,15 @@ export function SendToPanel({
       !plan ||
       targetChain === undefined ||
       !canReachTarget ||
-      appliedRecipient.current === draft.recipient
+      appliedRecipient.current === recipientKey
     ) {
       return;
     }
-    appliedRecipient.current = draft.recipient;
+    appliedRecipient.current = recipientKey;
     if (draft.to !== targetChain) {
       onDraft({ ...draft, to: targetChain });
     }
-  }, [canReachTarget, draft, onDraft, plan, targetChain]);
+  }, [canReachTarget, draft, onDraft, plan, recipientKey, targetChain]);
 
   if (!plan || here === undefined || symbol === undefined)
     return <p className="drawer-note">{t("sendNone")}</p>;
@@ -220,16 +222,16 @@ export function SendToPanel({
         label={t("address")}
         field={field}
         text={draft.recipient}
-        onText={(recipient) => {
-          const nextChain = parsePaymentTarget(recipient)?.chainId;
+        onText={(recipient, chainId) => {
+          const nextChain = chainId ?? parsePaymentTarget(recipient)?.chainId;
           const nextReachable =
             nextChain !== undefined &&
             (nextChain === here || (!!route && nextChain === otherChain(here)));
-          appliedRecipient.current = recipient;
+          appliedRecipient.current = `${recipient}|${nextChain ?? ""}`;
           onDraft(
             nextReachable
-              ? { ...draft, recipient, to: nextChain }
-              : { ...draft, recipient },
+              ? { ...draft, recipient, targetChain: nextChain, to: nextChain }
+              : { ...draft, recipient, targetChain: nextChain },
           );
           setRefused(undefined);
         }}

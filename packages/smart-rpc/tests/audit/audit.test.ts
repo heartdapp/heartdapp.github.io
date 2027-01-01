@@ -504,6 +504,16 @@ describe("malicious addresses and responses", () => {
       errorSaying("Upgrade at https://www.evil.example/now"),
       /phishing/,
     ],
+    [
+      "a bare phishing link followed by comma",
+      errorSaying("Upgrade at https://evil.example, or retry"),
+      /phishing/,
+    ],
+    [
+      "a bare phishing link inside brackets",
+      errorSaying("See [https://evil.example] now"),
+      /phishing/,
+    ],
     ["a script", errorSaying("<script>steal()</script>"), /script/],
     ["terminal control codes", errorSaying("\u001b[2Jok"), /terminal control/],
     [

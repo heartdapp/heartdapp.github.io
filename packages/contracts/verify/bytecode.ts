@@ -93,16 +93,16 @@ export function readBytecode(code: Hex) {
     { bodyStart: number; fallthrough: boolean }
   >();
 
-  let dispatcherEnd = bytes.length;
   let firstSelectorAt = bytes.length;
   let inDispatcher = true;
+  const handlerStarts = new Set<number>();
   const resumeDispatcherAt = new Set<number>();
   const recentTopics: string[] = [];
 
   for (let at = 0; at < bytes.length; at += 1) {
     if (resumeDispatcherAt.has(at)) {
       inDispatcher = true;
-    } else if (at >= dispatcherEnd) {
+    } else if (handlerStarts.has(at)) {
       inDispatcher = false;
     }
 
@@ -146,15 +146,17 @@ export function readBytecode(code: Hex) {
                   bodyStart: jumpPos + 1,
                   fallthrough: true,
                 });
-                if (target > jumpPos) resumeDispatcherAt.add(target);
+                if (target > jumpPos && target < bytes.length) {
+                  resumeDispatcherAt.add(target);
+                }
                 inDispatcher = false;
               } else {
                 dispatchTargets.set(selector, {
                   bodyStart: target,
                   fallthrough: false,
                 });
-                if (target > at && target < dispatcherEnd) {
-                  dispatcherEnd = target;
+                if (target > at && target < bytes.length) {
+                  handlerStarts.add(target);
                 }
               }
             }
@@ -170,7 +172,7 @@ export function readBytecode(code: Hex) {
                 .subarray(targetPos + 1, jumpPos)
                 .toString("hex");
               const target = Number.parseInt(targetHex, 16);
-              if (target > jumpPos && target < dispatcherEnd) {
+              if (target > jumpPos && target < bytes.length) {
                 resumeDispatcherAt.add(target);
               }
             }

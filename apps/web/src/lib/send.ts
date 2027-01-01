@@ -7,6 +7,8 @@ import type { ChainId, TokenBalance } from "./transfer";
 export interface SendDraft {
   /** An address or a name, as typed. */
   recipient: string;
+  /** Explicit supported EIP-681 `@chainId` captured from paste, input, or QR scan. */
+  targetChain?: ChainId;
   /** Which token on which chain. Kept from the start, because the other chain's balances may load later. */
   from?: Pick<TokenBalance, "chainId" | "symbol">;
   /** Missing until it is chosen. */

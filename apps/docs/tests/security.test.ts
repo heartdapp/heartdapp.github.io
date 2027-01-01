@@ -139,10 +139,21 @@ describe("CI workflow supply-chain & verification invariants (G3-3, M90)", () =>
     const deployJob = deploy.match(
       /\n {2}deploy:\n([\s\S]*?)\n {2}reports:/,
     )?.[1];
+    const reportsJob = deploy.match(/\n {2}reports:\n([\s\S]*)$/)?.[1];
     expect(buildJob).toBeDefined();
     expect(deployJob).toBeDefined();
+    expect(reportsJob).toBeDefined();
     expect(buildJob).toMatch(/^\s+needs:\s*\[checks\]/m);
+    expect(buildJob).toContain("github.ref == 'refs/heads/main'");
+    expect(buildJob).toContain("persist-credentials: false");
     expect(deployJob).toMatch(/^\s+needs:\s*\[checks,\s*build\]/m);
+    expect(deployJob).toContain("github.ref == 'refs/heads/main'");
+    // Ensure reports.mjs executes in a separate step without GH_TOKEN in its env.
+    const reportStep = reportsJob?.match(
+      /node "\$GITHUB_WORKSPACE\/\.github\/reports\.mjs"[\s\S]*?(?=\n {6}- |$)/,
+    )?.[0];
+    expect(reportStep).toBeDefined();
+    expect(reportStep).not.toContain("GH_TOKEN");
     const mvIdx =
       buildJob?.indexOf("mv apps/docs/dist apps/web/dist/docs") ?? -1;
     const cspIdx = buildJob?.indexOf("content-security-policy") ?? -1;
@@ -153,6 +164,58 @@ describe("CI workflow supply-chain & verification invariants (G3-3, M90)", () =>
     expect(frameIdx).toBeGreaterThan(mvIdx);
     expect(uploadIdx).toBeGreaterThan(cspIdx);
     expect(uploadIdx).toBeGreaterThan(frameIdx);
+  });
+
+  it("enforces persist-credentials: false on all read-only checkouts and CODEOWNERS/bunfig/turbo guards", () => {
+    for (const file of ["checks.yml", "contracts.yml"]) {
+      const content = readWorkflow(file);
+      const checkouts = content.match(/actions\/checkout@[0-9a-f]{40}/g) ?? [];
+      const noPersist = content.match(/persist-credentials:\s*false/g) ?? [];
+      expect(noPersist.length, file).toBe(checkouts.length);
+    }
+
+    const codeowners = readFileSync(
+      new URL("../../../.github/CODEOWNERS", import.meta.url),
+      "utf8",
+    );
+    for (const protectedPath of [
+      "/.github/",
+      "/package.json",
+      "/bun.lock",
+      "/bunfig.toml",
+      "/apps/*/package.json",
+      "/packages/*/package.json",
+      "/apps/web/astro.config.ts",
+      "/apps/docs/astro.config.ts",
+      "/apps/docs/src/lib/csp.ts",
+      "/apps/web/src/lib/wallet.ts",
+      "/apps/web/src/lib/wagmi.ts",
+      "/apps/web/src/lib/endpoints.ts",
+      "/apps/web/src/lib/frame.ts",
+      "/packages/contracts/",
+      "/packages/clear-signing/",
+      "/packages/smart-rpc/",
+    ]) {
+      expect(codeowners, `CODEOWNERS missing ${protectedPath}`).toContain(
+        protectedPath,
+      );
+    }
+
+    const bunfig = readFileSync(
+      new URL("../../../bunfig.toml", import.meta.url),
+      "utf8",
+    );
+    expect(bunfig).toMatch(/^\s*ignoreScripts\s*=\s*true\b/m);
+
+    const turbo = JSON.parse(
+      readFileSync(new URL("../../../turbo.json", import.meta.url), "utf8"),
+    ) as { tasks: Record<string, { inputs?: string[] }> };
+    expect(turbo.tasks["@heartdapp/docs#build"]?.inputs).toContain(
+      "$TURBO_ROOT$/apps/web/src/lib/frame.ts",
+    );
+    expect(turbo.tasks["@heartdapp/docs#test"]?.inputs).toContain(
+      "$TURBO_ROOT$/apps/web/src/lib/frame.ts",
+    );
   });
 
   it("gates checks.yml code-executing jobs behind osv-scan and dependency-audit and checks contract floor", () => {

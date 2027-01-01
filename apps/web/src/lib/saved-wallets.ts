@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { type Address, getAddress, isAddress } from "viem";
+import { clearSentForAccount } from "./bridge-query";
 import { isDemo } from "./demo";
+import { clearWalletHistory } from "./history-cache";
 import { setting } from "./settings";
 
 /** An address someone added by hand. It is only watched; the site cannot act for it. */
@@ -160,6 +162,8 @@ export function removeWallet(address: Address): void {
   stored.set(
     JSON.stringify(read().filter((wallet) => wallet.address !== normalized)),
   );
+  clearWalletHistory(normalized);
+  clearSentForAccount(normalized);
 }
 
 export function useSavedWallets(): SavedWallet[] {

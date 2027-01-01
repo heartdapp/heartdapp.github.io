@@ -354,4 +354,65 @@ describe("Ethereum security regression tests", () => {
       faultPool.close();
     }
   });
+
+  test("redacts auth headers on plain URLs, standalone API keys, string causes, AggregateError, and deep data", async () => {
+    const events: string[] = [];
+    const pool = ethereum({
+      endpoints: [
+        {
+          url: "https://plain-rpc.example",
+          headers: { "X-API-Key": "HEADER_SECRET_999" },
+        },
+      ],
+      verifyIdentity: false,
+      headLag: false,
+      race: false,
+      cache: false,
+      retryCount: 0,
+      fetchFn: async () =>
+        new Response("Unauthorized for key HEADER_SECRET_999", { status: 401 }),
+      onEvent: (event) => {
+        if ("error" in event && event.error) events.push(String(event.error));
+      },
+    });
+    try {
+      await expect(pool.request({ method: "eth_blockNumber" })).rejects.toThrow(
+        /\[redacted\]/,
+      );
+      expect(events.join("\n")).not.toContain("HEADER_SECRET_999");
+    } finally {
+      pool.close();
+    }
+
+    const { redactError, urlRedactionPairs } = await import(
+      "../../src/core/http-util.js"
+    );
+    const pairs = urlRedactionPairs(
+      "https://eth-mainnet.g.alchemy.com/v2/SUPER_SECRET_API_KEY_42",
+      "https://eth-mainnet.g.alchemy.com/v2/[redacted]",
+    );
+    const withStringCause = new Error("upstream failed", {
+      cause: "bad key SUPER_SECRET_API_KEY_42",
+    });
+    const scrubbedCause = redactError(withStringCause, pairs) as Error;
+    expect(String(scrubbedCause.cause)).not.toContain("SUPER_SECRET_API_KEY_42");
+
+    const agg = new AggregateError(
+      [new Error("leaked SUPER_SECRET_API_KEY_42")],
+      "all failed",
+    );
+    const scrubbedAgg = redactError(agg, pairs) as AggregateError;
+    expect(JSON.stringify(scrubbedAgg.errors.map(String))).not.toContain(
+      "SUPER_SECRET_API_KEY_42",
+    );
+
+    const deep: Record<string, unknown> = { secret: "SUPER_SECRET_API_KEY_42" };
+    let wrapped: Record<string, unknown> = deep;
+    for (let i = 0; i < 8; i += 1) wrapped = { nested: wrapped };
+    const deepErr = Object.assign(new Error("deep"), { data: wrapped });
+    const scrubbedDeep = redactError(deepErr, pairs) as Error & { data: unknown };
+    expect(JSON.stringify(scrubbedDeep.data)).not.toContain(
+      "SUPER_SECRET_API_KEY_42",
+    );
+  });
 });

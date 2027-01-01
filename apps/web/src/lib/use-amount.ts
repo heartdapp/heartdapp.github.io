@@ -23,13 +23,17 @@ export function useAmount(
   const [state, setState] = useState<{
     key: string | undefined;
     amount: Amount;
+    /** Unit in which manually typed `amount.text` was entered; prevents silent USD<->token flips on price updates. */
+    unit?: "usd" | "units";
   }>({ key: resetKey, amount: NO_AMOUNT });
   const setting = denomination.use();
   const [chosen, setChosen] = useState(setting);
 
   // Immediately mask stale state during render when resetKey changes, and clear stored state in an effect
   // so switching back to a previous token never resurrects an older amount.
-  const amount = state.key === resetKey ? state.amount : NO_AMOUNT;
+  const sameKey = state.key === resetKey;
+  const amount = sameKey ? state.amount : NO_AMOUNT;
+  const enteredUnit = sameKey ? state.unit : undefined;
   useEffect(() => {
     setState((prev) =>
       prev.key === resetKey ? prev : { key: resetKey, amount: NO_AMOUNT },
@@ -57,9 +61,9 @@ export function useAmount(
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const change = (next: Amount) => {
+  const change = (next: Amount, unit?: "usd" | "units") => {
     if (isLocked) return;
-    setState({ key: resetKey, amount: next });
+    setState({ key: resetKey, amount: next, unit });
     onChange();
   };
 
@@ -70,36 +74,51 @@ export function useAmount(
     setExact: (exact: bigint) => change({ text: "0", exact }),
     /** What the amount is of a token with this price, if it has one. */
     of({ decimals, price }: Units) {
-      const inDollars = chosen === "usd" && price !== undefined;
+      // If the user typed token units while price was unavailable, stay in token units when price loads.
+      // If the user typed USD and price disappears, fail closed to NO_AMOUNT instead of reinterpreting as tokens.
+      const priceLostInUsd =
+        amount.exact === undefined &&
+        enteredUnit === "usd" &&
+        price === undefined;
+      const effectiveAmount = priceLostInUsd ? NO_AMOUNT : amount;
+      const effectiveChosen =
+        effectiveAmount.exact === undefined && enteredUnit === "units"
+          ? "units"
+          : chosen;
+      const inDollars = effectiveChosen === "usd" && price !== undefined;
       const units = { decimals, price: inDollars ? price : undefined };
-      const value = amountValue(amount, units);
+      const value = amountValue(effectiveAmount, units);
       // What an exact amount is worth moves with the price.
       const text =
-        amount.exact === undefined
-          ? amount.text
-          : amountText(amount.exact, units);
+        effectiveAmount.exact === undefined
+          ? effectiveAmount.text
+          : amountText(effectiveAmount.exact, units);
+      const nextUnit = (next: string): "usd" | "units" | undefined =>
+        next === "" || next === "0" ? undefined : inDollars ? "usd" : "units";
       return {
         inDollars,
         value,
         text,
         onText: (typed: string) => {
           const next = typeAmount(text, typed, units);
-          if (next !== text) change({ text: next });
+          if (next !== text) change({ text: next }, nextUnit(next));
         },
         onKey: (key: string) => {
           const next = pressAmount(text, key, units);
-          if (next !== text) change({ text: next });
-          else if (key === "delete" && amount.exact !== undefined)
+          if (next !== text) change({ text: next }, nextUnit(next));
+          else if (key === "delete" && effectiveAmount.exact !== undefined)
             change(NO_AMOUNT);
         },
         onFlip() {
           if (price === undefined) return;
           // The amount stays the same, to the last digit.
+          const target = inDollars ? "units" : "usd";
           setState({
             key: resetKey,
             amount: value === 0n ? NO_AMOUNT : { text, exact: value },
+            unit: value === 0n ? undefined : target,
           });
-          setChosen(inDollars ? "units" : "usd");
+          setChosen(target);
         },
       };
     },

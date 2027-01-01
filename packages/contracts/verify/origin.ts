@@ -395,8 +395,21 @@ export function relevantMissingSources(
   // If the contract already has a confirmed origin, no additional missing sources apply.
   if (origins.has(contractKey)) return [...reasons];
 
-  if (missing.listed[chainId]) reasons.add(missing.listed[chainId]);
+  // Only excuse an unconfirmed contract on a CoinGecko list outage if it is a token, link provenance
+  // failed to load, or it is reachable from same-chain tokens via loaded contract links.
   if (missing.links[chainId]) reasons.add(missing.links[chainId]);
+  if (missing.listed[chainId]) {
+    const sameChainTokens = allContracts.filter(
+      (c) => c.chainId === chainId && isToken(c),
+    );
+    const sameChainTokenDependent =
+      isToken(contract) ||
+      Boolean(missing.links[chainId]) ||
+      reachableFrom(sameChainTokens, allContracts, sources.links).has(
+        contractKey,
+      );
+    if (sameChainTokenDependent) reasons.add(missing.listed[chainId]);
+  }
 
   // Cross-chain outages only excuse contracts that can actually be reached from the other chain.
   const otherChainContracts = allContracts.filter((c) => c.chainId === other);
@@ -494,12 +507,54 @@ PRIVATE_IP_BLOCKLIST.addSubnet("198.51.100.0", 24, "ipv4");
 PRIVATE_IP_BLOCKLIST.addSubnet("203.0.113.0", 24, "ipv4");
 PRIVATE_IP_BLOCKLIST.addSubnet("224.0.0.0", 4, "ipv4");
 PRIVATE_IP_BLOCKLIST.addSubnet("240.0.0.0", 4, "ipv4");
-// IPv6 unspecified, loopback, unique-local, link-local, multicast, IPv4-mapped.
+// IPv6 unspecified, loopback, unique-local, link-local, site-local, multicast,
+// IPv4-compatible (::/96), IPv4-mapped (::ffff:0:0/96), IPv4-translated (::ffff:0:0:0/96),
+// NAT64 (64:ff9b::/96, 64:ff9b:1::/48), and 6to4 (2002::/16).
 PRIVATE_IP_BLOCKLIST.addAddress("::", "ipv6");
 PRIVATE_IP_BLOCKLIST.addAddress("::1", "ipv6");
+PRIVATE_IP_BLOCKLIST.addSubnet("::", 96, "ipv6");
+PRIVATE_IP_BLOCKLIST.addSubnet("::ffff:0:0:0", 96, "ipv6");
+PRIVATE_IP_BLOCKLIST.addSubnet("64:ff9b::", 96, "ipv6");
+PRIVATE_IP_BLOCKLIST.addSubnet("64:ff9b:1::", 48, "ipv6");
+PRIVATE_IP_BLOCKLIST.addSubnet("2002::", 16, "ipv6");
 PRIVATE_IP_BLOCKLIST.addSubnet("fc00::", 7, "ipv6");
 PRIVATE_IP_BLOCKLIST.addSubnet("fe80::", 10, "ipv6");
+PRIVATE_IP_BLOCKLIST.addSubnet("fec0::", 10, "ipv6");
 PRIVATE_IP_BLOCKLIST.addSubnet("ff00::", 8, "ipv6");
+
+/** Expands an IPv6 literal into eight 16-bit hextets so uncompressed IPv4-mapped forms cannot evade checks. */
+function expandIpv6(ip: string): number[] | undefined {
+  let normalized = ip.toLowerCase();
+  const v4Tail = normalized.match(/:(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4Tail?.[1]) {
+    const octets = v4Tail[1].split(".").map(Number);
+    if (
+      octets.length !== 4 ||
+      octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+    ) {
+      return undefined;
+    }
+    const hi = ((octets[0] ?? 0) << 8) | (octets[1] ?? 0);
+    const lo = ((octets[2] ?? 0) << 8) | (octets[3] ?? 0);
+    normalized = normalized.replace(
+      /:(\d+\.\d+\.\d+\.\d+)$/,
+      `:${hi.toString(16)}:${lo.toString(16)}`,
+    );
+  }
+  const halves = normalized.split("::");
+  if (halves.length > 2) return undefined;
+  const left = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+  const right = halves[1] ? halves[1].split(":").filter(Boolean) : [];
+  const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0;
+  if (missing < 0 || (halves.length === 1 && left.length !== 8))
+    return undefined;
+  const parts = [...left, ...Array<string>(missing).fill("0"), ...right];
+  if (parts.length !== 8) return undefined;
+  const nums = parts.map((p) => Number.parseInt(p, 16));
+  return nums.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffff)
+    ? nums
+    : undefined;
+}
 
 /** Returns true if `ip` belongs to a loopback, private, link-local, multicast, or reserved address range. */
 export function isPrivateIp(ip: string): boolean {
@@ -508,12 +563,19 @@ export function isPrivateIp(ip: string): boolean {
   if (family === 4) return PRIVATE_IP_BLOCKLIST.check(cleaned, "ipv4");
   if (family === 6) {
     if (PRIVATE_IP_BLOCKLIST.check(cleaned, "ipv6")) return true;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(cleaned)?.[1];
-    if (mapped) return PRIVATE_IP_BLOCKLIST.check(mapped, "ipv4");
-    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(cleaned);
-    if (mappedHex) {
-      const hi = Number.parseInt(mappedHex[1] ?? "0", 16);
-      const lo = Number.parseInt(mappedHex[2] ?? "0", 16);
+    const hextets = expandIpv6(cleaned);
+    if (!hextets) return true;
+    // Check IPv4-mapped (0:0:0:0:0:ffff:a.b.c.d) in any compressed or uncompressed representation.
+    if (
+      hextets[0] === 0 &&
+      hextets[1] === 0 &&
+      hextets[2] === 0 &&
+      hextets[3] === 0 &&
+      hextets[4] === 0 &&
+      hextets[5] === 0xffff
+    ) {
+      const hi = hextets[6] ?? 0;
+      const lo = hextets[7] ?? 0;
       const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
       return PRIVATE_IP_BLOCKLIST.check(ipv4, "ipv4");
     }
@@ -574,8 +636,9 @@ async function read<T>(
   fetchImpl: typeof fetch = fetch,
   resolveHost: HostLookup = defaultHostLookup,
 ): Promise<T> {
-  await assertSafeUrl(url, resolveHost);
   for (let tries = 1; ; tries += 1) {
+    // Re-validate DNS on every attempt so transient retry delays cannot rebind onto private IPs.
+    await assertSafeUrl(url, resolveHost);
     try {
       const response = await fetchImpl(url, {
         redirect: "manual",

@@ -17,9 +17,8 @@ const ICONS: Record<string, string> = {
 /** Our own icon, or the one an installed wallet embeds. Never a remote address. */
 function walletIcon({ id, icon }: Connector) {
   const embedded = icon?.trim();
-  return (
-    ICONS[id] ?? (embedded?.startsWith("data:image/") ? embedded : undefined)
-  );
+  const known = Object.hasOwn(ICONS, id) ? ICONS[id] : undefined;
+  return known ?? (embedded?.startsWith("data:image/") ? embedded : undefined);
 }
 
 /** Installed wallets first. The generic browser row shows only for a wallet without its own row. */

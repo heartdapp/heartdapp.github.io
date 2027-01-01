@@ -84,10 +84,20 @@ const hexDaySlot = (day) => {
   return slot;
 };
 
+const HEX_WORD_STR_RE = /^0x[0-9a-fA-F]{1,64}$/;
+const HEX_BYTES_STR_RE = /^0x[0-9a-fA-F]*$/;
+
+const assertHexString = (value, label) => {
+  if (typeof value !== "string" || !HEX_BYTES_STR_RE.test(value)) {
+    throw new Error(`Invalid hex ${label}: ${String(value)}`);
+  }
+  return value;
+};
+
 const word = (value) => {
   if (typeof value === "string") {
     const len = value.length;
-    if (len > 2 && len <= 66 && value.startsWith("0x")) {
+    if (len > 2 && len <= 66 && HEX_WORD_STR_RE.test(value)) {
       if (len === 66) return toLowerHex(value);
       return `0x${ZERO_PAD.slice(0, 66 - len)}${value.slice(2).toLowerCase()}`;
     }
@@ -115,6 +125,10 @@ const serializeAccountNotification = (
   accStorage,
   emptySlots,
 ) => {
+  assertHexString(address, "address");
+  assertHexString(balance, "balance");
+  assertHexString(nonce, "nonce");
+  assertHexString(code, "code");
   const isHex = address === HEX_ADDRESS && hexDays.length > 0;
   if (!isHex && !accStorage && (!emptySlots || emptySlots.length === 0)) {
     return `{"jsonrpc":"2.0","method":"zevm_setAccount","params":["${address}",{"balance":"${balance}","nonce":"${nonce}","code":"${code}","storage":{}}]}`;
@@ -125,8 +139,9 @@ const serializeAccountNotification = (
     for (const slot of Object.keys(accStorage)) {
       const value = accStorage[slot];
       if (value === undefined) continue;
-      parts.push(`"${slot}":"${word(value)}"`);
-      if (seen) seen.add(slot);
+      const safeSlot = word(slot);
+      parts.push(`"${safeSlot}":"${word(value)}"`);
+      if (seen) seen.add(safeSlot);
     }
   }
   if (isHex) {
@@ -142,9 +157,12 @@ const serializeAccountNotification = (
   if (emptySlots && seen) {
     for (let j = 0; j < emptySlots.length; j += 1) {
       const slot = emptySlots[j];
-      if (slot !== undefined && !seen.has(slot)) {
-        seen.add(slot);
-        parts.push(`"${slot}":"${ZERO_WORD}"`);
+      if (slot !== undefined) {
+        const safeSlot = word(slot);
+        if (!seen.has(safeSlot)) {
+          seen.add(safeSlot);
+          parts.push(`"${safeSlot}":"${ZERO_WORD}"`);
+        }
       }
     }
   }

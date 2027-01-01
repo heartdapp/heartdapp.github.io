@@ -1,0 +1,53 @@
+# Security-critical files, packages, workflows, CSP policies, and lockdown tests.
+# Requires code-owner review when paired with GitHub branch protection / rulesets on `main`.
+
+# Repository governance, CI/CD pipelines, and supply-chain configuration
+/.github/ @joeblau
+/package.json @joeblau
+/bun.lock @joeblau
+/bunfig.toml @joeblau
+/osv-scanner.toml @joeblau
+/turbo.json @joeblau
+/biome.json @joeblau
+/.gitignore @joeblau
+
+# Workspace package manifests (prevents unauthorized dependencies, plugins, or scripts)
+/apps/*/package.json @joeblau
+/packages/*/package.json @joeblau
+
+# Content Security Policy, framing protection, and Astro build configs
+/apps/web/astro.config.ts @joeblau
+/apps/docs/astro.config.ts @joeblau
+/apps/docs/src/lib/csp.ts @joeblau
+/apps/docs/src/components/theme-switch.astro @joeblau
+/apps/web/src/lib/endpoints.ts @joeblau
+/apps/web/src/lib/frame.ts @joeblau
+/apps/web/src/lib/theme.ts @joeblau
+
+# Wallet signing boundary, Demo/Live isolation, transaction safety, and caches
+/apps/web/src/lib/wallet.ts @joeblau
+/apps/web/src/lib/wagmi.ts @joeblau
+/apps/web/src/lib/walletconnect.ts @joeblau
+/apps/web/src/lib/network.tsx @joeblau
+/apps/web/src/lib/settings.ts @joeblau
+/apps/web/src/lib/saved-wallets.ts @joeblau
+/apps/web/src/lib/history-cache.ts @joeblau
+/apps/web/src/lib/bridge.ts @joeblau
+/apps/web/src/lib/bridge-query.ts @joeblau
+/apps/web/src/lib/gas.ts @joeblau
+/apps/web/src/lib/use-amount.ts @joeblau
+/apps/web/src/lib/stake-actions.ts @joeblau
+/apps/web/src/lib/stake-reads.ts @joeblau
+/apps/web/src/mock/ @joeblau
+/apps/web/mock-chains/ @joeblau
+
+# Security regression and lockdown test suites
+/apps/web/tests/wallet.test.ts @joeblau
+/apps/web/tests/security-lockdown.test.ts @joeblau
+/apps/web/tests/mock/copies.test.ts @joeblau
+/apps/docs/tests/security.test.ts @joeblau
+
+# Core security-critical packages
+/packages/contracts/ @joeblau
+/packages/clear-signing/ @joeblau
+/packages/smart-rpc/ @joeblau

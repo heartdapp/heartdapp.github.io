@@ -18,12 +18,15 @@ jobs:
 
   build:
     needs: [checks]
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
@@ -64,21 +67,40 @@ jobs:
             throw new Error(`No docs HTML files found under ${root}/docs`);
           }
 
-          const missingCsp = [];
+          const badCsp = [];
           const missingFrame = [];
           for (const file of htmls) {
             const html = readFileSync(file, "utf8");
-            if (!/<meta\s[^>]*http-equiv=["']?content-security-policy["']?/i.test(html)) {
-              missingCsp.push(file);
-            }
-            if (!html.includes("app.safe.global")) {
+            const match = html.match(
+              /<meta\s[^>]*http-equiv=["']?content-security-policy["']?[^>]*\bcontent=(?:"([^"]+)"|'([^']+)')/i,
+            );
+            const csp = match?.[1] ?? match?.[2] ?? "";
+            const scriptSrc =
+              csp.match(/(?:^|;)\s*script-src\s+([^;]+)/i)?.[1] ?? "";
+            const connectSrc =
+              csp.match(/(?:^|;)\s*connect-src\s+([^;]+)/i)?.[1] ?? "";
+            const cspOk =
+              csp.includes("default-src 'none'") &&
+              csp.includes("base-uri 'none'") &&
+              csp.includes("form-action 'none'") &&
+              scriptSrc.length > 0 &&
+              !/'unsafe-inline'|'unsafe-eval'|\*|https?:|data:|blob:/i.test(
+                scriptSrc,
+              ) &&
+              connectSrc.length > 0 &&
+              !/\*|\bhttp:|\bws:|privy\.io/i.test(connectSrc);
+            if (!cspOk) badCsp.push(file);
+            if (
+              !html.includes("https://app.safe.global") ||
+              !html.includes("document.documentElement.innerHTML")
+            ) {
               missingFrame.push(file);
             }
           }
-          if (missingCsp.length || missingFrame.length) {
+          if (badCsp.length || missingFrame.length) {
             throw new Error(
               `HTML security check failed (${htmls.length} pages): ` +
-                `missing CSP=[${missingCsp.join(", ")}], ` +
+                `invalid CSP=[${badCsp.join(", ")}], ` +
                 `missing frame guard=[${missingFrame.join(", ")}]`,
             );
           }
@@ -92,6 +114,7 @@ jobs:
 
   deploy:
     needs: [checks, build]
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -122,13 +145,17 @@ jobs:
           pattern: result-*
           path: ${{ runner.temp }}/results
           merge-multiple: true
-      - run: |
+      - name: Fetch workflow jobs metadata
+        run: |
           cd "$RUNNER_TEMP"
           mkdir -p results
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > results/jobs.json
-          node "$GITHUB_WORKSPACE/.github/reports.mjs" results reports
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Generate status reports without token access
+        run: |
+          cd "$RUNNER_TEMP"
+          node "$GITHUB_WORKSPACE/.github/reports.mjs" results reports
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

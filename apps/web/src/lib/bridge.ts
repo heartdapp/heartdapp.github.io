@@ -35,6 +35,7 @@ import {
   cacheFinalizedBridgeReceipt,
   getCachedBridgeReceipt,
   getCachedBridgeSettled,
+  invalidateBridgeSettled,
   loadBridgeHistory,
   saveBridgeHistory,
 } from "./history-cache";
@@ -636,7 +637,7 @@ async function readConfirmations(
   // Endpoints can be a few blocks apart.
   const done = Math.max(0, Number(head - block));
   const neededCount = Number(needed);
-  if (done >= neededCount) {
+  if (neededCount >= CONFIRMATIONS && done >= neededCount) {
     cache.set(key, block);
     cacheFinalizedBridgeReceipt(config, chainId, hash, block);
   }
@@ -937,8 +938,19 @@ async function verifyMessageOnChain(
   if (cached) return { message: cached };
   const persisted = getCachedBridgeReceipt(config, chainId, hash, message?.id);
   if (persisted?.message) {
-    cacheFor(messagesByConfig, config).set(key, persisted.message);
-    return { message: persisted.message, blockNumber: persisted.block };
+    const cachedMessage = persisted.message;
+    const validCached =
+      size(cachedMessage.data) >= HEADER_BYTES &&
+      slice(cachedMessage.data, 0, 32).toLowerCase() ===
+        cachedMessage.id.toLowerCase() &&
+      isOmnibridgeMessage(chainId, cachedMessage.data) &&
+      (!message ||
+        (cachedMessage.id.toLowerCase() === message.id.toLowerCase() &&
+          cachedMessage.data.toLowerCase() === message.data.toLowerCase()));
+    if (validCached) {
+      cacheFor(messagesByConfig, config).set(key, cachedMessage);
+      return { message: cachedMessage, blockNumber: persisted.block };
+    }
   }
   try {
     const { logs, status, blockNumber } = await getTransactionReceipt(config, {
@@ -1021,6 +1033,8 @@ export async function readSettled(
       } else if (relayed) {
         settled.set(entry.key, "failed");
         cacheBridgeSettled(config, from, entry.id, "failed");
+      } else {
+        invalidateBridgeSettled(config, from, entry.id);
       }
     }
     return settled;
@@ -1037,9 +1051,12 @@ export async function readSettled(
   });
   for (let i = 0; i < pending.length; i += 1) {
     const entry = pending[i];
-    if (entry && arrived[i]) {
+    if (!entry) continue;
+    if (arrived[i]) {
       settled.set(entry.key, "arrived");
       cacheBridgeSettled(config, from, entry.id, "arrived");
+    } else {
+      invalidateBridgeSettled(config, from, entry.id);
     }
   }
   return settled;
@@ -1102,6 +1119,7 @@ function isOmnibridgeMessage(from: ChainId, data: Hex): boolean {
 /** Decodes an Omnibridge delivery call, returning the final recipient and whether a router unwraps it. */
 function decodeDelivery(
   data: Hex,
+  from?: ChainId,
 ): { recipient: Address; unwrapped: boolean } | undefined {
   try {
     if (!isHexBytes(data) || size(data) < HEADER_BYTES) return undefined;
@@ -1115,12 +1133,13 @@ function decodeDelivery(
     const at = functionName.startsWith("deploy") ? 4 : 1;
     const recipient = args[at] as Address;
     const extra = args[at + 2] as Hex | undefined;
+    const expectedRouters: readonly string[] = from
+      ? [BRIDGE[otherChain(from)].router]
+      : Object.values(BRIDGE).map(({ router }) => router);
     const routed =
       !!extra &&
       size(extra) >= 20 &&
-      Object.values(BRIDGE).some(
-        ({ router }) => router === recipient.toLowerCase(),
-      );
+      expectedRouters.includes(recipient.toLowerCase());
     return {
       recipient: getAddress(routed ? slice(extra, 0, 20) : recipient),
       unwrapped: routed,
@@ -1139,6 +1158,10 @@ export function receiverIn(data: Hex): Address | undefined {
 const HISTORY: Record<ChainId, string> = BRIDGE_SUBGRAPH_URLS;
 const HISTORY_PAGE_SIZE = 100;
 const MAX_HISTORY_PAGES = 20;
+const MAX_HISTORY_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_HISTORY_ENCODED_BYTES = 16_384;
+const MAX_HISTORY_SYMBOL_LENGTH = 32;
+const MAX_HISTORY_CLOCK_SKEW_SEC = 5 * 60;
 
 const HISTORY_QUERY = `
   query ($account: String!) {
@@ -1210,6 +1233,7 @@ function parseHistoryItem(
     (to !== null && to !== undefined && !isAddressHex(to)) ||
     typeof symbol !== "string" ||
     symbol.length === 0 ||
+    symbol.length > MAX_HISTORY_SYMBOL_LENGTH ||
     typeof decimals !== "number" ||
     !Number.isInteger(decimals) ||
     decimals < 0 ||
@@ -1228,11 +1252,24 @@ function parseHistoryItem(
   if (!UINT_TEXT_RE.test(amountText) || !UINT_TEXT_RE.test(timestampText)) {
     return undefined;
   }
-  if (size(encodedData) < HEADER_BYTES) return undefined;
+  const timestampSec = Number(timestampText);
+  if (
+    !Number.isSafeInteger(timestampSec) ||
+    timestampSec > Math.floor(Date.now() / 1_000) + MAX_HISTORY_CLOCK_SKEW_SEC
+  ) {
+    return undefined;
+  }
+  const encodedBytes = size(encodedData);
+  if (encodedBytes < HEADER_BYTES || encodedBytes > MAX_HISTORY_ENCODED_BYTES) {
+    return undefined;
+  }
   if (slice(encodedData, 0, 32).toLowerCase() !== messageId.toLowerCase()) {
     return undefined;
   }
-  if (!isOmnibridgeMessage(from, encodedData) || !decodeDelivery(encodedData)) {
+  if (
+    !isOmnibridgeMessage(from, encodedData) ||
+    !decodeDelivery(encodedData, from)
+  ) {
     return undefined;
   }
   return {
@@ -1272,7 +1309,7 @@ export function toTransfer(from: ChainId, item: HistoryItem): BridgeTransfer {
         (by === "router") === (item.to?.toLowerCase() === through(from)),
     ) ?? routes[0];
   const arrives = route?.arrives ?? item.symbol;
-  const delivery = decodeDelivery(item.encodedData);
+  const delivery = decodeDelivery(item.encodedData, from);
   const unwrapped = delivery?.unwrapped ?? false;
   return {
     key: txHash,
@@ -1329,14 +1366,26 @@ async function fetchHistoryPage(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`History answered ${response.status}`);
-  const payload = (await response.json()) as { data?: { sent?: unknown } };
+  let payload: { data?: { sent?: unknown } };
+  if (typeof response.text === "function") {
+    const rawText = await response.text();
+    if (
+      new TextEncoder().encode(rawText).byteLength > MAX_HISTORY_RESPONSE_BYTES
+    ) {
+      throw new Error("History response exceeded size limit");
+    }
+    payload = JSON.parse(rawText) as { data?: { sent?: unknown } };
+  } else {
+    payload = (await response.json()) as { data?: { sent?: unknown } };
+  }
   if (!payload?.data || !Array.isArray(payload.data.sent)) {
     throw new Error("History answered without data");
   }
-  return payload.data.sent;
+  return payload.data.sent.slice(0, HISTORY_PAGE_SIZE);
 }
 
 function mergeBridgeTransfers(

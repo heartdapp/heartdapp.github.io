@@ -194,6 +194,12 @@ export function priceBySymbol(snapshots: ChainSnapshot[]): PriceOf {
       chains.set(one.chainId, one);
       continue;
     }
+    // Never let a newer partial-failure snapshot with empty pools wipe valid chain prices.
+    if (one.pools.size === 0 && current.pools.size > 0) continue;
+    if (one.pools.size > 0 && current.pools.size === 0) {
+      chains.set(one.chainId, one);
+      continue;
+    }
     const nextAt = one.updatedAt ?? -1;
     const currentAt = current.updatedAt ?? -1;
     if (nextAt > currentAt) chains.set(one.chainId, one);

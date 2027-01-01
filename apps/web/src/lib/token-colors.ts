@@ -33,6 +33,8 @@ export const EXTRA_TOKEN_COLORS: Record<string, string> = {
 };
 
 export const tokenColor = (symbol: string) =>
-  TOKEN_COLORS[symbol]
+  Object.hasOwn(TOKEN_COLORS, symbol)
     ? `var(--${TOKEN_COLORS[symbol]})`
-    : (EXTRA_TOKEN_COLORS[symbol] ?? "var(--coral)");
+    : Object.hasOwn(EXTRA_TOKEN_COLORS, symbol)
+      ? EXTRA_TOKEN_COLORS[symbol]
+      : "var(--coral)";

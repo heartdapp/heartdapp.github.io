@@ -518,6 +518,43 @@ describe("origin security and two-operator invariants (M91, M95, M96, G3-7)", ()
     expect(
       relevantMissingSources(copy, [copy], sources2, found2, missing2),
     ).toEqual(["what ethereum contracts name: timeout"]);
+
+    // Case 3: CoinGecko list outage on chain 1 must NOT excuse an unreachable fake type:"contract" spender!
+    const data3: OriginCheckData = {
+      origins: found1,
+      sources: sources1,
+      missing: {
+        pages: new Map(),
+        listed: { 1: "CoinGecko ethereum list: HTTP 429" },
+        links: {},
+      },
+      hardPageErrors: new Map(),
+      hardChainErrors: {},
+    };
+    const reports3: Report[] = allList.map(() => ({
+      problems: [],
+      unchecked: [],
+      explorers: [],
+    }));
+    checkOrigin(1, allList, reports3, data3, allList);
+    expect(reports3[3]?.unchecked).toEqual([]);
+    expect(reports3[3]?.problems).toEqual([
+      "nothing confirms that it is the project's own",
+    ]);
+
+    // Case 4: isPrivateIp blocks IPv6 IPv4-compatible, NAT64, 6to4, site-local, and uncompressed IPv4-mapped.
+    for (const ip of [
+      "::7f00:1",
+      "::ffff:0:127.0.0.1",
+      "64:ff9b::169.254.169.254",
+      "64:ff9b:1::127.0.0.1",
+      "2002:7f00:0001::",
+      "fec0::1",
+      "0:0:0:0:0:ffff:127.0.0.1",
+    ]) {
+      expect(isPrivateIp(ip), ip).toBe(true);
+    }
+    expect(isPrivateIp("0:0:0:0:0:ffff:93.184.216.34")).toBe(false);
     const reports2: Report[] = [{ problems: [], unchecked: [], explorers: [] }];
     checkOrigin(
       1,
