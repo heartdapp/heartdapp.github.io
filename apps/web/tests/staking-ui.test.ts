@@ -40,8 +40,9 @@ import {
   StakePanel,
   stakeTokenDecimals,
 } from "../src/components/stake-panels";
+import { mergeEarned, StakeRow, StakesList } from "../src/components/stakes";
 import { dayFormat } from "../src/lib/format";
-import { isContractRevert } from "../src/lib/stake-query";
+import { attachedAmountsFor, isContractRevert } from "../src/lib/stake-query";
 import {
   type ChainStaking,
   type HsiStake,
@@ -863,5 +864,117 @@ describe("StakeDetail, LoanDeadline, HsiPanel, EndPanel, and MintPanels (M35b, M
     expect(isContractRevert(revertCause)).toBe(true);
     expect(isContractRevert(execErr)).toBe(true);
     expect(isContractRevert(new Error("RPC timeout"))).toBe(false);
+  });
+
+  it("displays attached mintable HDRN and COM on native HEX stakes in list and detail without duplicating HSI HDRN", () => {
+    expect(
+      mergeEarned(
+        [
+          { symbol: "HEX", amount: 100 },
+          { symbol: "HDRN", amount: 500 },
+        ],
+        [
+          { symbol: "HDRN", amount: 999 },
+          { symbol: "COM", amount: 25 },
+          { symbol: "ZERO", amount: 0 },
+        ],
+      ),
+    ).toEqual([
+      { symbol: "HEX", amount: 100 },
+      { symbol: "HDRN", amount: 500 },
+      { symbol: "COM", amount: 25 },
+    ]);
+
+    const hexStake: Stake = {
+      key: `1 ${ACCOUNT} hex HEX 42`,
+      owner: ACCOUNT,
+      kind: "hex",
+      asset: "HEX",
+      chainId: 1,
+      id: 42,
+      staked: { symbol: "HEX", amount: 10_000 },
+      earned: [{ symbol: "HEX", amount: 2_500 }],
+      tShares: 1.5,
+      status: "active",
+      start: hexDate(1_000),
+      end: hexDate(2_000),
+      progress: 0.5,
+      raw: {
+        id: 42,
+        index: 0,
+        hearts: 1_000_000_000_000n,
+        shares: 1_500_000_000_000n,
+        lockedDay: 1_000,
+        stakedDays: 1_000,
+        unlockedDay: 0,
+      },
+    };
+    const dayOneHexStake: Stake = {
+      ...hexStake,
+      key: `1 ${ACCOUNT} hex HEX 43`,
+      id: 43,
+      earned: [],
+    };
+    const attached = attachedAmountsFor(
+      hexStake.key,
+      new Map([[hexStake.key, 125_000]]),
+      new Map([
+        [
+          hexStake.key,
+          {
+            bonus: "start",
+            restake: false,
+            amount: 320_500_000_000_000n,
+            staking: 0n,
+          },
+        ],
+      ]),
+    );
+    expect(attached).toEqual([
+      { symbol: "HDRN", amount: 125_000 },
+      { symbol: "COM", amount: 320.5 },
+    ]);
+
+    const listHtml = renderWithProviders(
+      createElement(StakesList, {
+        parts: [
+          {
+            account: ACCOUNT,
+            held: { symbol: "HEX", staked: true, amount: 12_500, chains: [] },
+          },
+        ],
+        stakes: [hexStake, dayOneHexStake],
+        attachedByKey: new Map([
+          [hexStake.key, attached],
+          [dayOneHexStake.key, [{ symbol: "COM", amount: 45 }]],
+        ]),
+        priceOf: noPrice,
+        onChoose: () => {},
+      }),
+    );
+    expect(listHtml).toContain("+2,500 HEX");
+    expect(listHtml).toContain("+125,000 HDRN");
+    expect(listHtml).toContain("+320.5 COM");
+    expect(listHtml).toContain("+45 COM");
+
+    const detailHtml = renderWithProviders(
+      createElement(StakeDetail, {
+        stake: hexStake,
+        chain: chainStaking(1_500),
+        attached,
+        priceOf: noPrice,
+      }),
+    );
+    expect(detailHtml).toContain("+125,000 HDRN");
+    expect(detailHtml).toContain("+320.5 COM");
+
+    // Zero-earned stake without attached tokens omits the Earned row cleanly.
+    const emptyRowHtml = renderWithProviders(
+      createElement(StakeRow, {
+        stake: dayOneHexStake,
+        usd: undefined,
+      }),
+    );
+    expect(emptyRowHtml).not.toContain("Earned");
   });
 });

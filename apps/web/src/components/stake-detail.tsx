@@ -9,6 +9,7 @@ import {
   lockOf,
   nextBonusDay,
   type Stake,
+  type StakeAmount,
   stakeValue,
 } from "../lib/stakes";
 import { toWhole } from "../lib/transfer";
@@ -105,12 +106,15 @@ function useFacts(stake: Stake, chain: ChainStaking | undefined): Fact[] {
 export function StakeDetail({
   stake,
   chain,
+  attached,
   priceOf,
   children,
 }: {
   stake: Stake;
   /** What its chain's stakes earn. */
   chain?: ChainStaking;
+  /** Attached mintable tokens (e.g. HDRN, COM on native HEX stakes). */
+  attached?: readonly StakeAmount[];
   priceOf: PriceOf;
   /** Its actions. */
   children?: ReactNode;
@@ -122,7 +126,11 @@ export function StakeDetail({
       <div className="wallet-group">
         <WalletTag address={stake.owner} />
         <ul className="stakes">
-          <StakeRow stake={stake} usd={stakeValue(stake, priceOf)} />
+          <StakeRow
+            stake={stake}
+            usd={stakeValue(stake, priceOf)}
+            attached={attached}
+          />
         </ul>
       </div>
       {facts.length > 0 && (

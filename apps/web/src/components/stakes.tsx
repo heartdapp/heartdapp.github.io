@@ -32,13 +32,29 @@ function statusKey({ kind, status, staked }: Stake): MessageKey {
   return status === "active" ? "stakeEnds" : "stakeEnded";
 }
 
+/** Combines a stake's base earned amounts with attached mintable tokens (e.g. HDRN, COM) without duplicating symbols. */
+export function mergeEarned(
+  earned: readonly StakeAmount[],
+  attached?: readonly StakeAmount[],
+): StakeAmount[] {
+  if (!attached?.length) return [...earned];
+  const seen = new Set(earned.map(({ symbol }) => symbol));
+  const extras = attached.filter(
+    ({ symbol, amount }) => amount > 0 && !seen.has(symbol),
+  );
+  return extras.length > 0 ? [...earned, ...extras] : [...earned];
+}
+
 export function StakeRow({
   stake,
   usd,
+  attached,
   onClick,
 }: {
   stake: Stake;
   usd: number | undefined;
+  /** Additional claimable/mintable tokens attached to this stake (e.g. HDRN, COM). */
+  attached?: readonly StakeAmount[];
   /** Makes it a button. */
   onClick?: () => void;
 }) {
@@ -46,6 +62,7 @@ export function StakeRow({
   const fmt = useFormat();
   const tokens = (one: StakeAmount) => inTokens(one, fmt.language);
   const { kind, chainId, tokenId, staked, earned, tShares, status } = stake;
+  const visibleEarned = mergeEarned(earned, attached);
   const day = status === "pending" ? stake.start : stake.end;
   const nft = tokenId === undefined ? "" : ` #${tokenId}`;
   const name =
@@ -76,11 +93,11 @@ export function StakeRow({
         {usd !== undefined && <span>{fmt.usd(usd)}</span>}
       </span>
       <span className="stake-details">{details.join(" · ")}</span>
-      {earned.length > 0 && (
+      {visibleEarned.length > 0 && (
         <span className="stake-line stake-details">
           <span>{t("earned")}</span>
           <span className="stake-earned">
-            {earned.map((one) => (
+            {visibleEarned.map((one) => (
               <span key={one.symbol}>+{tokens(one)}</span>
             ))}
           </span>
@@ -127,12 +144,15 @@ export function StakeRow({
 export function WalletStakes({
   parts,
   stakes,
+  attachedByKey,
   priceOf,
   onChoose,
 }: {
   parts: WalletPart[];
   /** Every wallet's. */
   stakes: Stake[];
+  /** Attached mintable tokens (e.g. HDRN, COM on native HEX stakes) keyed by `stake.key`. */
+  attachedByKey?: ReadonlyMap<string, readonly StakeAmount[]>;
   /** Missing when they have no value of their own. */
   priceOf?: PriceOf;
   onChoose: (stake: Stake) => void;
@@ -152,6 +172,7 @@ export function WalletStakes({
                 key={stake.key}
                 stake={stake}
                 usd={priceOf && stakeValue(stake, priceOf)}
+                attached={attachedByKey?.get(stake.key)}
                 onClick={() => onChoose(stake)}
               />
             ))}

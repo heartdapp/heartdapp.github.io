@@ -33,8 +33,9 @@ import {
   POOLS,
   poolShare,
   type Stake,
+  type StakeAmount,
 } from "./stakes";
-import type { ChainId } from "./transfer";
+import { type ChainId, toWhole } from "./transfer";
 import { type ChainSnapshot, tokensOn, type WalletPart } from "./valuation";
 
 const MINUTE_MS = 60_000;
@@ -241,14 +242,16 @@ export function isContractRevert(error: unknown): boolean {
   return false;
 }
 
-/** How much HDRN each stake can mint now, by its key. Those with none are left out. */
-export function useMintable(account: Address | undefined, own: OwnStake[]) {
-  const config = useConfig();
+function mintableQueryOptions(
+  config: Config,
+  account: Address | undefined,
+  own: readonly OwnStake[],
+) {
   const normalized = account && getAddress(account);
   const ready = own.flatMap(({ stake, chain }) =>
     canMint({ stake, chain }) && isHexStake(stake) ? [{ stake, chain }] : [],
   );
-  return useQuery({
+  return queryOptions({
     // An HSI's place in the list can change when another one ends, and mintable HDRN grows each HEX day.
     queryKey: [
       "mintable",
@@ -294,27 +297,29 @@ export function useMintable(account: Address | undefined, own: OwnStake[]) {
   });
 }
 
-/** How much COM each HEX stake can mint now, by its key. Those with none are left out. */
-export function useCommunisMints(
-  account: Address | undefined,
-  own: OwnStake[],
-) {
+/** How much HDRN each stake can mint now, by its key. Those with none are left out. */
+export function useMintable(account: Address | undefined, own: OwnStake[]) {
   const config = useConfig();
+  return useQuery(mintableQueryOptions(config, account, own));
+}
+
+interface CommunisChainRead {
+  chainId: ChainId | undefined;
+  query: {
+    data?: AccountStakes;
+    isError: boolean;
+    error?: unknown;
+  };
+}
+
+function communisMintsQueryOptions(
+  config: Config,
+  account: Address | undefined,
+  native: readonly OwnStake[],
+  reads: readonly CommunisChainRead[],
+) {
   const normalized = account && getAddress(account);
-  const native = own.filter(({ stake }) => stake.kind === "hex");
-  const neededChains = [
-    ...new Set(native.map(({ stake }) => stake.chainId)),
-  ] as ChainId[];
-  const queries = useQueries({
-    queries: normalized
-      ? neededChains.map((chainId) => stakesQuery(config, chainId, normalized))
-      : [],
-  });
-  const reads = queries.map((query, index) => ({
-    query,
-    chainId: neededChains[index],
-  }));
-  return useQuery({
+  return queryOptions({
     queryKey: [
       "mintable",
       "communis",
@@ -378,6 +383,164 @@ export function useCommunisMints(
       return mints;
     },
   });
+}
+
+/** How much COM each HEX stake can mint now, by its key. Those with none are left out. */
+export function useCommunisMints(
+  account: Address | undefined,
+  own: OwnStake[],
+) {
+  const config = useConfig();
+  const normalized = account && getAddress(account);
+  const native = own.filter(({ stake }) => stake.kind === "hex");
+  const neededChains = [
+    ...new Set(native.map(({ stake }) => stake.chainId)),
+  ] as ChainId[];
+  const queries = useQueries({
+    queries: normalized
+      ? neededChains.map((chainId) => stakesQuery(config, chainId, normalized))
+      : [],
+  });
+  const reads = queries.map((query, index) => ({
+    query,
+    chainId: neededChains[index],
+  }));
+  return useQuery(communisMintsQueryOptions(config, normalized, native, reads));
+}
+
+/** Formats a stake's attached mintable HDRN and COM into display amounts. */
+export function attachedAmountsFor(
+  stakeKey: string,
+  hedron: ReadonlyMap<string, number>,
+  communis: ReadonlyMap<string, CommunisMint>,
+): StakeAmount[] {
+  const attached: StakeAmount[] = [];
+  const hdrn = hedron.get(stakeKey);
+  if (hdrn !== undefined && hdrn > 0) {
+    attached.push({ symbol: "HDRN", amount: hdrn });
+  }
+  const com = communis.get(stakeKey);
+  if (com !== undefined && com.amount > 0n) {
+    const whole = toWhole(com.amount, 12);
+    if (whole > 0) attached.push({ symbol: "COM", amount: whole });
+  }
+  return attached;
+}
+
+export interface StakeAttachmentStatus {
+  hedronPending: boolean;
+  hedronError: boolean;
+  communisPending: boolean;
+  communisError: boolean;
+}
+
+export interface StakeAttachments {
+  /** Mintable HDRN per native HEX stake key. */
+  hedron: ReadonlyMap<string, number>;
+  /** Mintable COM per native HEX stake key. */
+  communis: ReadonlyMap<string, CommunisMint>;
+  /** Attached HDRN/COM amounts per stake key for `StakeRow` / `StakeDetail`. */
+  byKey: ReadonlyMap<string, readonly StakeAmount[]>;
+  /** Per-owner loading/error state so `StakeDetail` reuses list queries without refetching. */
+  statusFor: (owner: Address | undefined) => StakeAttachmentStatus;
+}
+
+const IDLE_ATTACHMENT_STATUS: StakeAttachmentStatus = {
+  hedronPending: false,
+  hedronError: false,
+  communisPending: false,
+  communisError: false,
+};
+
+/** Reads mintable Hedron (HDRN) and Communis (COM) across all native HEX stakes, grouped by owner. */
+export function useStakeAttachments(
+  stakes: readonly Stake[],
+  chains: readonly ChainStaking[],
+): StakeAttachments {
+  const config = useConfig();
+  const byOwner = new Map<Address, OwnStake[]>();
+  for (const stake of stakes) {
+    if (stake.kind !== "hex") continue;
+    const chain = chains.find(({ chainId }) => chainId === stake.chainId);
+    if (!chain) continue;
+    const owner = getAddress(stake.owner);
+    const list = byOwner.get(owner);
+    if (list) list.push({ stake, chain });
+    else byOwner.set(owner, [{ stake, chain }]);
+  }
+  const owners = [...byOwner.entries()];
+  const stakeReadSpecs = owners.flatMap(([owner, own]) => {
+    const chainIds = [...new Set(own.map(({ stake }) => stake.chainId))];
+    return chainIds.map((chainId) => ({ owner, chainId }));
+  });
+  const stakeReads = useQueries({
+    queries: stakeReadSpecs.map(({ owner, chainId }) =>
+      stakesQuery(config, chainId, owner),
+    ),
+  });
+  const readsByOwner = new Map<Address, CommunisChainRead[]>();
+  stakeReadSpecs.forEach(({ owner, chainId }, index) => {
+    const query = stakeReads[index];
+    if (!query) return;
+    const list = readsByOwner.get(owner);
+    const entry = { chainId, query };
+    if (list) list.push(entry);
+    else readsByOwner.set(owner, [entry]);
+  });
+
+  const hedronQueries = useQueries({
+    queries: owners.map(([owner, own]) =>
+      mintableQueryOptions(config, owner, own),
+    ),
+  });
+  const communisQueries = useQueries({
+    queries: owners.map(([owner, own]) =>
+      communisMintsQueryOptions(
+        config,
+        owner,
+        own,
+        readsByOwner.get(owner) ?? [],
+      ),
+    ),
+  });
+
+  const hedron = new Map<string, number>();
+  const communis = new Map<string, CommunisMint>();
+  const ownerIndex = new Map<Address, number>();
+  owners.forEach(([owner], index) => {
+    ownerIndex.set(owner, index);
+    const hdrnMap = hedronQueries[index]?.data;
+    if (hdrnMap) {
+      for (const [key, amount] of hdrnMap) hedron.set(key, amount);
+    }
+    const comMap = communisQueries[index]?.data;
+    if (comMap) {
+      for (const [key, mint] of comMap) communis.set(key, mint);
+    }
+  });
+
+  const byKey = new Map<string, readonly StakeAmount[]>();
+  for (const stake of stakes) {
+    if (stake.kind !== "hex") continue;
+    const amounts = attachedAmountsFor(stake.key, hedron, communis);
+    if (amounts.length > 0) byKey.set(stake.key, amounts);
+  }
+
+  const statusFor = (owner: Address | undefined): StakeAttachmentStatus => {
+    if (!owner) return IDLE_ATTACHMENT_STATUS;
+    const index = ownerIndex.get(getAddress(owner));
+    if (index === undefined) return IDLE_ATTACHMENT_STATUS;
+    const hq = hedronQueries[index];
+    const cq = communisQueries[index];
+    return {
+      hedronPending: Boolean(hq?.isPending),
+      hedronError: Boolean(hq?.isError),
+      communisPending: Boolean(cq?.isPending),
+      communisError: Boolean(cq?.isError),
+    };
+  };
+
+  return { hedron, communis, byKey, statusFor };
 }
 
 export interface UseLoanOptions {
