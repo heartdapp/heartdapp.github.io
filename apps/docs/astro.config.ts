@@ -12,7 +12,12 @@ const PORT = 5557;
 
 // The deploy workflow puts this into the site's folder, as /docs. Both variables are the site's own.
 export default defineConfig({
-  site: process.env.SITE_URL || undefined,
+  // Static link previews need a public origin even when building outside GitHub Actions.
+  site:
+    process.env.SITE_URL ||
+    (process.env.NODE_ENV === "production"
+      ? "https://heartdapp.github.io"
+      : undefined),
   base: `${process.env.BASE_PATH || ""}/docs`,
   server: { port: PORT },
   devToolbar: { enabled: false },

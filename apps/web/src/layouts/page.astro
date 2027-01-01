@@ -1,9 +1,10 @@
 ---
 import appleTouchIcon from "../assets/apple-touch-icon.png";
 import heart from "../assets/heart.svg";
-import shareImage from "../assets/share.png";
+import shareImage from "../assets/share.jpg";
 import Header from "../components/header.astro";
 import { FRAME_SCRIPT } from "../lib/frame";
+import { shareImageTags } from "../lib/share";
 import { THEME_SCRIPT } from "../lib/theme";
 
 interface Props {
@@ -24,13 +25,12 @@ const share = {
   "og:title": title,
   "og:description": description,
   "og:url": new URL(Astro.url.pathname, site).href,
-  "og:image": new URL(shareImage.src, site).href,
-  "og:image:type": "image/png",
-  "og:image:width": String(shareImage.width),
-  "og:image:height": String(shareImage.height),
-  "og:image:alt":
-    "The Heartdapp logo. Your HEX portfolio on Ethereum and PulseChain.",
 };
+const imageTags = shareImageTags(
+  shareImage,
+  "Heartdapp. Your HEX portfolio on Ethereum and PulseChain.",
+  site,
+);
 ---
 
 <!doctype html>
@@ -54,6 +54,7 @@ const share = {
       ))
     }
     <meta name="twitter:card" content="summary_large_image" />
+    {imageTags.map((attrs) => <meta {...attrs} />)}
     <script is:inline set:html={THEME_SCRIPT} />
   </head>
   <body>

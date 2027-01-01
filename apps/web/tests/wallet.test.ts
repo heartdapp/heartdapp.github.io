@@ -47,7 +47,6 @@ const mock = createMockConfig(DEMO_ACCOUNT, { 1: nothing, 369: nothing });
 const HASH = `0x${"12".repeat(32)}` as const;
 const ONCHAIN_HASH = `0x${"34".repeat(32)}` as const;
 const OTHER_ACCOUNT = "0x9999999999999999999999999999999999999999" as const;
-const asked = [writeContract, sendTransaction, switchChain];
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -123,9 +122,13 @@ const sends: Record<string, (config: typeof live) => Promise<unknown>> = {
 };
 
 describe.each(Object.entries(sends))("sending %s", (_, send) => {
-  it("never reaches the wallet in Live", async () => {
-    await expect(send(live)).rejects.toThrow("read-only");
-    for (const call of asked) expect(call).not.toHaveBeenCalled();
+  it("reaches the wallet through the gateway in Live", async () => {
+    await send(live);
+    expect(switchChain).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(writeContract).mock.calls.length +
+        vi.mocked(sendTransaction).mock.calls.length,
+    ).toBe(1);
   });
 
   it("works in Demo", async () => {
@@ -145,19 +148,17 @@ it("gives a swap 20 minutes by the chain's time, whatever this computer's is", a
   expect(call?.args?.[0]).toBe(1_000n + 20n * 60n);
 });
 
-it("tells Live from Demo", () => {
-  expect(wallet.canSend(live)).toBe(false);
+it("enables sends in both Live and Demo", () => {
+  expect(wallet.canSend(live)).toBe(true);
   expect(wallet.canSend(mock)).toBe(true);
 });
 
-it("never requests legacy eth_sign or signing/sending methods in WalletConnect while Live is read-only", () => {
+it("requests Live signing methods in WalletConnect while never requesting legacy eth_sign", () => {
   expect(wallet.WALLETCONNECT_METHODS).not.toContain("eth_sign");
-  expect(wallet.WALLETCONNECT_METHODS).toEqual([
-    "eth_accounts",
-    "eth_requestAccounts",
-    "wallet_switchEthereumChain",
-    "wallet_addEthereumChain",
-  ]);
+  expect(wallet.WALLETCONNECT_METHODS).toContain("eth_accounts");
+  expect(wallet.WALLETCONNECT_METHODS).toContain("eth_sendTransaction");
+  expect(wallet.WALLETCONNECT_METHODS).toContain("eth_signTypedData_v4");
+  expect(wallet.WALLETCONNECT_METHODS).toContain("personal_sign");
 });
 
 it("refuses sends whose explicit account does not match the active connected wallet", async () => {

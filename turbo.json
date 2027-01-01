@@ -25,6 +25,7 @@
         "$TURBO_ROOT$/apps/web/src/palette.css",
         "$TURBO_ROOT$/apps/web/src/lib/token-colors.ts",
         "$TURBO_ROOT$/apps/web/src/lib/frame.ts",
+        "$TURBO_ROOT$/apps/web/src/lib/share.ts",
         "$TURBO_ROOT$/apps/web/src/assets/heart.svg"
       ],
       "env": ["SITE_URL", "BASE_PATH"],
