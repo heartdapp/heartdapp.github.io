@@ -31,6 +31,7 @@ export function AddressField({
   label,
   field,
   text,
+  note,
   onText,
   onChainId,
   onScan,
@@ -41,6 +42,8 @@ export function AddressField({
   label: string;
   field: RefObject<HTMLTextAreaElement | null>;
   text: string;
+  /** Optional label shown under a typed or picked address (e.g. a saved wallet name). */
+  note?: string;
   onText: (text: string, chainId?: 1 | 369) => void;
   /** Called when an EIP-681 payment URI specifies a supported `@chainId`. */
   onChainId?: (chainId: 1 | 369) => void;
@@ -135,6 +138,9 @@ export function AddressField({
           )}
           {lookup.address && (
             <span className="address-rows ens-address">{lookup.address}</span>
+          )}
+          {!lookup.pending && !lookup.address && note && (
+            <span className="field-label">{note}</span>
           )}
         </div>
       </div>

@@ -12,7 +12,11 @@ import {
 } from "../lib/bridge";
 import { isPhone } from "../lib/device";
 import { useFormat } from "../lib/format";
-import { parsePaymentTarget } from "../lib/saved-wallets";
+import {
+  parsePaymentTarget,
+  type SavedWallet,
+  useSavedWallets,
+} from "../lib/saved-wallets";
 import { planSend, receiverOf, type SendDraft } from "../lib/send";
 import { tokenInfo } from "../lib/token-info";
 import {
@@ -21,8 +25,11 @@ import {
   type TokenBalance,
   toWhole,
 } from "../lib/transfer";
+import { ShortAddress } from "./address";
+import { AddressAvatar } from "./address-avatar";
 import { AddressField, useAddressText } from "./address-field";
 import { chainName } from "./asset";
+import { CheckIcon, ForwardIcon, WalletsIcon } from "./icons";
 import { TokenLogo } from "./send-card";
 
 /** A token on a chain, to choose for one side. */
@@ -122,6 +129,99 @@ export function SendFromPanel({
   );
 }
 
+/** Watched wallets that can receive this send: excludes self unless bridging to another chain is possible. */
+export function pickableWallets(
+  wallets: readonly SavedWallet[],
+  from: Address,
+  canBridge: boolean,
+): SavedWallet[] {
+  if (canBridge) return [...wallets];
+  const sender = from.toLowerCase();
+  return wallets.filter(({ address }) => address.toLowerCase() !== sender);
+}
+
+/** Updates a send draft after picking a watched wallet, clearing stale targetChain locks and bridging when picking self. */
+export function applyPickedWallet(
+  draft: SendDraft,
+  picked: Address,
+  {
+    from,
+    here,
+    canBridge,
+  }: { from: Address; here: ChainId | undefined; canBridge: boolean },
+): SendDraft {
+  const selfBridge =
+    canBridge &&
+    here !== undefined &&
+    picked.toLowerCase() === from.toLowerCase();
+  return {
+    ...draft,
+    recipient: picked,
+    targetChain: undefined,
+    ...(selfBridge ? { to: otherChain(here) } : {}),
+  };
+}
+
+/** Picks a watched wallet as the recipient of a send or bridge. */
+export function SendWalletsPanel({
+  from,
+  canBridge,
+  selected,
+  onPick,
+}: {
+  from: Address;
+  canBridge: boolean;
+  selected?: Address;
+  onPick: (address: Address) => void;
+}) {
+  const t = useTranslate();
+  const wallets = pickableWallets(useSavedWallets(), from, canBridge);
+
+  if (wallets.length === 0) {
+    return (
+      <div className="wallets-empty">
+        <span className="wallets-empty-icon">
+          <WalletsIcon />
+        </span>
+        {t("noWallets")}
+      </div>
+    );
+  }
+
+  return (
+    <div className="menu">
+      {wallets.map(({ address, name }) => {
+        const chosen =
+          selected !== undefined &&
+          selected.toLowerCase() === address.toLowerCase();
+        return (
+          <button
+            key={address}
+            type="button"
+            className="menu-row saved-wallet"
+            title={address}
+            aria-pressed={chosen}
+            onClick={() => onPick(address)}
+          >
+            <span className="menu-row-icon">
+              <AddressAvatar address={address} />
+            </span>
+            <span className="row-label">
+              {name || <ShortAddress address={address} />}
+            </span>
+            {name && (
+              <span className="menu-row-value">
+                <ShortAddress address={address} />
+              </span>
+            )}
+            {chosen && <CheckIcon />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Chooses who gets it and on which chain. Another chain sends it over the bridge. */
 export function SendToPanel({
   from,
@@ -129,6 +229,7 @@ export function SendToPanel({
   draft,
   onDraft,
   onScan,
+  onWallets,
   onDone,
 }: {
   from: Address;
@@ -136,10 +237,12 @@ export function SendToPanel({
   draft: SendDraft;
   onDraft: (draft: SendDraft) => void;
   onScan: () => void;
+  onWallets?: () => void;
   onDone: () => void;
 }) {
   const t = useTranslate();
   const fmt = useFormat();
+  const savedWallets = useSavedWallets();
   const field = useRef<HTMLTextAreaElement>(null);
   const appliedRecipient = useRef<string | undefined>(undefined);
   const [refused, setRefused] = useState<{ for: string; key: MessageKey }>();
@@ -152,6 +255,12 @@ export function SendToPanel({
     here !== undefined && symbol !== undefined
       ? routeFrom(here, symbol)
       : undefined;
+  const pickable = pickableWallets(savedWallets, from, !!route);
+  const savedName = address
+    ? savedWallets.find(
+        (one) => one.address.toLowerCase() === address.toLowerCase(),
+      )?.name
+    : undefined;
   const targetChain =
     draft.targetChain ?? parsePaymentTarget(draft.recipient)?.chainId;
   const recipientKey = `${draft.recipient}|${targetChain ?? ""}`;
@@ -222,6 +331,7 @@ export function SendToPanel({
         label={t("address")}
         field={field}
         text={draft.recipient}
+        note={savedName || undefined}
         onText={(recipient, chainId) => {
           const nextChain = chainId ?? parsePaymentTarget(recipient)?.chainId;
           const nextReachable =
@@ -241,6 +351,18 @@ export function SendToPanel({
         autoCorrect={!isPhone()}
         error={lookup.problem ?? chainMismatchError ?? refusedError}
       />
+      {onWallets && pickable.length > 0 && (
+        <button type="button" className="menu-row" onClick={onWallets}>
+          <span className="menu-row-icon">
+            <WalletsIcon />
+          </span>
+          <span className="row-label">{t("wallets")}</span>
+          <span className="menu-row-value">{fmt.integer(pickable.length)}</span>
+          <span className="icon-directional">
+            <ForwardIcon />
+          </span>
+        </button>
+      )}
       <ul className="send-options" aria-label={t("network")}>
         <ChainOption
           chainId={here}
