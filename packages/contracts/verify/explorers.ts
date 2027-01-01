@@ -10,16 +10,27 @@ export type VerifiedSource = {
 } | null;
 
 export interface Lookup {
-  explorer: "Etherscan" | "Sourcify" | "PulseChain explorer";
+  explorer: "Etherscan" | "Sourcify" | "Routescan" | "PulseChain explorer";
   source: VerifiedSource;
+  /** Set when another fallback explorer also answered cleanly with no source. */
+  alsoChecked?: "Sourcify";
 }
 
-/** The answer format of Etherscan, which the PulseChain explorer copies. */
+/** Shared per-run state so an hourly/daily Etherscan quota cap fails fast across contracts. */
+export interface ExplorerState {
+  etherscanCapped?: boolean;
+}
+
+/** Thrown when an explorer reports an hourly or daily quota cap that retrying cannot clear. */
+export class RateLimitCapError extends Error {}
+
+/** The answer format of Etherscan, which Routescan and the PulseChain explorer copy. */
 interface SourceResponse {
   status?: string;
   message?: string;
   /** Set by Etherscan's keyless endpoint when a request fails. */
   error?: string;
+  details?: { rateLimitScope?: string; bodySnippet?: string };
   result?: { ABI?: string; ContractName?: string }[] | string;
 }
 
@@ -31,7 +42,7 @@ interface SourcifyResponse {
 
 const TIMEOUT_MS = 15_000;
 /** How much longer to ask once the explorers' own time is up. Shared by all contracts, so an outage ends soon. */
-export const FALLBACK_BUDGET_MS = 20_000;
+export const FALLBACK_BUDGET_MS = 45_000;
 /** Maximum allowed explorer HTTP response body size (10 MB). */
 export const MAX_EXPLORER_BYTES = 10 * 1024 * 1024;
 const NOT_VERIFIED = "Contract source code not verified";
@@ -206,9 +217,18 @@ export function parseSource(response: SourceResponse): VerifiedSource {
   if (typeof response !== "object" || response === null) {
     throw new Error("unexpected answer");
   }
-  const { status, message, error, result } = response;
+  const { status, message, error, details, result } = response;
   if (status !== "1" || !Array.isArray(result) || !result[0]) {
     const detail = typeof result === "string" ? result : (error ?? message);
+    const scope = details?.rateLimitScope;
+    const snippet = details?.bodySnippet;
+    if (
+      scope === "hourly" ||
+      scope === "daily" ||
+      (typeof snippet === "string" && /\b(?:hourly|daily)\b/i.test(snippet))
+    ) {
+      throw new RateLimitCapError(detail ?? "rate limit cap exceeded");
+    }
     throw new Error(detail ?? "unexpected answer");
   }
   const first = result[0];
@@ -299,13 +319,19 @@ async function sourcify(address: Address): Promise<VerifiedSource> {
   return parseSourcify(JSON.parse(body) as SourcifyResponse);
 }
 
+async function routescan(address: Address): Promise<VerifiedSource> {
+  const url = `https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api?module=contract&action=getsourcecode&address=${address}`;
+  const body = await readBoundedText(await fetchOk(url), MAX_EXPLORER_BYTES);
+  return parseSource(JSON.parse(body) as SourceResponse);
+}
+
 async function pulsechainExplorer(address: Address): Promise<VerifiedSource> {
   const url = `https://api.scan.pulsechain.com/api?module=contract&action=getsourcecode&address=${address}`;
   const body = await readBoundedText(await fetchOk(url), MAX_EXPLORER_BYTES);
   return parseSource(JSON.parse(body) as SourceResponse);
 }
 
-/** Runs `read` until it answers. Throws its last error once `deadline` has passed. */
+/** Runs `read` until it answers. Throws its last error once `deadline` has passed (or immediately on a quota cap). */
 async function retryUntil<T>(
   deadline: number,
   read: () => Promise<T>,
@@ -314,6 +340,7 @@ async function retryUntil<T>(
     try {
       return await read();
     } catch (error) {
+      if (error instanceof RateLimitCapError) throw error;
       const wait = 500 + Math.random() * 1000;
       if (Date.now() + wait > deadline) throw error;
       await new Promise((resolve) => setTimeout(resolve, wait));
@@ -321,31 +348,76 @@ async function retryUntil<T>(
   }
 }
 
+export interface ExplorerClients {
+  etherscan: (address: Address) => Promise<VerifiedSource>;
+  sourcify: (address: Address) => Promise<VerifiedSource>;
+  routescan: (address: Address) => Promise<VerifiedSource>;
+  pulsechainExplorer: (address: Address) => Promise<VerifiedSource>;
+}
+
+const DEFAULT_CLIENTS: ExplorerClients = {
+  etherscan,
+  sourcify,
+  routescan,
+  pulsechainExplorer,
+};
+
 /**
- * Ethereum uses Etherscan. Everyone without a key shares its limit of 20 calls a second, so when it stays busy
- * past `deadline`, Sourcify answers instead. Etherscan does not cover PulseChain, which has its own explorer.
+ * Ethereum uses Etherscan first. Everyone without a key shares its limit, so when it hits an hourly/daily cap
+ * or stays busy past `deadline`, Sourcify answers next and Routescan fills any Sourcify gaps or outages.
+ * Etherscan does not cover PulseChain, which has its own explorer.
  */
 export async function getVerifiedSource(
   chainId: ChainId,
   address: Address,
   deadline: number,
+  state?: ExplorerState,
+  clients: ExplorerClients = DEFAULT_CLIENTS,
 ): Promise<Lookup> {
   if (chainId === 369) {
     const source = await retryUntil(deadline, () =>
-      pulsechainExplorer(address),
+      clients.pulsechainExplorer(address),
     );
     return { explorer: "PulseChain explorer", source };
   }
-  if (Date.now() < deadline) {
+  if (!state?.etherscanCapped && Date.now() < deadline) {
     try {
-      const source = await retryUntil(deadline, () => etherscan(address));
+      const source = await retryUntil(deadline, () =>
+        clients.etherscan(address),
+      );
       return { explorer: "Etherscan", source };
-    } catch {
-      // Still busy or down, so ask Sourcify.
+    } catch (error) {
+      if (error instanceof RateLimitCapError && state) {
+        state.etherscanCapped = true;
+      }
+      // Still busy, capped, or down, so fall back to Sourcify and Routescan.
     }
   }
-  const source = await retryUntil(deadline + FALLBACK_BUDGET_MS, () =>
-    sourcify(address),
-  );
-  return { explorer: "Sourcify", source };
+  const fallbackDeadline = deadline + FALLBACK_BUDGET_MS;
+  let sourcifyChecked = false;
+  let sourcifyError: unknown;
+  try {
+    const source = await retryUntil(fallbackDeadline, () =>
+      clients.sourcify(address),
+    );
+    if (source) return { explorer: "Sourcify", source };
+    sourcifyChecked = true;
+  } catch (error) {
+    sourcifyError = error;
+  }
+  try {
+    const source = await retryUntil(fallbackDeadline, () =>
+      clients.routescan(address),
+    );
+    return {
+      explorer: "Routescan",
+      source,
+      ...(source === null && sourcifyChecked
+        ? { alsoChecked: "Sourcify" as const }
+        : {}),
+    };
+  } catch (routescanError) {
+    if (sourcifyChecked) return { explorer: "Sourcify", source: null };
+    throw routescanError ?? sourcifyError;
+  }
 }
