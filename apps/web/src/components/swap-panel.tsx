@@ -1,5 +1,6 @@
-import { useState } from "react";
-import type { Address } from "viem";
+import { type QueryClient, QueryClientContext } from "@tanstack/react-query";
+import { useContext, useState } from "react";
+import { type Address, getAddress } from "viem";
 import { useEstimateFeesPerGas } from "wagmi";
 import { useTranslate } from "../i18n";
 import { amountText } from "../lib/amount";
@@ -70,6 +71,64 @@ export function canRepeatSwapAmount({
   return true;
 }
 
+/**
+ * Resolves the freshly rescanned `from` balance and native spendable `max` from `QueryClient`
+ * when repeating a swap via "Again", avoiding stale pre-refresh props in the click closure.
+ */
+export function resolveRepeatSwapTarget({
+  queryClient,
+  account,
+  from,
+  feePerGas,
+  reservedGas,
+}: {
+  queryClient: QueryClient | undefined;
+  account: Address;
+  from: TokenBalance | undefined;
+  feePerGas: bigint | undefined;
+  reservedGas: bigint;
+}): { from: TokenBalance | undefined; max: bigint | undefined } {
+  if (!from) return { from: undefined, max: undefined };
+  let freshFrom: TokenBalance | undefined = from;
+  let freshFee = feePerGas;
+  if (queryClient) {
+    const snapshot = queryClient.getQueryData<ChainSnapshot>([
+      "portfolio",
+      from.chainId,
+      getAddress(account),
+    ]);
+    if (snapshot) {
+      freshFrom = tokensIn([snapshot]).find(
+        (one) => one.chainId === from.chainId && one.symbol === from.symbol,
+      );
+    }
+    if (freshFrom && !freshFrom.token) {
+      const feeEntry = queryClient
+        .getQueriesData<{ maxFeePerGas?: bigint }>({
+          queryKey: ["estimateFeesPerGas"],
+        })
+        .find(([key, data]) => {
+          const opts = key[1] as { chainId?: number } | undefined;
+          return (
+            opts?.chainId === freshFrom?.chainId &&
+            typeof data?.maxFeePerGas === "bigint"
+          );
+        });
+      if (feeEntry?.[1]?.maxFeePerGas !== undefined) {
+        freshFee = feeEntry[1].maxFeePerGas;
+      }
+    }
+  }
+  const max = freshFrom
+    ? !freshFrom.token
+      ? freshFee !== undefined
+        ? freshFrom.balance - reservedGas * freshFee
+        : undefined
+      : freshFrom.balance
+    : undefined;
+  return { from: freshFrom, max };
+}
+
 /** Swaps one token for another on the same chain, from the connected wallet. */
 export function SwapPanel({
   account,
@@ -95,6 +154,7 @@ export function SwapPanel({
 }) {
   const t = useTranslate();
   const fmt = useFormat();
+  const queryClient = useContext(QueryClientContext);
   const [step, setStep] = useState<SwapStep>();
   const { mutate, isPending, isSuccess, error, sent, reset } = useTransaction(
     (config, request: SwapRequest, signal) =>
@@ -148,12 +208,20 @@ export function SwapPanel({
       <TransactionStatus
         chainId={quote.chainId}
         hash={sent.hash}
+        blockNumber={sent.blockNumber}
         isSuccess={isSuccess}
         error={error}
         done={t("swapped")}
         onAgain={() => {
           setStep(undefined);
-          if (!canRepeatSwapAmount({ from, value, max })) amount.clear();
+          const fresh = resolveRepeatSwapTarget({
+            queryClient,
+            account,
+            from,
+            feePerGas,
+            reservedGas: RESERVED_GAS,
+          });
+          if (!canRepeatSwapAmount({ ...fresh, value })) amount.clear();
           reset();
         }}
         onDone={onDone}

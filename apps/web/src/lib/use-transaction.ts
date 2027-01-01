@@ -3,7 +3,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Hash } from "viem";
 import { type Config, useConfig } from "wagmi";
 import { rescanAfterTransaction } from "./rescan";
-import { type ChainId, confirmTransaction } from "./transfer";
+import {
+  type ChainId,
+  type ConfirmedTransaction,
+  confirmTransaction,
+} from "./transfer";
 import { checkCanSend } from "./wallet";
 
 /** Reactive in-flight wallet prompt count per config, preventing duplicate prompts across drawer close/reopen. */
@@ -63,6 +67,7 @@ export async function executeTransaction<Request extends { chainId: ChainId }>({
   sendSignal,
   onSendDone,
   onHash,
+  onConfirmed,
 }: {
   config: Config;
   queryClient: ReturnType<typeof useQueryClient>;
@@ -75,6 +80,7 @@ export async function executeTransaction<Request extends { chainId: ChainId }>({
   sendSignal: AbortSignal;
   onSendDone?: () => void;
   onHash: (hash: Hash, replaced?: Hash) => void;
+  onConfirmed?: (confirmed: ConfirmedTransaction) => void;
 }): Promise<void> {
   let confirmedBlock: bigint | undefined;
   let rescanned = false;
@@ -100,6 +106,7 @@ export async function executeTransaction<Request extends { chainId: ChainId }>({
       },
     );
     confirmedBlock = confirmed.blockNumber;
+    onConfirmed?.(confirmed);
     // Re-scan chain state at or above the confirmed block before marking the tx complete,
     // so balances, stakes, attached mintables, and bridge state reflect authoritative chain data.
     rescanned = true;
@@ -132,7 +139,11 @@ export function useTransaction<Request extends { chainId: ChainId }>(
   const config = useConfig();
   const queryClient = useQueryClient();
   const walletBusy = useWalletSending(config);
-  const [sent, setSent] = useState<{ request: Request; hash: Hash }>();
+  const [sent, setSent] = useState<{
+    request: Request;
+    hash: Hash;
+    blockNumber?: bigint;
+  }>();
   const inFlightRef = useRef(false);
   const runIdRef = useRef(0);
   const sendAbortRef = useRef<AbortController | undefined>(undefined);
@@ -175,6 +186,13 @@ export function useTransaction<Request extends { chainId: ChainId }>(
             if (runId === runIdRef.current) {
               setSent({ request, hash });
               onSent?.(request, hash, replaced);
+            }
+          },
+          onConfirmed: ({ blockNumber }) => {
+            if (runId === runIdRef.current && blockNumber !== undefined) {
+              setSent((current) =>
+                current ? { ...current, blockNumber } : current,
+              );
             }
           },
         });

@@ -28,8 +28,9 @@ export function useSwapQuote(
     gcTime: 0,
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: true,
-    // The last price stays while the next one loads, unless it was for something else.
+    // The last price stays while typing the next amount, never across a paused/completed swap.
     placeholderData: (last) =>
+      !isPaused &&
       last?.chainId === from?.chainId &&
       last?.from.symbol === from?.symbol &&
       last?.to.symbol === to?.symbol
