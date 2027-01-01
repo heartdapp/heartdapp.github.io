@@ -328,6 +328,7 @@ export const en = {
     "{wrapped} is {symbol} as a token, and always worth the same. You can change it back at any time.",
   wrapped: "Wrapped",
   viewTransaction: "View transaction",
+  again: "Again",
   done: "Done",
 } as const;
 

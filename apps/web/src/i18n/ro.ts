@@ -342,5 +342,6 @@ export const ro: Messages = {
     "{wrapped} este {symbol} sub formă de token și valorează întotdeauna la fel. Îl poți schimba înapoi oricând.",
   wrapped: "Împachetat",
   viewTransaction: "Vezi tranzacția",
+  again: "Din nou",
   done: "Gata",
 };

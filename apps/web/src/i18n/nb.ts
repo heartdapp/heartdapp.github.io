@@ -337,5 +337,6 @@ export const nb: Messages = {
     "{wrapped} er {symbol} som en token, og alltid verdt det samme. Du kan bytte den tilbake når som helst.",
   wrapped: "Pakket inn",
   viewTransaction: "Vis transaksjon",
+  again: "Igjen",
   done: "Ferdig",
 };

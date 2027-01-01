@@ -251,6 +251,30 @@ describe("formatNumberParts", () => {
     );
   });
 
+  it("formats >15-digit numeric strings losslessly without IEEE-754 float64 rounding", () => {
+    const a = formatNumberParts("1742383328093733.1", "en-US", {
+      maximumFractionDigits: 8,
+      minimumFractionDigits: 1,
+    });
+    const b = formatNumberParts("1742383328093733.3", "en-US", {
+      maximumFractionDigits: 8,
+      minimumFractionDigits: 1,
+    });
+    expect(a.text).toBe("1,742,383,328,093,733.1");
+    expect(b.text).toBe("1,742,383,328,093,733.3");
+    expect(resolveTrend(undefined, "100", "250")).toBe(1);
+    expect(resolveTrend(undefined, "250", "100")).toBe(-1);
+
+    const html = renderToStaticMarkup(
+      createElement(NumberFlow, {
+        value: "1742383328093733.1",
+        locales: "en-US",
+        format: { maximumFractionDigits: 8, minimumFractionDigits: 1 },
+      }),
+    );
+    expect(html).toContain("1,742,383,328,093,733.1");
+  });
+
   it("caches Intl.NumberFormat instances canonically and enforces bounded cache eviction", () => {
     const first = getCachedFormatter("en-US", {
       style: "currency",

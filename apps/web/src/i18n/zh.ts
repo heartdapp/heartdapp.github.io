@@ -304,5 +304,6 @@ export const zh: Messages = {
   wrapNote: "{wrapped} 是代币形式的 {symbol}，价值始终相同。您可以随时换回。",
   wrapped: "已包装",
   viewTransaction: "查看交易",
+  again: "再来一次",
   done: "完成",
 };

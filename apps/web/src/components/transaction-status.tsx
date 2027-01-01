@@ -14,6 +14,7 @@ export function TransactionStatus({
   error,
   done,
   children,
+  onAgain,
   onDone,
 }: {
   chainId: ChainId;
@@ -24,6 +25,8 @@ export function TransactionStatus({
   done: string;
   /** What was sent. */
   children: ReactNode;
+  /** Returns to the form to do another once this one has succeeded. */
+  onAgain?: () => void;
   onDone: () => void;
 }) {
   const t = useTranslate();
@@ -63,6 +66,11 @@ export function TransactionStatus({
             {t("viewTransaction")}
           </a>
         )
+      )}
+      {isSuccess && onAgain && (
+        <button type="button" className="wallet-action" onClick={onAgain}>
+          {t("again")}
+        </button>
       )}
       <button type="button" className="wallet-action" onClick={onDone}>
         {t("done")}

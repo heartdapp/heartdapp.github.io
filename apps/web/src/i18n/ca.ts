@@ -341,5 +341,6 @@ export const ca: Messages = {
     "{wrapped} és {symbol} en forma de token, i sempre val el mateix. El pots tornar a canviar en qualsevol moment.",
   wrapped: "Embolcallat",
   viewTransaction: "Mostra la transacció",
+  again: "De nou",
   done: "Fet",
 };

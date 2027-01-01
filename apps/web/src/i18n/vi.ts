@@ -333,5 +333,6 @@ export const vi: Messages = {
     "{wrapped} là {symbol} dưới dạng token và luôn có giá trị ngang bằng. Bạn có thể đổi lại bất cứ lúc nào.",
   wrapped: "Đã bọc",
   viewTransaction: "Xem giao dịch",
+  again: "Lần nữa",
   done: "Xong",
 };

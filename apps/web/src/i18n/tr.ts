@@ -338,5 +338,6 @@ export const tr: Messages = {
     "{wrapped}, {symbol} varlığının token halidir ve her zaman aynı değerdedir. İstediğiniz zaman geri çevirebilirsiniz.",
   wrapped: "Paketlendi",
   viewTransaction: "İşlemi görüntüle",
+  again: "Tekrar",
   done: "Bitti",
 };

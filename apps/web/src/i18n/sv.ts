@@ -340,5 +340,6 @@ export const sv: Messages = {
     "{wrapped} är {symbol} som en token och har alltid samma värde. Du kan byta tillbaka när som helst.",
   wrapped: "Inpackat",
   viewTransaction: "Visa transaktion",
+  again: "Igen",
   done: "Klar",
 };

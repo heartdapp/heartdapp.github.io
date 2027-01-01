@@ -341,5 +341,6 @@ export const ms: Messages = {
     "{wrapped} ialah {symbol} dalam bentuk token, dan nilainya sentiasa sama. Anda boleh menukarnya semula pada bila-bila masa.",
   wrapped: "Dibalut",
   viewTransaction: "Lihat transaksi",
+  again: "Sekali lagi",
   done: "Selesai",
 };

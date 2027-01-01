@@ -342,5 +342,6 @@ export const fi: Messages = {
     "{wrapped} on {symbol} token-muodossa, ja sen arvo on aina sama. Voit vaihtaa sen takaisin milloin tahansa.",
   wrapped: "Kääritty",
   viewTransaction: "Näytä tapahtuma",
+  again: "Uudelleen",
   done: "Valmis",
 };

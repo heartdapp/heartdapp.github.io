@@ -332,5 +332,6 @@ export const da: Messages = {
     "{wrapped} er {symbol} som en token og har altid samme værdi. Du kan altid veksle tilbage.",
   wrapped: "Wrapped",
   viewTransaction: "Vis transaktion",
+  again: "Igen",
   done: "Færdig",
 };

@@ -1,5 +1,5 @@
 import NumberFlow from "@heartdapp/number-flow";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatSlippage, numberLocale, percentAffixes } from "../lib/format";
 import { language, slippage } from "../lib/settings";
 import {
@@ -36,6 +36,7 @@ export function SlippagePanel() {
   const chosen = language.use();
   const locale = numberLocale(chosen);
   const { before, after, decimal } = percentAffixes(chosen);
+  const outputRef = useRef<HTMLOutputElement>(null);
   // Differs from the saved value only while typing, as in "1." or "1.0".
   const [draft, setDraft] = useState({ base: saved, typed: saved });
   const typed = resolveTypedSlippage(draft, saved);
@@ -52,6 +53,30 @@ export function SlippagePanel() {
     if (committed.save !== undefined) slippage.set(committed.save);
   };
 
+  // Allow desktop keyboard typing when the touch keypad is hidden.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (outputRef.current?.closest("[inert]")) return;
+      if (document.activeElement?.matches("input, textarea")) return;
+      const key =
+        event.key === "Backspace"
+          ? "delete"
+          : event.key === ","
+            ? "."
+            : /^[\d.]$/.test(event.key)
+              ? event.key
+              : undefined;
+      if (!key) return;
+      event.preventDefault();
+      const committed = commitSlippage(pressKey(typed, key), saved);
+      setDraft({ base: committed.base, typed: committed.typed });
+      if (committed.save !== undefined) slippage.set(committed.save);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [typed, saved]);
+
   return (
     <>
       <div className="presets">
@@ -66,7 +91,7 @@ export function SlippagePanel() {
           </button>
         ))}
       </div>
-      <output className="slippage-value">
+      <output ref={outputRef} className="slippage-value">
         <NumberFlow
           value={Number(typed)}
           locales={locale}

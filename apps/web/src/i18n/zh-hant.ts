@@ -308,5 +308,6 @@ export const zhHant: Messages = {
   wrapNote: "{wrapped} 是代幣形式的 {symbol}，價值始終相同，你可以隨時換回。",
   wrapped: "已包裝",
   viewTransaction: "查看交易",
+  again: "再一次",
   done: "完成",
 };

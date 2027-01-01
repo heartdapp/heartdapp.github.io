@@ -350,5 +350,6 @@ export const de: Messages = {
     "{wrapped} ist {symbol} als Token und immer gleich viel wert. Du kannst es jederzeit zurücktauschen.",
   wrapped: "Verpackt",
   viewTransaction: "Transaktion ansehen",
+  again: "Erneut",
   done: "Fertig",
 };

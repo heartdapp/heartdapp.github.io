@@ -321,5 +321,6 @@ export const he: Messages = {
     "{wrapped} הוא {symbol} בצורת אסימון, ותמיד שווה אותו דבר. אפשר להחזיר אותו בכל עת.",
   wrapped: "נעטף",
   viewTransaction: "צפייה בעסקה",
+  again: "שוב",
   done: "סיום",
 };

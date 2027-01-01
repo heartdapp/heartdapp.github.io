@@ -100,6 +100,10 @@ export function useAmount(
         value,
         text,
         onText: (typed: string) => {
+          if (typed === "" && effectiveAmount.exact !== undefined) {
+            change(NO_AMOUNT);
+            return;
+          }
           const next = typeAmount(text, typed, units);
           if (next !== text) change({ text: next }, nextUnit(next));
         },

@@ -329,5 +329,6 @@ export const ko: Messages = {
     "{wrapped}은(는) 토큰 형태의 {symbol}이며 가치가 항상 같습니다. 언제든지 다시 바꿀 수 있습니다.",
   wrapped: "랩핑됨",
   viewTransaction: "거래 보기",
+  again: "다시 하기",
   done: "완료",
 };
