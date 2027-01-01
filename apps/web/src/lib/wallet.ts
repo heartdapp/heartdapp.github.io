@@ -109,6 +109,23 @@ function isRevertedStatus(status: unknown): boolean {
   return status === "0x0" || status === 0 || status === "reverted";
 }
 
+function parseReceiptBlockNumber(value: unknown): bigint | undefined {
+  if (typeof value === "bigint") return value >= 0n ? value : undefined;
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0
+      ? BigInt(value)
+      : undefined;
+  }
+  if (typeof value === "string" && /^0x[0-9a-f]+$/i.test(value)) {
+    try {
+      return BigInt(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Resolves a Safe App's off-chain `safeTxHash` to its on-chain execution receipt via the Safe connector's
  * provider, notifying `onHash` once the on-chain transaction hash is known.
@@ -127,7 +144,7 @@ export async function waitForSafeTransaction(
     signal?: AbortSignal;
     pollMs?: number;
   },
-): Promise<void> {
+): Promise<{ blockNumber?: bigint }> {
   signal?.throwIfAborted();
   const connector = wagmi.getConnection(config)?.connector;
   const provider = (await connector?.getProvider?.()) as
@@ -151,6 +168,7 @@ export async function waitForSafeTransaction(
               status?: number;
               receipts?: Array<{
                 transactionHash?: string;
+                blockNumber?: unknown;
                 status?: unknown;
               }>;
             }
@@ -170,7 +188,9 @@ export async function waitForSafeTransaction(
             if (isRevertedStatus(receipt.status)) {
               throw new Error("Transaction reverted");
             }
-            return;
+            return {
+              blockNumber: parseReceiptBlockNumber(receipt.blockNumber),
+            };
           }
         }
       } catch (error) {
@@ -188,7 +208,10 @@ export async function waitForSafeTransaction(
       const receipt = (await provider.request({
         method: "eth_getTransactionReceipt",
         params: [safeTxHash],
-      })) as { transactionHash?: string; status?: unknown } | null | undefined;
+      })) as
+        | { transactionHash?: string; blockNumber?: unknown; status?: unknown }
+        | null
+        | undefined;
       if (receipt && typeof receipt === "object") {
         let onChainHash =
           typeof receipt.transactionHash === "string" &&
@@ -219,7 +242,9 @@ export async function waitForSafeTransaction(
         if (isRevertedStatus(receipt.status)) {
           throw new Error("Transaction reverted");
         }
-        return;
+        return {
+          blockNumber: parseReceiptBlockNumber(receipt.blockNumber),
+        };
       }
     }
 

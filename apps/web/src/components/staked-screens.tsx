@@ -271,7 +271,9 @@ export function StakedScreens({
               how={action}
               own={panel.own}
               priceOf={priceOf}
-              onDone={() => done(action === "sell")}
+              onDone={(completed) =>
+                done(Boolean(completed) && action === "sell")
+              }
             />
           )
         );

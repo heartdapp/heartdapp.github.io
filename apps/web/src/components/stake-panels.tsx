@@ -728,8 +728,9 @@ export function EndPanel({
         error={error}
         done={t("stakeFinished")}
         onDone={() => {
+          const endedFully = isSuccess && isFullEnd;
           reset();
-          onDone(isFullEnd);
+          onDone(endedFully);
         }}
       >
         <span className="sent-detail">{returned.map(tokens).join(" + ")}</span>

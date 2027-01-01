@@ -66,18 +66,8 @@ function ActionList({
   const tokens = useTokens();
   const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
     useStakeAction(readOnly ? undefined : (sender ?? account));
-  // Kept as it was pressed, because its row is gone once it is done.
+  // Kept as it was pressed, because its row is gone once the chain rescan completes.
   const [pressed, setPressed] = useState<ActionRow>();
-  // Keeps just-submitted rows hidden until the stakes query refetches and drops them.
-  const [submitted, setSubmitted] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const rowKeys = new Set(rows.map((row) => row.key));
-  const activeSubmitted = [...submitted].filter((key) => rowKeys.has(key));
-  if (activeSubmitted.length !== submitted.size) {
-    setSubmitted(new Set(activeSubmitted));
-  }
-  const visibleRows = rows.filter((row) => !submitted.has(row.key));
 
   if (sent && pressed) {
     return (
@@ -88,9 +78,6 @@ function ActionList({
         error={error}
         done={t(pressed.done)}
         onDone={() => {
-          if (!error) {
-            setSubmitted((prev) => new Set(prev).add(pressed.key));
-          }
           setPressed(undefined);
           reset();
           onDone?.();
@@ -100,31 +87,27 @@ function ActionList({
       </TransactionStatus>
     );
   }
-  if (visibleRows.length === 0)
-    return <p className="drawer-note">{t(empty)}</p>;
+  if (rows.length === 0) return <p className="drawer-note">{t(empty)}</p>;
 
   return (
     <>
       {header?.(isPending)}
       <p className="pairing-hint">{hint}</p>
-      {isPending && !pressed && visibleRows.length > 1 && (
+      {isPending && !pressed && rows.length > 1 && (
         <p className="pairing-hint pending-hint" aria-live="polite">
           <Spinner />
           {waitingFor()}
         </p>
       )}
       <ActionError error={error} />
-      {[...new Set(visibleRows.map(({ action }) => action.chainId))].map(
-        (chainId) => (
-          <GasNote key={chainId} chainId={chainId} own={own} />
-        ),
-      )}
+      {[...new Set(rows.map(({ action }) => action.chainId))].map((chainId) => (
+        <GasNote key={chainId} chainId={chainId} own={own} />
+      ))}
       <ul className="stakes">
-        {visibleRows.map((row) => {
+        {rows.map((row) => {
           const isRowPending =
             isPending &&
-            (pressed?.key === row.key ||
-              (!pressed && visibleRows.length === 1));
+            (pressed?.key === row.key || (!pressed && rows.length === 1));
           return (
             <li key={row.key}>
               <button

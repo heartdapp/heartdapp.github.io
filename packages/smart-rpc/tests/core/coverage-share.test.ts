@@ -23,6 +23,7 @@ function fakePool() {
     probe: vi.fn(async () => undefined),
     warmup: vi.fn(async (_options?: { maxEndpoints?: number }) => undefined),
     observeHead: vi.fn((_head: { number: number; hash?: string; parentHash?: string }) => undefined),
+    invalidateCache: vi.fn((_options?: { minBlock?: number }) => undefined),
     close: vi.fn<() => void>(),
     snapshot: vi.fn((_method?: string, _priority?: "low" | "normal" | "high") => SNAPSHOT),
     priority: vi.fn(() => "normal" as const),

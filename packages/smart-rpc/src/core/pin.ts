@@ -212,6 +212,7 @@ export class LatestPin {
   /** Method whose local answer is the pinned block. EVM transports pass `eth_blockNumber`. */
   readonly #probeMethod: string;
   #served = -1;
+  #minBlock = -1;
 
   constructor(config: PinConfig, source: PinSource, probeMethod = "eth_blockNumber") {
     this.#config = config;
@@ -219,8 +220,16 @@ export class LatestPin {
     this.#probeMethod = probeMethod;
   }
 
-  /** Forget the previous monotonic answer after an observed chain reorganization. */
-  reset(): void { this.#served = 0; }
+  /** Forget the previous monotonic answer and write floor after an observed chain reorganization. */
+  reset(): void {
+    this.#served = 0;
+    this.#minBlock = -1;
+  }
+
+  /** Require pinned `"latest"` reads to stay at or above `block` (e.g. after a confirmed write). */
+  require(block: number): void {
+    if (block > this.#minBlock) this.#minBlock = block;
+  }
 
   /** True when the probe method is answered locally. */
   get answersBlockNumber(): boolean {
@@ -246,13 +255,19 @@ export class LatestPin {
     };
     this.#source.forEachHead(Number.POSITIVE_INFINITY, accept);
     if (!fresh || top < 0) return null;
+    if (this.#minBlock >= 0 && top < this.#minBlock) return null;
     const cutoff = top - this.#source.maxLag;
     let floor = top;
     for (let i = 0; i < heads.length; i += 1) {
       const head = heads[i]!;
       if (head >= cutoff && head < floor) floor = head;
     }
-    const block = options.top === true ? top : this.#served > floor && this.#served <= top ? this.#served : floor;
+    const raised = Math.max(
+      floor,
+      this.#served <= top ? this.#served : -1,
+      this.#minBlock <= top ? this.#minBlock : -1,
+    );
+    const block = options.top === true ? top : raised;
     const holders = new Set<string>();
     for (let i = 0; i < heads.length; i += 1) if (heads[i]! >= block) holders.add(ids[i]!);
     return { block, holders };

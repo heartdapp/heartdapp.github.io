@@ -67,6 +67,7 @@ export { defaultScoreConfig } from "./core/score.js";
 export { createPoolScope } from "./core/share.js";
 export type {
   ChainPolicy,
+  InvalidateCacheOptions,
   ObservedHead,
   PoolMode,
   PoolOptions,

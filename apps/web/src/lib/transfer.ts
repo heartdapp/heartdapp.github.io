@@ -218,23 +218,27 @@ function raceWithAbort<T>(
   });
 }
 
+export interface ConfirmedTransaction {
+  /** Block number containing the confirmed receipt, when reported by the provider. */
+  blockNumber?: bigint;
+}
+
 /** Waits until a transaction is in a block. Throws if it failed there, or something else took its place. */
 export async function confirmTransaction(
   config: Config,
   { chainId, hash }: { chainId: ChainId; hash: Hash },
   onHash: (hash: Hash) => void,
   options: { timeout?: number; signal?: AbortSignal } = {},
-) {
+): Promise<ConfirmedTransaction> {
   const { timeout = CONFIRM_TIMEOUT_MS, signal } = options;
   signal?.throwIfAborted();
   if (isSafeConnector(config)) {
-    await whileRunning(config, () =>
+    return whileRunning(config, () =>
       waitForSafeTransaction(config, hash, { onHash, timeout, signal }),
     );
-    return;
   }
   let replaced = false;
-  await whileRunning(config, () => {
+  const receipt = await whileRunning(config, () => {
     const wait = waitForTransactionReceipt(config, {
       chainId,
       hash,
@@ -252,4 +256,10 @@ export async function confirmTransaction(
     return signal ? raceWithAbort(Promise.resolve(wait), signal) : wait;
   });
   if (replaced) throw new Error("Transaction replaced");
+  return {
+    blockNumber:
+      typeof receipt?.blockNumber === "bigint"
+        ? receipt.blockNumber
+        : undefined,
+  };
 }

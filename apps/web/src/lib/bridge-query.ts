@@ -16,11 +16,13 @@ import {
   type BridgeTransfer,
   isOpen,
   isStranded,
+  otherChain,
   readBridgeHistory,
   readBridgeStatus,
   readBridgeTerms,
   readSettled,
 } from "./bridge";
+import { rescanAfterTransaction } from "./rescan";
 import { parseAddress } from "./saved-wallets";
 import { setting } from "./settings";
 import { portfolioChains } from "./snapshot";
@@ -177,9 +179,12 @@ function useStatusQuery() {
       queryFn: async (): Promise<BridgeStatus> => {
         const before = queryClient.getQueryData<BridgeStatus>(queryKey);
         const status = await readBridgeStatus(config, transfer);
-        // It just arrived, so it is in a balance now.
-        if (before && !isSettled(before) && isSettled(status))
-          queryClient.invalidateQueries({ queryKey: ["portfolio"] });
+        // It just arrived (or failed terminally), so flush RPC caches and re-scan destination state.
+        if (before && !isSettled(before) && isSettled(status)) {
+          void rescanAfterTransaction(config, queryClient, {
+            chainId: otherChain(transfer.from),
+          }).catch(() => {});
+        }
         return status;
       },
       refetchInterval: ({ state: { data, error } }) => {
