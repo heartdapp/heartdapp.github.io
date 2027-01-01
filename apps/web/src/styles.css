@@ -203,6 +203,7 @@ a.wallet-action {
 .wallet-row,
 .wallet-action {
   --press: 0.985;
+  box-sizing: border-box;
   width: 100%;
 }
 .wallet-action {
@@ -215,8 +216,6 @@ a.wallet-action {
   font-weight: 500;
 }
 a.wallet-action {
-  display: grid;
-  place-items: center;
   text-decoration: none;
 }
 .drawer :is(button:enabled, a[href]):active {
