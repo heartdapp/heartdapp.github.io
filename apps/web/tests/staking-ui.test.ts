@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Address } from "viem";
+import {
+  type Address,
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
+} from "viem";
 import { describe, expect, it } from "vitest";
 import { WagmiContext } from "wagmi";
 import { bridgedOrigin, useTokenPlace } from "../src/components/asset";
@@ -36,6 +41,7 @@ import {
   stakeTokenDecimals,
 } from "../src/components/stake-panels";
 import { dayFormat } from "../src/lib/format";
+import { isContractRevert } from "../src/lib/stake-query";
 import {
   type ChainStaking,
   type HsiStake,
@@ -825,5 +831,37 @@ describe("StakeDetail, LoanDeadline, HsiPanel, EndPanel, and MintPanels (M35b, M
     );
     expect(rewardsHtml).toContain("111 BASE");
     expect(rewardsHtml).toContain("222 TEAM");
+  });
+
+  it("styles read-only stake previews with data-readonly instead of broken :disabled on div, and skips retrying contract reverts", () => {
+    const stakesCss = readFileSync(
+      new URL("../src/components/stakes.css", import.meta.url),
+      "utf8",
+    );
+    const stakedScreensTsx = readFileSync(
+      new URL("../src/components/staked-screens.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(stakesCss).not.toContain(".stake-preview:disabled");
+    expect(stakesCss).toContain(
+      ".stake-preview[data-readonly] button:disabled",
+    );
+    expect(stakesCss).toContain(
+      ".stake-preview[data-readonly] .stake-choice:disabled",
+    );
+    expect(stakedScreensTsx).toContain("data-readonly={readOnly || undefined}");
+
+    const revertCause = new ContractFunctionRevertedError({
+      abi: [],
+      data: "0x",
+      functionName: "mintNative",
+    });
+    const execErr = new ContractFunctionExecutionError(revertCause, {
+      abi: [],
+      functionName: "mintNative",
+    });
+    expect(isContractRevert(revertCause)).toBe(true);
+    expect(isContractRevert(execErr)).toBe(true);
+    expect(isContractRevert(new Error("RPC timeout"))).toBe(false);
   });
 });

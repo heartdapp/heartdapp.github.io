@@ -26,12 +26,17 @@ async function loadBlocklist(): Promise<ReadonlySet<string>> {
   }
 }
 
+const BROWSER_ORIGIN = "https://heartdapp.github.io";
+
 /** Register the live audit of one chain, with one test per default endpoint. */
 export function auditLive(chain: AuditedChain): void {
   describe(`${chain.name} RPC security audit`, () => {
     let report: AuditReport;
     beforeAll(async () => {
-      report = await auditChain(chain, { blocklist: await loadBlocklist() });
+      report = await auditChain(chain, {
+        blocklist: await loadBlocklist(),
+        corsOrigin: BROWSER_ORIGIN,
+      });
     }, 240_000);
 
     test("enough endpoints answered to check them against each other", () => {

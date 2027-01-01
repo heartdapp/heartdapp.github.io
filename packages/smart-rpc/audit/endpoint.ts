@@ -13,6 +13,8 @@ export interface AuditOptions {
   readonly lookup?: (host: string) => Promise<readonly LookupAddress[]>;
   /** Milliseconds before the first retry; the second waits twice as long. Default: 1000. */
   readonly retryDelay?: number;
+  /** When set, verifies browser CORS preflight (`OPTIONS`) and `POST` headers allow this origin. */
+  readonly corsOrigin?: string;
 }
 
 type Reply = { readonly result: unknown } | { readonly error: string };
@@ -86,25 +88,28 @@ function hasDisallowedControl(value: string): boolean {
 }
 
 /**
- * Send one HTTPS POST pinned to pre-validated IP addresses so DNS rebinding
+ * Send one HTTPS request pinned to pre-validated IP addresses so DNS rebinding
  * between `checkAddress()` and the TCP connection cannot reach a private IP.
  */
-function pinnedHttpsPost(
+function pinnedHttpsRequest(
   url: string,
-  payload: string,
+  method: "POST" | "OPTIONS",
+  extraHeaders: Readonly<Record<string, string>>,
+  payload: string | undefined,
   addresses: readonly LookupAddress[],
   signal: AbortSignal,
 ): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     const parsed = new URL(url);
+    const headers: Record<string, string> = { ...extraHeaders };
+    if (payload !== undefined) {
+      headers["content-length"] = String(Buffer.byteLength(payload));
+    }
     const req = https.request(
       parsed,
       {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": String(Buffer.byteLength(payload)),
-        },
+        method,
+        headers,
         signal,
         lookup: (_host, opts, callback) => {
           if (typeof opts === "object" && opts !== null && opts.all === true) {
@@ -135,7 +140,11 @@ function pinnedHttpsPost(
             headers.set(key, value);
           }
         }
-        if (NULL_BODY_STATUSES.has(status) || (status >= 300 && status < 400)) {
+        if (
+          method === "OPTIONS" ||
+          NULL_BODY_STATUSES.has(status) ||
+          (status >= 300 && status < 400)
+        ) {
           res.resume();
           resolve(new Response(null, { status, headers }));
           return;
@@ -145,8 +154,27 @@ function pinnedHttpsPost(
       },
     );
     req.on("error", reject);
-    req.end(payload);
+    if (payload !== undefined) {
+      req.end(payload);
+    } else {
+      req.end();
+    }
   });
+}
+
+function headerIncludesToken(value: string | null, token: string): boolean {
+  if (!value) return false;
+  const wanted = token.toLowerCase();
+  return value
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .some((part) => part === "*" || part === wanted);
+}
+
+function originAllowed(header: string | null, origin: string): boolean {
+  if (!header) return false;
+  const trimmed = header.trim();
+  return trimmed === "*" || trimmed === origin;
 }
 
 /** One RPC under audit. Collects what it did wrong and what it could not answer. */
@@ -230,6 +258,88 @@ export class Endpoint {
     this.#blocked = this.malicious.length > 0;
   }
 
+  /** Verify browser CORS preflight (`OPTIONS`) for `application/json` POST requests. */
+  async checkCors(attempts = 3): Promise<void> {
+    const origin = this.options.corsOrigin;
+    if (this.#blocked || !origin) return;
+    let lastError = "not sent";
+    for (let attempt = 0; attempt < attempts && !this.#blocked; attempt += 1) {
+      if (attempt > 0)
+        await sleep((this.options.retryDelay ?? 1_000) * attempt);
+      const signal = AbortSignal.timeout(TIMEOUT_MS);
+      const headers = {
+        origin,
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      };
+      let response: Response;
+      try {
+        if (this.options.fetchFn) {
+          response = await this.options.fetchFn(this.url, {
+            method: "OPTIONS",
+            redirect: "manual",
+            headers,
+            signal,
+          });
+        } else {
+          if (this.#addresses.length === 0) return;
+          response = await pinnedHttpsRequest(
+            this.url,
+            "OPTIONS",
+            headers,
+            undefined,
+            this.#addresses,
+            signal,
+          );
+        }
+      } catch (cause) {
+        lastError = cause instanceof Error ? cause.message : String(cause);
+        continue;
+      }
+      if (response.status === 429 || response.status >= 500) {
+        lastError = `HTTP ${response.status}`;
+        continue;
+      }
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        if (location !== null) {
+          this.flag(`CORS preflight redirects to ${location}`);
+        } else {
+          this.flag(`CORS preflight returned HTTP ${response.status} redirect`);
+        }
+        return;
+      }
+      if (response.status < 200 || response.status >= 300) {
+        this.flag(
+          `blocks browser CORS preflight for ${origin} (HTTP ${response.status})`,
+        );
+        return;
+      }
+      const allowOrigin = response.headers.get("access-control-allow-origin");
+      if (!originAllowed(allowOrigin, origin)) {
+        this.flag(
+          `blocks browser CORS preflight for ${origin} (missing or mismatched Access-Control-Allow-Origin)`,
+        );
+        return;
+      }
+      const allowHeaders = response.headers.get("access-control-allow-headers");
+      if (!headerIncludesToken(allowHeaders, "content-type")) {
+        this.flag(
+          `blocks browser CORS preflight for ${origin} (Access-Control-Allow-Headers does not allow content-type)`,
+        );
+        return;
+      }
+      const allowMethods = response.headers.get("access-control-allow-methods");
+      if (allowMethods !== null && !headerIncludesToken(allowMethods, "POST")) {
+        this.flag(
+          `blocks browser CORS preflight for ${origin} (Access-Control-Allow-Methods does not allow POST)`,
+        );
+      }
+      return;
+    }
+    this.unanswered.push(`cors preflight: ${lastError}`);
+  }
+
   /** Call a method the endpoint should serve. `undefined` means it gave no answer. */
   async call(
     method: string,
@@ -282,12 +392,18 @@ export class Endpoint {
     const id = this.#id;
     const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params });
     const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+    };
+    if (this.options.corsOrigin) {
+      headers.origin = this.options.corsOrigin;
+    }
     let response: Response;
     if (this.options.fetchFn) {
       response = await this.options.fetchFn(this.url, {
         method: "POST",
         redirect: "manual",
-        headers: { "content-type": "application/json" },
+        headers,
         body: payload,
         signal,
       });
@@ -296,8 +412,10 @@ export class Endpoint {
         this.#blocked = true;
         return { error: "address not verified", retry: false };
       }
-      response = await pinnedHttpsPost(
+      response = await pinnedHttpsRequest(
         this.url,
+        "POST",
+        headers,
         payload,
         this.#addresses,
         signal,
@@ -357,6 +475,17 @@ export class Endpoint {
       error?: unknown;
     };
     if (envelope.error == null && "result" in envelope) {
+      if (
+        this.options.corsOrigin &&
+        !originAllowed(
+          response.headers.get("access-control-allow-origin"),
+          this.options.corsOrigin,
+        )
+      ) {
+        this.flag(
+          `blocks browser CORS on POST for ${this.options.corsOrigin} (missing Access-Control-Allow-Origin)`,
+        );
+      }
       if (envelope.id === id) return { result: envelope.result };
       this.flag(`answered ${method} with a response to another request`);
       return { error: "mismatched id", retry: false };

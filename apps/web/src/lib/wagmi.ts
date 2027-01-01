@@ -86,9 +86,13 @@ export function guardReadOnlyProvider<T>(
   if (cached) return cached as T;
 
   const deny = () => new Error("Live is read-only");
+  const target = provider as object;
+  // Proxy a mutable prototype-preserving facade instead of `provider` directly so frozen
+  // EIP-6963 providers (`Object.freeze(provider)`) never trigger JS Proxy [[Get]] invariant TypeErrors.
+  const facade = Object.create(Object.getPrototypeOf(target)) as object;
 
-  const proxy = new Proxy(provider, {
-    get(target, prop) {
+  const proxy = new Proxy(facade, {
+    get(_, prop) {
       const value = Reflect.get(target, prop, target);
       if (prop === "request" && typeof value === "function") {
         return (args: { method?: unknown; params?: unknown }) => {
@@ -153,8 +157,22 @@ export function guardReadOnlyProvider<T>(
       }
       return typeof value === "function" ? value.bind(target) : value;
     },
+    set(_, prop, value) {
+      return Reflect.set(target, prop, value, target);
+    },
+    has(_, prop) {
+      return Reflect.has(target, prop);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(target);
+    },
+    getOwnPropertyDescriptor(_, prop) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
+      if (!descriptor) return undefined;
+      return { ...descriptor, configurable: true };
+    },
   });
-  guardedProviders.set(provider, proxy);
+  guardedProviders.set(target, proxy);
   guardedProxySet.add(proxy);
   return proxy as T;
 }

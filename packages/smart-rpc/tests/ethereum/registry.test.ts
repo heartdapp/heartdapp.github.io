@@ -20,7 +20,7 @@ describe("Ethereum public registry defaults", () => {
         })),
       );
       const byId = new Map(ETHEREUM_MAINNET_REGISTRY.map((endpoint) => [endpoint.id, endpoint]));
-      for (const id of ["ethereum-drpc", "ethereum-sentio", "ethereum-tenderly", "ethereum-nodies", "ethereum-publicnode"]) {
+      for (const id of ["ethereum-drpc", "ethereum-sentio", "ethereum-tenderly", "ethereum-publicnode"]) {
         expect(byId.get(id)?.rps).toBeUndefined();
       }
       for (const endpoint of ETHEREUM_MAINNET_REGISTRY) {
@@ -41,22 +41,20 @@ describe("Ethereum public registry defaults", () => {
     const byId = new Map(ETHEREUM_MAINNET_REGISTRY.map((endpoint) => [endpoint.id, endpoint]));
     expect(byId.get("ethereum-drpc")?.capabilities).toMatchObject({ archive: true, batch: true, maxBatchSize: 3, maxLogBlockRange: 100 });
     expect(byId.get("ethereum-sentio")?.capabilities).toMatchObject({ archive: true, batch: true, maxBatchSize: 5, maxLogBlockRange: 100 });
-    expect(byId.get("ethereum-nodies")?.capabilities).toMatchObject({ archive: true, batch: true, maxBatchSize: 10, maxLogBlockRange: 50 });
     expect(byId.get("ethereum-publicnode")?.capabilities?.archive).toBe(false);
     expect(byId.get("ethereum-tenderly")?.unsupportedMethods).toContain("eth_getLogs");
     expect(byId.get("ethereum-sentio")?.unsupportedMethods).toContain("eth_newBlockFilter");
-    expect(byId.get("ethereum-nodies")?.unsupportedMethods).toContain("eth_newBlockFilter");
     const archive = { method: "eth_getBalance", params: ["0x0000000000000000000000000000000000000000", "0x1"] };
     expect(ETHEREUM_MAINNET_REGISTRY.filter(({ capabilities }) => supportsEvmRequest(capabilities, archive)).map(({ id }) => id))
-      .toEqual(["ethereum-drpc", "ethereum-sentio", "ethereum-tenderly", "ethereum-nodies"]);
+      .toEqual(["ethereum-drpc", "ethereum-sentio", "ethereum-tenderly"]);
     const mediumLogs = { method: "eth_getLogs", params: [{ fromBlock: "0x1", toBlock: "0x4b" }] };
-    expect(supportsEvmRequest(byId.get("ethereum-nodies")?.capabilities, mediumLogs)).toBe(false);
     expect(supportsEvmRequest(byId.get("ethereum-drpc")?.capabilities, mediumLogs)).toBe(true);
     expect(supportsEvmRequest(byId.get("ethereum-sentio")?.capabilities, mediumLogs)).toBe(true);
     const wideLogs = { method: "eth_getLogs", params: [{ fromBlock: "0x1", toBlock: "0x3e8" }] };
     expect(supportsEvmRequest(byId.get("ethereum-drpc")?.capabilities, wideLogs)).toBe(false);
     expect(supportsEvmRequest(byId.get("ethereum-sentio")?.capabilities, wideLogs)).toBe(false);
     expect(supportsEvmRequest(byId.get("ethereum-publicnode")?.capabilities, wideLogs)).toBe(true);
+    expect(ETHEREUM_MAINNET_ENDPOINTS).not.toContain("https://ethereum-public.nodies.app");
   });
 
   test("the default pool sends historical state only to registry archive endpoints", async () => {
@@ -71,7 +69,7 @@ describe("Ethereum public registry defaults", () => {
     try {
       await pool.request({ method: "eth_getBalance", params: ["0x0000000000000000000000000000000000000000", "0x1"] });
       expect(calls).toHaveLength(1);
-      expect(["eth.drpc.org", "mainnet.rpc.sentio.xyz", "mainnet.gateway.tenderly.co", "ethereum-public.nodies.app"]).toContain(calls[0]);
+      expect(["eth.drpc.org", "mainnet.rpc.sentio.xyz", "mainnet.gateway.tenderly.co"]).toContain(calls[0]);
     } finally {
       pool.close();
     }

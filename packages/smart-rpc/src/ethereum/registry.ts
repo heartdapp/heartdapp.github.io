@@ -57,13 +57,6 @@ export const ETHEREUM_MAINNET_RUNTIME_ENDPOINTS: readonly EthereumEndpointConfig
     capabilities: { archive: true, batch: true, maxBatchSize: 10 },
   },
   {
-    url: "https://ethereum-public.nodies.app",
-    // Live-verified 2026-12-31: archive state at block 1, 10-item batches, no filter methods
-    // (-32601), and public eth_getLogs capped at 50 bounded blocks (-32001).
-    unsupportedMethods: FILTER_METHODS,
-    capabilities: { archive: true, batch: true, maxBatchSize: 10, maxLogBlockRange: 50 },
-  },
-  {
     url: "https://ethereum-rpc.publicnode.com",
     // No numeric keyless limit is published. Historical state (even ~1,000 blocks back)
     // returns HTTP 403 "Archive requests require a personal token".
@@ -96,15 +89,6 @@ const ETHEREUM_MAINNET_METADATA = [
     sourceUrls: [
       "https://docs.tenderly.co/node-rpc/rpc-reference",
       "https://docs.tenderly.co/node-rpc/overview#public-endpoint-limits",
-    ],
-    reviewedAt: "2026-12-31",
-  },
-  {
-    id: "ethereum-nodies",
-    provider: "Nodies",
-    sourceUrls: [
-      "https://docs.nodies.app/",
-      "https://chainlist.org/chain/1",
     ],
     reviewedAt: "2026-12-31",
   },

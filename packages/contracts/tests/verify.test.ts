@@ -514,9 +514,10 @@ describe("cli verification gates and error handling (M90, M94, M96)", () => {
 
   it("uses audited Ethereum RPCs instead of rpc.mevblocker.io (M90)", () => {
     expect(rpcUrls[1]).not.toContain("https://rpc.mevblocker.io");
+    expect(rpcUrls[1]).not.toContain("https://ethereum-public.nodies.app");
     expect(rpcUrls[1].length).toBeGreaterThanOrEqual(2);
     expect(rpcUrls[1]).toContain("https://ethereum-rpc.publicnode.com");
-    expect(rpcUrls[1]).toContain("https://ethereum-public.nodies.app");
+    expect(rpcUrls[1]).toContain("https://mainnet.rpc.sentio.xyz");
     expect(rpcUrls[1]).toContain("https://eth.drpc.org");
   });
 
@@ -551,7 +552,7 @@ describe("cli verification gates and error handling (M90, M94, M96)", () => {
       [
         "https://ethereum-rpc.publicnode.com",
         "https://eth.drpc.org",
-        "https://ethereum-public.nodies.app",
+        "https://mainnet.rpc.sentio.xyz",
       ],
     );
     expect(backup.succeededOperators).toBe(2);
@@ -573,7 +574,7 @@ describe("cli verification gates and error handling (M90, M94, M96)", () => {
       [
         "https://ethereum-rpc.publicnode.com",
         "https://eth.drpc.org",
-        "https://ethereum-public.nodies.app",
+        "https://mainnet.rpc.sentio.xyz",
       ],
     );
     expect(wrongChainReports[0]?.problems).toEqual([

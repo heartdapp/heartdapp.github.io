@@ -1,5 +1,12 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
-import { type Address, erc20Abi, getAddress } from "viem";
+import {
+  type Address,
+  BaseError,
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
+  erc20Abi,
+  getAddress,
+} from "viem";
 import { type Config, useConfig, useReadContracts } from "wagmi";
 import { type CommunisMint, readCommunisMints } from "./communis";
 import { portfolioChains } from "./snapshot";
@@ -219,6 +226,21 @@ const MINT_READS = 10;
 export const canMint = ({ stake, chain }: OwnStake) =>
   isFree(stake) && isHexStake(stake) && chain.hexDay >= stake.raw.lockedDay;
 
+/** Whether an error is a deterministic on-chain contract revert that retrying will not fix. */
+export function isContractRevert(error: unknown): boolean {
+  if (error instanceof ContractFunctionRevertedError) return true;
+  if (error instanceof BaseError) {
+    const reverted = error.walk(
+      (err) =>
+        err instanceof ContractFunctionRevertedError ||
+        (err instanceof ContractFunctionExecutionError &&
+          /reverted/i.test(err.shortMessage)),
+    );
+    if (reverted) return true;
+  }
+  return false;
+}
+
 /** How much HDRN each stake can mint now, by its key. Those with none are left out. */
 export function useMintable(account: Address | undefined, own: OwnStake[]) {
   const config = useConfig();
@@ -239,6 +261,8 @@ export function useMintable(account: Address | undefined, own: OwnStake[]) {
     enabled: !!normalized,
     staleTime: MINUTE_MS,
     refetchOnWindowFocus: true,
+    retry: (failureCount, error) =>
+      failureCount < 2 && !isContractRevert(error),
     queryFn: async (ctx?: { signal?: AbortSignal }) => {
       const signal = ctx?.signal;
       const amounts = new Map<string, number>();

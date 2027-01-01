@@ -40,6 +40,17 @@ const SEVEN_DAYS_SEC = 604_800;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const SIGNING_SESSION_METHODS = new Set([
+  "eth_sendTransaction",
+  "eth_sendRawTransaction",
+  "eth_sign",
+  "eth_signTransaction",
+  "eth_signTypedData",
+  "eth_signTypedData_v3",
+  "eth_signTypedData_v4",
+  "personal_sign",
+  "wallet_sendCalls",
+]);
 const CAIP2_PATTERN = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,32}$/;
 const CAIP10_ADDRESS_PATTERN = /^[-.%a-zA-Z0-9]{1,128}$/;
 const NAMESPACE_KEY_PATTERN = /^[a-z0-9-]{3,8}(?::[-_a-zA-Z0-9]{1,32})?$/;
@@ -737,6 +748,26 @@ export class UniversalProvider {
     if (!chainId || !isValidCaip2(chainId)) {
       throw new Error(`Invalid or missing CAIP-2 chainId: ${String(chainId)}`);
     }
+
+    const namespacePrefix = chainId.split(":")[0] ?? "";
+    const approvedNamespace =
+      session.namespaces[chainId] ?? session.namespaces[namespacePrefix];
+    if (
+      SIGNING_SESSION_METHODS.has(args.method) &&
+      approvedNamespace &&
+      Array.isArray(approvedNamespace.methods) &&
+      approvedNamespace.methods.length > 0 &&
+      !approvedNamespace.methods.includes(args.method)
+    ) {
+      throw new WalletConnectRpcError(
+        WC_SDK_ERRORS.INVALID_METHOD.code,
+        `Method '${args.method}' is not authorized by this WalletConnect session. Reconnect your wallet to approve it.`,
+      );
+    }
+
+    // Ensure this session topic is actively subscribed on the relay before publishing so the
+    // wallet's encrypted response cannot be missed and hang until requestTimeoutMs.
+    await this.relay.subscribe(session.topic);
 
     const id = nextRpcId();
     const expiryTimestamp =

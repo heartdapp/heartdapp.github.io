@@ -1454,4 +1454,63 @@ describe("UniversalProvider end-to-end with simulated Relay and Wallet", () => {
     await pairResult.provider.cleanup();
     await provider.cleanup();
   });
+
+  it("fails fast on unauthorized session methods and resubscribes session topic before publishing requests", async () => {
+    server = new SimulatedRelayServer();
+    const { provider, session, sessionTopic, sessionSymKey } =
+      await pairWithSimulatedWallet({});
+
+    // 1. Calling a method not authorized by the session (e.g. eth_sendTransaction on a read-only
+    // session) rejects immediately instead of hanging until requestTimeoutMs.
+    await expect(
+      provider.request(
+        { method: "eth_sendTransaction", params: [{}] },
+        "eip155:1",
+      ),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof WalletConnectRpcError && error.code === 1001,
+    );
+
+    // 2. If the relay subscription for sessionTopic was lost after a dropped socket, request()
+    // ensures sessionTopic is re-subscribed before publishing so the response is never missed.
+    for (const sock of [...server.sockets]) {
+      sock.simulateDrop();
+    }
+    const publishedBefore = server.published.filter(
+      (item) => item.topic === sessionTopic && item.tag === 1108,
+    ).length;
+
+    const reqPromise = provider.request<string>(
+      { method: "personal_sign", params: ["0xbeef", ACCOUNT_A] },
+      "eip155:1",
+    );
+    await vi.waitFor(() => {
+      expect(
+        server.published.filter(
+          (item) => item.topic === sessionTopic && item.tag === 1108,
+        ).length,
+      ).toBe(publishedBefore + 1);
+    });
+    expect(server.getActiveTopics()).toContain(session.topic);
+
+    const latestReq = server.published
+      .filter((item) => item.topic === sessionTopic && item.tag === 1108)
+      .at(-1);
+    const decoded = JSON.parse(
+      (await decodeEnvelope(latestReq?.message as string, () => sessionSymKey))
+        .payload,
+    ) as { id: number };
+    server.publishFromWallet(
+      sessionTopic,
+      encodeEnvelopeType0(
+        sessionSymKey,
+        JSON.stringify({ id: decoded.id, jsonrpc: "2.0", result: "0xresub" }),
+      ),
+      { ttl: 900, tag: 1109 },
+    );
+
+    expect(await reqPromise).toBe("0xresub");
+    await provider.cleanup();
+  });
 });

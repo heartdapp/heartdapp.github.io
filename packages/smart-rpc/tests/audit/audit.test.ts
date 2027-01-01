@@ -977,4 +977,115 @@ describe("audit invariant regressions (M84-M89)", () => {
     });
     expectCaught(missingLoc, /without a Location header/);
   });
+
+  test("verifies browser CORS preflight (OPTIONS) and POST Access-Control-Allow-Origin when corsOrigin is set", async () => {
+    const ORIGIN = "https://heartdapp.github.io";
+    const makeCorsFetch =
+      (
+        liarOptions: () => Response,
+        liarPostHeaders: Record<string, string> = {
+          "access-control-allow-origin": "*",
+        },
+      ): AuditOptions["fetchFn"] =>
+      async (input, init) => {
+        const { host } = new URL(String(input));
+        if (init?.method === "OPTIONS") {
+          if (host === "liar.example") return liarOptions();
+          return new Response(null, {
+            status: 204,
+            headers: {
+              "access-control-allow-origin": "*",
+              "access-control-allow-methods": "POST, OPTIONS",
+              "access-control-allow-headers": "content-type",
+            },
+          });
+        }
+        const { id, method, params } = JSON.parse(String(init?.body));
+        const value = honest[method]?.(params);
+        const headers =
+          host === "liar.example"
+            ? liarPostHeaders
+            : { "access-control-allow-origin": ORIGIN };
+        return Response.json(
+          value === undefined
+            ? { jsonrpc: "2.0", id, error: { code: -32601, message: "no" } }
+            : { jsonrpc: "2.0", id, result: value },
+          { headers },
+        );
+      };
+
+    // Passing CORS preflight + POST passes cleanly.
+    const pass = await auditChain(chain, {
+      blocklist: new Set(),
+      lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      retryDelay: 0,
+      corsOrigin: ORIGIN,
+      fetchFn: makeCorsFetch(
+        () =>
+          new Response(null, {
+            status: 204,
+            headers: {
+              "access-control-allow-origin": ORIGIN,
+              "access-control-allow-methods": "POST",
+              "access-control-allow-headers": "Content-Type",
+            },
+          }),
+      ),
+    });
+    expect(pass.problems).toEqual([]);
+    for (const endpoint of pass.endpoints) {
+      expect(endpoint.malicious).toEqual([]);
+    }
+
+    // Missing Access-Control-Allow-Origin on OPTIONS preflight (like ethereum-public.nodies.app) is caught.
+    const missingPreflightOrigin = await auditChain(chain, {
+      blocklist: new Set(),
+      lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      retryDelay: 0,
+      corsOrigin: ORIGIN,
+      fetchFn: makeCorsFetch(() => new Response(null, { status: 200 })),
+    });
+    expectCaught(missingPreflightOrigin, /blocks browser CORS preflight/);
+
+    // Missing content-type in Access-Control-Allow-Headers on preflight is caught.
+    const missingContentType = await auditChain(chain, {
+      blocklist: new Set(),
+      lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      retryDelay: 0,
+      corsOrigin: ORIGIN,
+      fetchFn: makeCorsFetch(
+        () =>
+          new Response(null, {
+            status: 204,
+            headers: {
+              "access-control-allow-origin": "*",
+              "access-control-allow-methods": "POST",
+              "access-control-allow-headers": "authorization",
+            },
+          }),
+      ),
+    });
+    expectCaught(missingContentType, /does not allow content-type/);
+
+    // Missing Access-Control-Allow-Origin on POST response is caught.
+    const missingPostOrigin = await auditChain(chain, {
+      blocklist: new Set(),
+      lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      retryDelay: 0,
+      corsOrigin: ORIGIN,
+      fetchFn: makeCorsFetch(
+        () =>
+          new Response(null, {
+            status: 204,
+            headers: {
+              "access-control-allow-origin": "*",
+              "access-control-allow-methods": "POST",
+              "access-control-allow-headers": "content-type",
+            },
+          }),
+        {},
+      ),
+    });
+    expectCaught(missingPostOrigin, /blocks browser CORS on POST/);
+  });
 });
