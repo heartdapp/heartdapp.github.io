@@ -78,6 +78,7 @@ import type {
   EndpointCall,
   HeadLagOptions,
   HedgeOptions,
+  InvalidateCacheOptions,
   ObservedHead,
   PoolOptions,
   RpcPool,
@@ -787,6 +788,7 @@ function buildPool(
         pin?.reset();
         lastBestHead = undefined;
         externalHead = undefined;
+        requiredHead = undefined;
         emit({
           type: "quarantine",
           endpoint: endpoint.url,
@@ -995,6 +997,7 @@ function buildPool(
   const observedHashes = new Map<number, string>();
   let lastBestHead: number | undefined;
   let externalHead: { block: number; at: number } | undefined;
+  let requiredHead: number | undefined;
   const noteBlockIdentity = (result: unknown): void => {
     if (!result || typeof result !== "object" || !("number" in result) || !("hash" in result)) return;
     if (typeof result.hash !== "string" || result.hash.length === 0) return;
@@ -1011,6 +1014,7 @@ function buildPool(
       observedHashes.clear();
       lastBestHead = undefined;
       externalHead = undefined;
+      requiredHead = undefined;
     }
     observedHashes.set(height, result.hash);
     if (observedHashes.size > 128) observedHashes.delete(observedHashes.keys().next().value as number);
@@ -1030,6 +1034,7 @@ function buildPool(
       pin?.reset();
       lastBestHead = undefined;
       externalHead = undefined;
+      requiredHead = undefined;
     }
     observedHeads.set(endpoint.id, head);
     const recorded = board.noteHead(endpoint.id, head);
@@ -1811,12 +1816,28 @@ function buildPool(
       pin?.reset();
       observedHashes.clear();
       lastBestHead = undefined;
+      requiredHead = undefined;
     }
     externalHead = { block: head.number, at: currentTime };
     if (pin?.answersBlockNumber && peerBest !== undefined) pin.observe(hex);
     if (head.number > (lastBestHead ?? -1)) {
       lastBestHead = head.number;
       cache?.headChanged();
+    }
+  };
+
+  const invalidateCache = (invalidateOptions?: InvalidateCacheOptions): void => {
+    if (closed) throw new TransportClosedError();
+    const minBlock = invalidateOptions?.minBlock;
+    if (minBlock !== undefined && (!Number.isSafeInteger(minBlock) || minBlock < 0)) {
+      throw new Error(`smart-rpc invalidateCache.minBlock must be a non-negative safe integer, got ${String(minBlock)}.`);
+    }
+    cache?.invalidate();
+    if (minBlock !== undefined) {
+      if (requiredHead === undefined || minBlock > requiredHead) {
+        requiredHead = minBlock;
+      }
+      pin?.require(minBlock);
     }
   };
 
@@ -1872,6 +1893,31 @@ function buildPool(
     const wasPinned = pinned.block !== undefined && pinned.params !== params;
     const requestView = wasPinned ? { method, params: pinned.params, pinned: true } : { method, params: pinned.params };
     let holders = pinned.holders;
+    if (holders === undefined && requiredHead !== undefined && headSensitive(method, pinned.params)) {
+      const proven = holdersAtLeast(method, requiredHead);
+      if (
+        proven !== undefined &&
+        built.some((endpoint) =>
+          proven.holders.has(endpoint.id) &&
+          supports(endpoint, method) &&
+          (!endpoint.supportsRequest || endpoint.supportsRequest(requestView)),
+        )
+      ) {
+        holders = proven.holders;
+      } else {
+        const lagging = knownLaggingFor(method, requiredHead);
+        if (
+          lagging !== undefined &&
+          built.some((endpoint) =>
+            !lagging.has(endpoint.id) &&
+            supports(endpoint, method) &&
+            (!endpoint.supportsRequest || endpoint.supportsRequest(requestView)),
+          )
+        ) {
+          holders = new Set(built.filter((endpoint) => !lagging.has(endpoint.id)).map((endpoint) => endpoint.id));
+        }
+      }
+    }
     if (holders === undefined) {
       const requestedLogTo = logRangeTo(method, pinned.params);
       if (requestedLogTo !== null) {
@@ -1909,7 +1955,11 @@ function buildPool(
     if (!cached) {
       return method === policy.probeMethod && pin?.answersBlockNumber ? pin.observe(result) : result;
     }
-    cached.fill(result, pinned.block);
+    const mayFillCache =
+      requiredHead === undefined ||
+      !headSensitive(method, pinned.params) ||
+      (pinned.block !== undefined ? pinned.block >= requiredHead : (heldHead(method) ?? -1) >= requiredHead);
+    if (mayFillCache) cached.fill(result, pinned.block);
     return method === policy.probeMethod && pin?.answersBlockNumber ? pin.observe(result) : result;
   };
 
@@ -1947,11 +1997,16 @@ function buildPool(
           claimLead?.();
           return Promise.resolve(pinned);
         }
-        const local = cache?.blockNumber() ?? (
-          externalHead !== undefined && Math.max(0, now() - externalHead.at) <= cacheConfig.maxAgeMs
-            ? toHexQuantity(externalHead.block)
-            : undefined
-        );
+        const local =
+          (requiredHead === undefined || (newestHead(method)?.block ?? -1) >= requiredHead
+            ? cache?.blockNumber()
+            : undefined) ?? (
+            externalHead !== undefined &&
+            (requiredHead === undefined || externalHead.block >= requiredHead) &&
+            Math.max(0, now() - externalHead.at) <= cacheConfig.maxAgeMs
+              ? toHexQuantity(externalHead.block)
+              : undefined
+          );
         if (local !== undefined) {
           claimLead?.();
           return Promise.resolve(local);
@@ -2029,6 +2084,7 @@ function buildPool(
     probe,
     warmup,
     observeHead,
+    invalidateCache,
     cacheStats: (): CacheStats => cache?.stats() ?? { hits: 0, misses: 0, refreshes: 0, entries: 0, bytes: 0, hotKeys: 0 },
     close(): void {
       if (closed) return;

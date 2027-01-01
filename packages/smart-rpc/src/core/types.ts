@@ -8,6 +8,15 @@ import type { RaceOptions } from "./race.js";
 import type { ScoreConfig } from "./score.js";
 import type { ScorePersistence, ScoreSnapshot } from "./warmstart.js";
 
+/** Options for {@link RpcPool.invalidateCache}. */
+export interface InvalidateCacheOptions {
+  /**
+   * Minimum block or slot height required for subsequent head-sensitive reads (e.g. a confirmed transaction's
+   * receipt block). Prevents pinned `"latest"` reads and fresh cache entries from answering from an older block.
+   */
+  minBlock?: number | undefined;
+}
+
 /** A chain head observed outside the pool (for example, from a WebSocket `newHeads` subscription). */
 export interface ObservedHead {
   /** Non-negative safe integer block or slot number. */
@@ -47,6 +56,7 @@ export interface SmartRpcTransport {
   probe?: (() => Promise<void>) | undefined;
   warmup?: ((options?: WarmupOptions) => Promise<void>) | undefined;
   observeHead?: ((head: ObservedHead) => void) | undefined;
+  invalidateCache?: ((options?: InvalidateCacheOptions) => void) | undefined;
   close?: (() => void) | undefined;
   snapshot?: ((method?: string, priority?: RpcPriority) => readonly EndpointSnapshot[]) | undefined;
   priority?: (() => RpcPriority) | undefined;
@@ -369,6 +379,8 @@ export interface RpcPool extends SmartRpcTransport {
   warmup(options?: WarmupOptions): Promise<void>;
   /** Feed an externally observed head (e.g. from a WebSocket `newHeads` subscription) into head tracking and reorg detection. */
   observeHead(head: ObservedHead): void;
+  /** Discard cached read answers and optionally require subsequent head reads to be at or above `minBlock`. */
+  invalidateCache(options?: InvalidateCacheOptions): void;
   close(): void;
   snapshot(method?: string, priority?: RpcPriority): readonly EndpointSnapshot[];
   /** Current dynamic routing priority of this pool. */

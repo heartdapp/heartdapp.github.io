@@ -1,5 +1,6 @@
 import { type Config, readContract, simulateContract } from "@wagmi/core";
 import { type Address, erc20Abi, type Hash, parseAbi } from "viem";
+import { syncChainHead } from "./rescan";
 import { type ChainId, confirmTransaction } from "./transfer";
 import { switchTo, writeContract } from "./wallet";
 
@@ -113,8 +114,16 @@ export async function allow(
   signal?.throwIfAborted();
   const hash = await send();
   onStep("allowing");
-  await confirmTransaction(config, { chainId, hash }, () => {}, { signal });
-  // The next endpoint asked can be a block behind. Some wallets also let people lower the amount.
+  const confirmed = await confirmTransaction(
+    config,
+    { chainId, hash },
+    () => {},
+    {
+      signal,
+    },
+  );
+  await syncChainHead(config, chainId, confirmed.blockNumber, { signal });
+  // Some wallets let people lower the amount, or an endpoint can still lag briefly.
   for (let reads = 1; ; reads += 1) {
     signal?.throwIfAborted();
     let allowed = false;

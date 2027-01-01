@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Hash } from "viem";
 import { type Config, useConfig } from "wagmi";
+import { rescanAfterTransaction } from "./rescan";
 import { type ChainId, confirmTransaction } from "./transfer";
 import { checkCanSend } from "./wallet";
 
@@ -48,6 +49,76 @@ export function useWalletSending(config: Config): boolean {
   );
 }
 
+/**
+ * Executes one wallet transaction end-to-end: sends via wallet, confirms on-chain, and re-scans
+ * chain state at or above the confirmed block before resolving. Pre-broadcast steps honor
+ * `sendSignal`; once a transaction hash has been broadcast, confirmation and the chain rescan
+ * always run to completion even if the caller unmounts.
+ */
+export async function executeTransaction<Request extends { chainId: ChainId }>({
+  config,
+  queryClient,
+  request,
+  send,
+  sendSignal,
+  onSendDone,
+  onHash,
+}: {
+  config: Config;
+  queryClient: ReturnType<typeof useQueryClient>;
+  request: Request;
+  send: (
+    config: Config,
+    request: Request,
+    signal: AbortSignal,
+  ) => Promise<Hash>;
+  sendSignal: AbortSignal;
+  onSendDone?: () => void;
+  onHash: (hash: Hash, replaced?: Hash) => void;
+}): Promise<void> {
+  let confirmedBlock: bigint | undefined;
+  let rescanned = false;
+  try {
+    checkCanSend(config);
+    updateWalletSending(config, 1);
+    let hash: Hash;
+    try {
+      hash = await send(config, request, sendSignal);
+    } finally {
+      updateWalletSending(config, -1);
+      onSendDone?.();
+    }
+    let currentHash = hash;
+    onHash(hash);
+    const confirmed = await confirmTransaction(
+      config,
+      { chainId: request.chainId, hash },
+      (next) => {
+        const previous = currentHash;
+        currentHash = next;
+        onHash(next, previous);
+      },
+    );
+    confirmedBlock = confirmed.blockNumber;
+    // Re-scan chain state at or above the confirmed block before marking the tx complete,
+    // so balances, stakes, attached mintables, and bridge state reflect authoritative chain data.
+    rescanned = true;
+    await rescanAfterTransaction(config, queryClient, {
+      chainId: request.chainId,
+      blockNumber: confirmedBlock,
+    }).catch(() => {});
+  } finally {
+    // Also runs if the drawer closed or after a failure/revert, since gas spent or a replaced tx
+    // can leave displayed balances and contract state out of date.
+    if (!rescanned) {
+      void rescanAfterTransaction(config, queryClient, {
+        chainId: request.chainId,
+        blockNumber: confirmedBlock,
+      }).catch(() => {});
+    }
+  }
+}
+
 /** Sends one transaction from the connected wallet, then follows it until it is in a block. */
 export function useTransaction<Request extends { chainId: ChainId }>(
   send: (
@@ -64,13 +135,15 @@ export function useTransaction<Request extends { chainId: ChainId }>(
   const [sent, setSent] = useState<{ request: Request; hash: Hash }>();
   const inFlightRef = useRef(false);
   const runIdRef = useRef(0);
-  const abortRef = useRef<AbortController | undefined>(undefined);
+  const sendAbortRef = useRef<AbortController | undefined>(undefined);
 
   useEffect(
     () => () => {
       runIdRef.current += 1;
-      abortRef.current?.abort();
-      abortRef.current = undefined;
+      // Only cancel pre-broadcast send/simulation steps on unmount. Once a transaction hash has been
+      // broadcast, confirmation and the post-transaction chain rescan continue in the background.
+      sendAbortRef.current?.abort();
+      sendAbortRef.current = undefined;
       inFlightRef.current = false;
     },
     [],
@@ -87,47 +160,29 @@ export function useTransaction<Request extends { chainId: ChainId }>(
       controller: AbortController;
     }) => {
       try {
-        checkCanSend(config);
-        updateWalletSending(config, 1);
-        let hash: Hash;
-        try {
-          hash = await send(config, request, controller.signal);
-        } finally {
-          updateWalletSending(config, -1);
-        }
-        let currentHash = hash;
-        if (runId === runIdRef.current) {
-          setSent({ request, hash });
-          onSent?.(request, hash);
-        }
-        await confirmTransaction(
+        await executeTransaction({
           config,
-          { chainId: request.chainId, hash },
-          (next) => {
-            const previous = currentHash;
-            currentHash = next;
-            if (runId === runIdRef.current) {
-              setSent({ request, hash: next });
-              onSent?.(request, next, previous);
+          queryClient,
+          request,
+          send,
+          sendSignal: controller.signal,
+          onSendDone: () => {
+            if (sendAbortRef.current === controller) {
+              sendAbortRef.current = undefined;
             }
           },
-          { signal: controller.signal },
-        );
+          onHash: (hash, replaced) => {
+            if (runId === runIdRef.current) {
+              setSent({ request, hash });
+              onSent?.(request, hash, replaced);
+            }
+          },
+        });
       } finally {
         if (runId === runIdRef.current) {
           inFlightRef.current = false;
         }
       }
-    },
-    // Also runs if the drawer has been closed by then. After a failure, what is shown may be out of date.
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["portfolio"] });
-      queryClient.invalidateQueries({ queryKey: ["stakes"] });
-      queryClient.invalidateQueries({ queryKey: ["staking"] });
-      queryClient.invalidateQueries({ queryKey: ["mintable"] });
-      queryClient.invalidateQueries({ queryKey: ["bridge"] });
-      queryClient.invalidateQueries({ queryKey: ["balance"] });
-      queryClient.invalidateQueries({ queryKey: ["readContracts"] });
     },
   });
 
@@ -136,17 +191,17 @@ export function useTransaction<Request extends { chainId: ChainId }>(
     inFlightRef.current = true;
     runIdRef.current += 1;
     const runId = runIdRef.current;
-    abortRef.current?.abort();
+    sendAbortRef.current?.abort();
     const controller = new AbortController();
-    abortRef.current = controller;
+    sendAbortRef.current = controller;
     setSent(undefined);
     mutation.mutate({ request, runId, controller });
   };
 
   const reset = () => {
     runIdRef.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = undefined;
+    sendAbortRef.current?.abort();
+    sendAbortRef.current = undefined;
     inFlightRef.current = false;
     setSent(undefined);
     mutation.reset();

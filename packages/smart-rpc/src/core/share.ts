@@ -1,7 +1,14 @@
 import { Budgets } from "./budget.js";
 import { TransportClosedError } from "./errors.js";
 import { validatePriority, type RpcPriority } from "./priority.js";
-import type { ObservedHead, PoolShareScope, RpcPool, RpcRequest, WarmupOptions } from "./types.js";
+import type {
+  InvalidateCacheOptions,
+  ObservedHead,
+  PoolShareScope,
+  RpcPool,
+  RpcRequest,
+  WarmupOptions,
+} from "./types.js";
 import type { RpcEvent } from "./events.js";
 
 interface Entry {
@@ -99,6 +106,10 @@ function lease(entry: Entry, release: () => void): RpcPool {
     observeHead(head: ObservedHead): void {
       if (unavailable()) throw new TransportClosedError();
       entry.pool.observeHead(head);
+    },
+    invalidateCache(options?: InvalidateCacheOptions): void {
+      if (unavailable()) throw new TransportClosedError();
+      entry.pool.invalidateCache(options);
     },
     snapshot: (method?: string, priority?: RpcPriority) => entry.pool.snapshot(method, priority ?? ownPriority),
     priority: () => ownPriority ?? entry.pool.priority(),
