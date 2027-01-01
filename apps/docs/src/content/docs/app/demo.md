@@ -1,17 +1,17 @@
 ---
 title: Demo and Live
-description: The mock chains behind Demo, and why Live only reads.
+description: The mock chains behind Demo, and how Live sends real transactions.
 ---
 
 The Demo / Live switch at the bottom of the menu swaps the real chains for a mock Ethereum and a mock PulseChain, and the real wallets for a made-up one. A badge in the header says so, and the page says "DEMO" in yellow beside the balance and the block numbers.
 
-:::caution[Only Demo can send transactions]
-Live is read-only: it shows balances, stakes, prices and transfers, and never asks a wallet to sign or send anything. Everything that sends goes through `apps/web/src/lib/wallet.ts`, which refuses on the real chains, and a test fails if anything goes around it. To let Live send again, set `LIVE_SENDS` there to `true`.
+:::note[Live sends go through one gateway]
+Everything that sends a transaction goes through `apps/web/src/lib/wallet.ts`, and a test fails if anything goes around it. Set `LIVE_SENDS` to `false` there to make Live read-only again.
 :::
 
 ## How it works
 
-Both chains run in the browser, in a web worker (`apps/web/src/mock/worker.ts`), on [ZEVM](https://www.npmjs.com/package/@evmts/zevm), the engine of [TEVM](https://www.tevm.sh) 2. TEVM's own package isn't used, because its latest release doesn't bundle for browsers and has dependencies with known vulnerabilities.
+Both chains run in the browser, in a web worker (`apps/web/src/mock/worker.ts`), on `@heartdapp/mock-evm` (our audited, SHA-256-verified wrapper around ZEVM, the engine of [TEVM](https://www.tevm.sh) 2).
 
 - **The contracts are the real ones.** `apps/web/src/mock/state` has the code of [every contract](../../contracts/) in `packages/contracts`, and the storage they need, copied from both chains at one block. The rest of the site can't tell the difference: it reads and simulates the same calls, and sends the same transactions, in Demo as in Live.
 - **The wallet has everything.** It is worth about $20,000, and holds every token, every kind of stake in every state, HSIs that are NFTs or behind a loan, and two transfers on the bridge. Its stakes were started through the contracts, and those that take years were then moved back in time in the contracts' storage (`apps/web/mock-chains/past.ts`).

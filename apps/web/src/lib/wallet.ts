@@ -11,8 +11,8 @@ import {
 import { isMock } from "../mock/config";
 import { type PulsechainGasInput, pulsechainGasFor } from "./gas";
 
-/** Turned off, the real chains are only read, and nothing but Demo can send. */
-const LIVE_SENDS: boolean = false;
+/** Turned on, Live sends real transactions through this single gateway; turned off, only Demo can send. */
+const LIVE_SENDS: boolean = true;
 
 const READ_WALLETCONNECT_METHODS = [
   "eth_accounts",
