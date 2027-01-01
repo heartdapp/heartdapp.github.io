@@ -29,7 +29,7 @@ import { useAmount } from "../lib/use-amount";
 import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot, PriceOf } from "../lib/valuation";
 import { GasNote } from "./gas-note";
-import { FlipIcon, SlippageIcon } from "./icons";
+import { FlipIcon, SlippageIcon, Spinner } from "./icons";
 import { Keypad } from "./keypad";
 import { RollingText } from "./rolling-text";
 import { SendAmount, SendCard, SendParty } from "./send-card";
@@ -344,7 +344,9 @@ export function SwapPanel({
           type="submit"
           className="wallet-action send-submit"
           disabled={isPending || !!waiting}
+          aria-busy={isPending || undefined}
         >
+          {isPending && <Spinner />}
           {!isPending
             ? (waiting ?? t(to ? "swap" : "chooseToken"))
             : step === "allow"

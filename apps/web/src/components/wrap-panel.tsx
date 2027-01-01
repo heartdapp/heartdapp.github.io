@@ -10,6 +10,7 @@ import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot, PriceOf } from "../lib/valuation";
 import { AmountField } from "./amount-field";
 import { GasNote } from "./gas-note";
+import { Spinner } from "./icons";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError } from "./stake-action";
 import { useTokens } from "./stakes";
@@ -160,7 +161,13 @@ export function WrapPanel({
       <p className="stake-summary">{t("wrapNote", { wrapped, symbol })}</p>
       <ActionError error={error} />
       <GasNote chainId={chainId} own={own} />
-      <button type="submit" className="wallet-action" disabled={isPending}>
+      <button
+        type="submit"
+        className="wallet-action"
+        disabled={isPending}
+        aria-busy={isPending || undefined}
+      >
+        {isPending && <Spinner />}
         {isPending ? t("approveInWallet") : t(back ? "unwrapToken" : "wrap")}
       </button>
     </form>

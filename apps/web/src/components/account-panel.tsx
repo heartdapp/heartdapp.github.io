@@ -20,6 +20,7 @@ import { denomination, language, mode } from "../lib/settings";
 import { useCopy } from "../lib/use-copy";
 import { ShortAddress } from "./address";
 import { AddressAvatar } from "./address-avatar";
+import { Spinner } from "./icons";
 import { SegmentedControl } from "./segmented-control";
 
 /** Mounted only outside Demo mode so live balance and snapshot RPCs never fire in Demo. */
@@ -174,6 +175,7 @@ export function AccountPanel({
         type="button"
         className="wallet-action wallet-disconnect"
         disabled={busy}
+        aria-busy={disconnecting || undefined}
         onClick={() => {
           if (busy) return;
           resetSwitch();
@@ -190,6 +192,7 @@ export function AccountPanel({
             });
         }}
       >
+        {disconnecting && <Spinner />}
         {t("disconnect")}
       </button>
     </>

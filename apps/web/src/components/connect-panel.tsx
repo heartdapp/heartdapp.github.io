@@ -5,7 +5,7 @@ import walletConnectIcon from "../assets/wallets/walletconnect.svg?url";
 import { useTranslate } from "../i18n";
 import { isDeclined } from "../lib/declined";
 import { isPhone } from "../lib/device";
-import { ForwardIcon } from "./icons";
+import { ForwardIcon, Spinner } from "./icons";
 import { WalletIcon } from "./wallet-icon";
 
 const ICONS: Record<string, string> = {
@@ -71,6 +71,7 @@ export function ConnectPanel({
                 type="button"
                 className="wallet-row"
                 disabled={isPending}
+                aria-busy={waiting || undefined}
                 onClick={() => {
                   if (pushes) {
                     onWalletConnect();
@@ -85,10 +86,14 @@ export function ConnectPanel({
                   {waiting && <small>{t("approveInWallet")}</small>}
                   {pushes && <small>{t("walletConnectDetail")}</small>}
                 </span>
-                {pushes && (
-                  <span className="icon-directional">
-                    <ForwardIcon />
-                  </span>
+                {waiting ? (
+                  <Spinner />
+                ) : (
+                  pushes && (
+                    <span className="icon-directional">
+                      <ForwardIcon />
+                    </span>
+                  )
                 )}
               </button>
             </li>

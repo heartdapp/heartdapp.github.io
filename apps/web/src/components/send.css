@@ -305,6 +305,9 @@
   color: var(--muted);
   cursor: default;
 }
+.drawer :is(.send-submit, .wallet-action-primary)[aria-busy="true"]:disabled {
+  cursor: progress;
+}
 @media (hover: hover) and (pointer: fine) {
   .drawer button.send-open:hover:enabled {
     background: none;

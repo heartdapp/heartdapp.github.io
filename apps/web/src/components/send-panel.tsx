@@ -41,7 +41,7 @@ import { shortAddress } from "./address";
 import { useAddressText } from "./address-field";
 import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
-import { ClockIcon, FlipIcon, TestIcon } from "./icons";
+import { ClockIcon, FlipIcon, Spinner, TestIcon } from "./icons";
 import { Keypad } from "./keypad";
 import { RollingText } from "./rolling-text";
 import { SendAmount, SendCard, SendParty } from "./send-card";
@@ -534,7 +534,9 @@ export function SendPanel({
             lookup.pending ||
             (!needsAddress && (!!waiting || strandedBlocked))
           }
+          aria-busy={isPending || undefined}
         >
+          {isPending && <Spinner />}
           {isPending
             ? t(STEPS[step ?? "send"])
             : lookup.pending

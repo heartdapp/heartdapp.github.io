@@ -38,6 +38,7 @@ import { AmountField } from "./amount-field";
 import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
 import { HsiPanel } from "./hsi-panel";
+import { Spinner } from "./icons";
 import { RollingDate, RollingNumber, RollingText } from "./rolling-text";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
@@ -494,7 +495,9 @@ export function StakePanel({
         type="submit"
         className="wallet-action"
         disabled={isPending || !known}
+        aria-busy={isPending || undefined}
       >
+        {isPending && <Spinner />}
         {isPending ? waitingFor() : t("stake")}
       </button>
     </form>
@@ -842,7 +845,9 @@ export function EndPanel({
         className="wallet-action"
         // Not before it is known what else ending it gives up.
         disabled={readOnly || isPending || !checked}
+        aria-busy={isPending || undefined}
       >
+        {isPending && <Spinner />}
         {isPending ? waitingFor() : t("endStake")}
       </button>
     </form>

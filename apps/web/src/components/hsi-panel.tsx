@@ -24,6 +24,7 @@ import {
 } from "../lib/stakes";
 import { type ChainSnapshot, type PriceOf, tokensOn } from "../lib/valuation";
 import { GasNote } from "./gas-note";
+import { Spinner } from "./icons";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
 import { useTokens } from "./stakes";
 import { TransactionStatus } from "./transaction-status";
@@ -342,11 +343,13 @@ export function HsiPanel({
         type="button"
         className="wallet-action"
         disabled={readOnly || isPending || unknown || !ready}
+        aria-busy={isPending || undefined}
         onClick={() => {
           if (readOnly || !ready) return;
           mutate({ type: how, chainId, stake });
         }}
       >
+        {isPending && <Spinner />}
         {isPending ? waitingFor() : t(how)}
       </button>
     </>
