@@ -305,6 +305,9 @@ export const uk: Messages = {
   nextBonus: "Наступний бонус",
   poolStake: "Стейк пулу",
   poolPart: "Ваша частка",
+  fairValue: "Справедлива вартість",
+  poolDiscount: "знижка {share}",
+  poolPremium: "премія {share}",
   poolHolds:
     "Цей стейк зберігається в пулі, тому ви не можете завершити його самостійно.",
   previewOnly: "Це попередній перегляд. Щоб виконати дію, підключіть {wallet}.",
@@ -338,4 +341,51 @@ export const uk: Messages = {
   viewTransaction: "Переглянути транзакцію",
   again: "Ще раз",
   done: "Готово",
+  twap: "TWAP",
+  instant: "Миттєво",
+  twapPerSwap: "Сума за обмін",
+  twapInterval: "Кожні",
+  twapSwaps: "{count} обмінів",
+  twapFirstImpact: "Оцінка просковз. 1-го обміну",
+  twapFirstOutput: "Оцінка виходу 1-го обміну",
+  twapTotalOutput: "Оцінка підсумку TWAP",
+  twapDuration: "Загальний час",
+  twapSummary:
+    "{count} обмінів по {amount} кожні {interval}. Оцінка просковз. 1-го обміну: {share}.",
+  twapKeepOpen:
+    "Тримайте цю вкладку відкритою, щоб обміни тривали автоматично.",
+  twapTooMany: "Занадто багато обмінів (макс. {max}). Збільште суму за обмін.",
+  twapEnterChunk: "Введіть суму за обмін",
+  twapNotDeployed:
+    "TWAP ще не розгорнуто в мережі {network}. Перемкніться на Демо, щоб спробувати.",
+  twapStart: "Запустити TWAP",
+  twapStarted: "TWAP запущено",
+  twapStartedDetail: "{count} обмінів по {amount} → {symbol}",
+  twapProgress: "{done} із {total} обмінів",
+  twapReceived: "Отримано",
+  twapRemaining: "Залишилося",
+  twapNextSwap: "Наступний обмін",
+  twapSwapping: "Обмін…",
+  twapDueNow: "Ось-ось",
+  twapPaused: "На паузі",
+  twapPause: "Пауза",
+  twapResume: "Продовжити",
+  twapCancel: "Скасувати TWAP",
+  twapCancelled: "Скасовано",
+  twapResumeHere: "Продовжити в цьому браузері",
+  twapNoKeeper:
+    "Запущено в іншому браузері. Продовжте тут для автоматичних обмінів.",
+  twapPausedImpact:
+    "На паузі: вплив на ціну ({share}) зараз занадто високий. Автоматична повторна спроба.",
+  twapPausedFloor:
+    "На паузі: ринкова ціна нижча за поріг безпеки. Автоматична повторна спроба.",
+  twapPausedAllowance:
+    "На паузі: балансу або дозволу гаманця недостатньо для наступного обміну.",
+  twapPausedGas:
+    "На паузі: виконавцю потрібно більше {symbol} для оплати газу.",
+  twapLastTx: "Переглянути останню транзакцію",
+  twapEveryBlock: "1 блок",
+  twapShortHours: "{hours} год",
+  twapShortHoursMinutes: "{hours} год {minutes} хв",
+  twapShortMinutes: "{minutes} хв",
 };

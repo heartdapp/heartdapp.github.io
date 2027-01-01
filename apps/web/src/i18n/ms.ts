@@ -310,6 +310,9 @@ export const ms: Messages = {
   nextBonus: "Bonus seterusnya",
   poolStake: "Stake kolam",
   poolPart: "Bahagian anda",
+  fairValue: "Nilai saksama",
+  poolDiscount: "diskaun {share}",
+  poolPremium: "premium {share}",
   poolHolds:
     "Kolam memegang stake ini, jadi anda tidak boleh menamatkannya sendiri.",
   previewOnly: "Ini ialah pratonton. Untuk melakukannya, sambungkan {wallet}.",
@@ -343,4 +346,52 @@ export const ms: Messages = {
   viewTransaction: "Lihat transaksi",
   again: "Sekali lagi",
   done: "Selesai",
+  twap: "TWAP",
+  instant: "Serta-merta",
+  twapPerSwap: "Jumlah setiap tukaran",
+  twapInterval: "Setiap",
+  twapSwaps: "{count} tukaran",
+  twapFirstImpact: "Anggaran gelinciran tukaran pertama",
+  twapFirstOutput: "Anggaran hasil tukaran pertama",
+  twapTotalOutput: "Anggaran jumlah hasil TWAP",
+  twapDuration: "Jumlah masa",
+  twapSummary:
+    "{count} tukaran sebanyak {amount} setiap {interval}. Anggaran gelinciran tukaran pertama: {share}.",
+  twapKeepOpen:
+    "Biarkan tab ini terbuka supaya tukaran diteruskan secara automatik.",
+  twapTooMany:
+    "Terlalu banyak tukaran (maks {max}). Gunakan jumlah yang lebih besar setiap tukaran.",
+  twapEnterChunk: "Masukkan jumlah setiap tukaran",
+  twapNotDeployed:
+    "TWAP belum digunakan di {network}. Tukar ke Demo untuk mencubanya.",
+  twapStart: "Mula TWAP",
+  twapStarted: "TWAP dimulakan",
+  twapStartedDetail: "{count} tukaran {amount} → {symbol}",
+  twapProgress: "{done} daripada {total} tukaran",
+  twapReceived: "Diterima",
+  twapRemaining: "Baki",
+  twapNextSwap: "Tukaran seterusnya",
+  twapSwapping: "Menukar…",
+  twapDueNow: "Sebentar lagi",
+  twapPaused: "Dijeda",
+  twapPause: "Jeda",
+  twapResume: "Sambung",
+  twapCancel: "Batal TWAP",
+  twapCancelled: "Dibatalkan",
+  twapResumeHere: "Sambung di pelayar ini",
+  twapNoKeeper:
+    "Dimulakan di pelayar lain. Sambung di sini untuk meneruskan tukaran automatik.",
+  twapPausedImpact:
+    "Dijeda: kesan harga ({share}) terlalu tinggi sekarang. Mencuba semula secara automatik.",
+  twapPausedFloor:
+    "Dijeda: harga pasaran di bawah had keselamatan anda. Mencuba semula secara automatik.",
+  twapPausedAllowance:
+    "Dijeda: baki dompet atau kelulusan terlalu rendah untuk tukaran seterusnya.",
+  twapPausedGas:
+    "Dijeda: pelaksana memerlukan lebih banyak {symbol} untuk gas.",
+  twapLastTx: "Lihat transaksi terakhir",
+  twapEveryBlock: "1 blok",
+  twapShortHours: "{hours}j",
+  twapShortHoursMinutes: "{hours}j {minutes}m",
+  twapShortMinutes: "{minutes}m",
 };

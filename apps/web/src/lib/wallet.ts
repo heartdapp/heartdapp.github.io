@@ -4,12 +4,24 @@ import {
   type Abi,
   type Account,
   type Address,
+  bytesToHex,
   encodeFunctionData,
   type Hash,
   type Hex,
 } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import {
+  getBlock as viemGetBlock,
+  getTransactionCount as viemGetTransactionCount,
+  sendRawTransaction as viemSendRawTransaction,
+} from "viem/actions";
 import { isMock } from "../mock/config";
-import { type PulsechainGasInput, pulsechainGasFor } from "./gas";
+import {
+  bufferGasLimit,
+  PULSECHAIN_ID,
+  type PulsechainGasInput,
+  pulsechainGasFor,
+} from "./gas";
 
 /** Turned on, Live sends real transactions through this single gateway; turned off, only Demo can send. */
 const LIVE_SENDS: boolean = true;
@@ -349,4 +361,112 @@ export async function switchTo(
   checkActiveAccount(config, account);
   if (wagmi.getConnection(config).chainId !== chainId)
     await wagmi.switchChain(config, { chainId });
+}
+
+/** Generates a fresh disposable keeper keypair in browser memory (used only for gas stipends, never token custody). */
+export function createKeeperKey(): { address: Address; privateKey: Hex } {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  const privateKey = bytesToHex(bytes);
+  return { address: privateKeyToAccount(privateKey).address, privateKey };
+}
+
+/**
+ * Signs and broadcasts a transaction from an ephemeral browser keeper key through the chain RPC.
+ * Keeps all signing/broadcasting behind `lib/wallet.ts`, enforcing `checkCanSend` and capped gas fees.
+ */
+export async function sendKeeperTransaction(
+  config: Config,
+  {
+    chainId,
+    privateKey,
+    to,
+    data,
+    value = 0n,
+    gas,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+  }: {
+    chainId: 1 | 369;
+    privateKey: Hex;
+    to: Address;
+    data?: Hex;
+    value?: bigint;
+    gas?: bigint;
+    maxFeePerGas?: bigint;
+    maxPriorityFeePerGas?: bigint;
+  },
+): Promise<Hash> {
+  checkCanSend(config);
+  const account = privateKeyToAccount(privateKey);
+  const client = config.getClient({ chainId });
+
+  const nonce = await viemGetTransactionCount(client, {
+    address: account.address,
+    blockTag: "pending",
+  }).catch(() =>
+    viemGetTransactionCount(client, {
+      address: account.address,
+      blockTag: "latest",
+    }),
+  );
+
+  let finalGas = gas;
+  let finalMaxFee = maxFeePerGas;
+  let finalMaxTip = maxPriorityFeePerGas;
+
+  if (chainId === PULSECHAIN_ID) {
+    const extra = await pulsechainGasFor(config, {
+      chainId,
+      account: account.address,
+      to,
+      data,
+      value,
+      gas: finalGas,
+      maxFeePerGas: finalMaxFee,
+      maxPriorityFeePerGas: finalMaxTip,
+    });
+    finalGas ??= extra.gas;
+    finalMaxFee ??= extra.maxFeePerGas;
+    finalMaxTip ??= extra.maxPriorityFeePerGas;
+  }
+
+  if (finalMaxFee === undefined || finalMaxTip === undefined) {
+    const fees = await wagmi
+      .estimateFeesPerGas(config, { chainId })
+      .catch(async () => {
+        const block = await viemGetBlock(client, { blockTag: "latest" });
+        const base = block.baseFeePerGas ?? 1_000_000_000n;
+        const tip = base / 10n > 1n ? base / 10n : 1n;
+        return { maxFeePerGas: base * 2n + tip, maxPriorityFeePerGas: tip };
+      });
+    finalMaxFee ??= fees.maxFeePerGas;
+    finalMaxTip ??= fees.maxPriorityFeePerGas;
+  }
+
+  if (finalGas === undefined) {
+    const estimated = await wagmi.estimateGas(config, {
+      chainId,
+      account: account.address,
+      to,
+      data,
+      value,
+    });
+    finalGas = bufferGasLimit(estimated, {
+      hasData: Boolean(data && data !== "0x"),
+    });
+  }
+
+  const serializedTransaction = await account.signTransaction({
+    chainId,
+    nonce,
+    to,
+    data,
+    value,
+    gas: finalGas,
+    maxFeePerGas: finalMaxFee,
+    maxPriorityFeePerGas: finalMaxTip,
+    type: "eip1559",
+  });
+  return viemSendRawTransaction(client, { serializedTransaction });
 }

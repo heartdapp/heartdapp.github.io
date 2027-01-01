@@ -34,6 +34,7 @@ export const PRIMARY_RESCAN_KEYS = [
   ["block"],
   ["transactionCount"],
   ["swap"],
+  ["twap"],
   ["estimateFeesPerGas"],
   ["gasPrice"],
   ["feeHistory"],

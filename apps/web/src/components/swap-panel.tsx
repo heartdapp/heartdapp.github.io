@@ -1,9 +1,9 @@
 import { type QueryClient, QueryClientContext } from "@tanstack/react-query";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { type Address, getAddress } from "viem";
-import { useEstimateFeesPerGas } from "wagmi";
+import { useConfig, useEstimateFeesPerGas } from "wagmi";
 import { useTranslate } from "../i18n";
-import { amountText } from "../lib/amount";
+import { amountText, amountValue } from "../lib/amount";
 import { isDeclined } from "../lib/declined";
 import { formatAmount, useFormat } from "../lib/format";
 import { denomination, slippage } from "../lib/settings";
@@ -26,9 +26,30 @@ import {
   tokensIn,
   toWhole,
 } from "../lib/transfer";
+import {
+  type CreateTwapRequest,
+  DEFAULT_TWAP_DRAFT,
+  estimateKeeperGas,
+  estimateTwapOutput,
+  formatTwapDuration,
+  onChainFloorOf,
+  planTwapChunks,
+  sendCreateTwapOrder,
+  TWAP_MAX_CHUNKS,
+  twapAddressFor,
+} from "../lib/twap";
+import {
+  clearPendingTwap,
+  rememberPendingTwap,
+  removeKeeperKey,
+  saveKeeperKey,
+} from "../lib/twap-keeper";
 import { useAmount } from "../lib/use-amount";
 import { useTransaction } from "../lib/use-transaction";
 import type { ChainSnapshot, PriceOf } from "../lib/valuation";
+import { createKeeperKey } from "../lib/wallet";
+import { isMock } from "../mock/config";
+import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
 import { FlipIcon, SlippageIcon, Spinner } from "./icons";
 import { Keypad } from "./keypad";
@@ -43,12 +64,15 @@ const RESERVED_GAS = 1_000_000n;
 /** From here on, the page says how much worse the price gets. */
 const WORSE = 0.05;
 
-interface SwapRequest {
-  chainId: ChainId;
-  quote: SwapQuote;
-  minimum: bigint;
-  slippage: string;
-}
+type SwapRequest =
+  | {
+      kind: "swap";
+      chainId: ChainId;
+      quote: SwapQuote;
+      minimum: bigint;
+      slippage: string;
+    }
+  | ({ kind: "twap"; chunks: number } & CreateTwapRequest);
 
 const inTokens = (
   amount: bigint,
@@ -136,6 +160,7 @@ export function SwapPanel({
   priceOf,
   draft,
   onDraft,
+  onMeta,
   onFrom,
   onTo,
   onSlippage,
@@ -147,6 +172,8 @@ export function SwapPanel({
   /** Kept above, because the screens for each side fill it in. */
   draft: SwapDraft;
   onDraft: (draft: SwapDraft) => void;
+  /** Reports the current amount and denomination so TWAP settings can compute live estimates. */
+  onMeta?: (meta: { totalAmount: bigint; inDollars: boolean }) => void;
   onFrom: () => void;
   onTo: () => void;
   onSlippage: () => void;
@@ -154,12 +181,30 @@ export function SwapPanel({
 }) {
   const t = useTranslate();
   const fmt = useFormat();
+  const config = useConfig();
   const queryClient = useContext(QueryClientContext);
   const [step, setStep] = useState<SwapStep>();
   const { mutate, isPending, isSuccess, error, sent, reset } = useTransaction(
-    (config, request: SwapRequest, signal) =>
-      sendSwap(
-        config,
+    async (on, request: SwapRequest, signal) => {
+      if (request.kind === "twap") {
+        const mock = isMock(on);
+        saveKeeperKey(mock, request.keeper.address, request.keeper.privateKey);
+        try {
+          return await sendCreateTwapOrder(
+            on,
+            account,
+            request,
+            setStep,
+            signal,
+          );
+        } catch (err) {
+          clearPendingTwap(request.keeper.address);
+          removeKeeperKey(mock, request.keeper.address);
+          throw err;
+        }
+      }
+      return sendSwap(
+        on,
         account,
         {
           quote: request.quote,
@@ -169,7 +214,46 @@ export function SwapPanel({
         },
         setStep,
         signal,
-      ),
+      );
+    },
+    (request, hash) => {
+      if (request.kind !== "twap") return;
+      const contract = twapAddressFor(config, request.chainId);
+      if (!contract) return;
+      const nowMs = Date.now();
+      rememberPendingTwap(
+        {
+          key: `pending:${request.chainId}:${request.keeper.address.toLowerCase()}`,
+          chainId: request.chainId,
+          contract,
+          orderId: 0n,
+          owner: account,
+          keeper: request.keeper.address,
+          tokenIn: request.from.token,
+          tokenOut: request.to.token,
+          symbolIn: request.from.symbol,
+          symbolOut: request.to.symbol,
+          decimalsIn: request.from.decimals,
+          decimalsOut: request.to.decimals,
+          totalAmount: request.totalAmount,
+          remaining: request.totalAmount,
+          chunkSize: request.chunkSize,
+          minOutPerChunk: request.minOutPerChunk,
+          totalReceived: 0n,
+          createdAt: Math.floor(nowMs / 1_000),
+          lastExecutedAt: 0,
+          lastExecutedBlock: 0n,
+          minInterval: request.intervalSeconds,
+          totalChunks: request.chunks,
+          filledChunks: 0,
+          active: true,
+          chainTime: Math.floor(nowMs / 1_000),
+          chainBlock: 0n,
+          fetchedAt: nowMs,
+        },
+        hash,
+      );
+    },
   );
   const { from, to } = planSwap(tokensIn(own), draft);
   const amount = useAmount(
@@ -178,11 +262,12 @@ export function SwapPanel({
     from ? `${from.chainId}:${from.symbol}` : undefined,
   );
   const percent = slippage.use();
+  const twap = draft.twap ?? DEFAULT_TWAP_DRAFT;
 
   const isNative = !!from && !from.token;
   const { data: fees } = useEstimateFeesPerGas({
     chainId: from?.chainId,
-    query: { enabled: isNative },
+    query: { enabled: isNative || twap.enabled },
   });
   const feePerGas = fees?.maxFeePerGas;
   const max = from
@@ -197,12 +282,72 @@ export function SwapPanel({
     decimals: from?.decimals ?? 18,
     price,
   });
+
+  useEffect(() => {
+    onMeta?.({ totalAmount: value, inDollars });
+  }, [onMeta, value, inDollars]);
+
+  const chunkInDollars =
+    price !== undefined &&
+    (twap.chunkUnit ? twap.chunkUnit === "usd" : inDollars);
+  const chunkSize =
+    twap.enabled && twap.chunkText
+      ? amountValue(
+          { text: twap.chunkText },
+          {
+            decimals: from?.decimals ?? 18,
+            price: chunkInDollars ? price : undefined,
+          },
+        )
+      : 0n;
+  const twapPlan =
+    twap.enabled && value > 0n && chunkSize > 0n
+      ? planTwapChunks(value, chunkSize, twap.intervalSeconds, from?.chainId)
+      : undefined;
+  const isTwap = Boolean(twapPlan && twapPlan.chunks > 1);
+  const quoteAmount = isTwap && twapPlan ? twapPlan.firstChunk : value;
+  const twapContract = from ? twapAddressFor(config, from.chainId) : undefined;
+  const keeperGas =
+    isTwap && twapPlan && !twapPlan.tooManyChunks
+      ? estimateKeeperGas(twapPlan.chunks, feePerGas)
+      : undefined;
+
   const quoted = useSwapQuote(
-    from && to && value > 0n ? { from, to, amount: value } : undefined,
+    from && to && quoteAmount > 0n
+      ? { from, to, amount: quoteAmount }
+      : undefined,
     isPending || !!sent,
   );
 
   if (sent) {
+    if (sent.request.kind === "twap") {
+      const {
+        chainId,
+        chunks,
+        chunkSize: sentChunk,
+        from: sentFrom,
+        to: sentTo,
+      } = sent.request;
+      return (
+        <TransactionStatus
+          chainId={chainId}
+          hash={sent.hash}
+          isSuccess={isSuccess}
+          error={error}
+          done={t("twapStarted")}
+          onDone={onDone}
+        >
+          <span className="sent-detail">
+            {t("twapStartedDetail", {
+              count: fmt.integer(chunks),
+              amount: inTokens(sentChunk, sentFrom, fmt.language),
+              symbol: sentTo.symbol,
+            })}
+          </span>
+          <span className="sent-detail">{t("twapKeepOpen")}</span>
+        </TransactionStatus>
+      );
+    }
     const { quote } = sent.request;
     return (
       <TransactionStatus
@@ -241,12 +386,24 @@ export function SwapPanel({
   const { chainId, symbol, balance, decimals } = from;
   const tokens = toWhole(value, decimals);
 
-  const quote = (to && value > 0n && quoted.data) || undefined;
+  const quote = (to && quoteAmount > 0n && quoted.data) || undefined;
   const minimum = quote && minimumOf(quote.amountOut, percent);
-  const arriving = quote ? toWhole(quote.amountOut, quote.to.decimals) : 0;
+  const displayedOut =
+    quote && isTwap && twapPlan
+      ? estimateTwapOutput(value, twapPlan.firstChunk, quote.amountOut)
+      : (quote?.amountOut ?? 0n);
+  const arriving = quote ? toWhole(displayedOut, quote.to.decimals) : 0;
   const priceThere = to && priceOf(chainId, to.symbol);
   const inDollarsThere = inDollars && priceThere !== undefined;
-  const failed = !!to && value > 0n && quoted.isError;
+  const failed = !!to && quoteAmount > 0n && quoted.isError;
+  const nativeSnapshot = own.find((snap) => snap.chainId === chainId)?.native;
+  const nativeBalance = nativeSnapshot?.balance ?? 0n;
+  const nativeShort =
+    isTwap &&
+    keeperGas !== undefined &&
+    (isNative
+      ? value + keeperGas + RESERVED_GAS * (feePerGas ?? 0n) > balance
+      : keeperGas + RESERVED_GAS * (feePerGas ?? 0n) > nativeBalance);
 
   /** Why it can't be swapped yet. */
   const waitingFor = () => {
@@ -254,12 +411,24 @@ export function SwapPanel({
     if (value === 0n) return t("enterAmount");
     if (value > balance || (isNative && max !== undefined && value > max))
       return t("notEnough", { symbol });
+    if (twap.enabled && chunkSize === 0n) return t("twapEnterChunk");
+    if (twapPlan?.tooManyChunks) {
+      return t("twapTooMany", { max: fmt.integer(TWAP_MAX_CHUNKS) });
+    }
+    if (isTwap && !twapContract) {
+      return t("twapNotDeployed", { network: chainName(chainId) ?? "" });
+    }
+    if (nativeShort && nativeSnapshot) {
+      return t("needGas", { symbol: nativeSnapshot.symbol });
+    }
     if (quoted.isFetching) return t("swapFinding");
     if (failed) return t("swapUnknown");
     if (quoted.isPlaceholderData || quoted.data === undefined)
       return t("swapFinding");
     if (!quote || !minimum) return t("swapNone");
-    return quote.impact > TOO_MUCH ? t("swapTooMuch") : undefined;
+    if (quote.impact > TOO_MUCH) return t("swapTooMuch");
+    if (isTwap && keeperGas === undefined) return t("loading");
+    return undefined;
   };
   const waiting = waitingFor();
 
@@ -278,6 +447,26 @@ export function SwapPanel({
     <SendParty address={account} chainId={chainId} symbol={one.symbol} />
   );
 
+  const maxForClick = (() => {
+    if (!max || max <= 0n) return undefined;
+    if (
+      !isNative ||
+      !twap.enabled ||
+      chunkSize <= 0n ||
+      feePerGas === undefined
+    )
+      return max;
+    const maxPlan = planTwapChunks(
+      max,
+      chunkSize,
+      twap.intervalSeconds,
+      chainId,
+    );
+    if (!maxPlan || maxPlan.chunks <= 1 || maxPlan.tooManyChunks) return max;
+    const maxKeeperGas = estimateKeeperGas(maxPlan.chunks, feePerGas) ?? 0n;
+    return max > maxKeeperGas ? max - maxKeeperGas : 0n;
+  })();
+
   return (
     <form
       className="wallet-form send-form swap-form"
@@ -289,7 +478,24 @@ export function SwapPanel({
         if (waiting || failed || quoted.isFetching || !quote || !minimum)
           return;
         setStep(undefined);
-        mutate({ chainId, quote, minimum, slippage: percent });
+        if (isTwap && twapPlan && keeperGas !== undefined) {
+          const keeper = createKeeperKey();
+          mutate({
+            kind: "twap",
+            chainId,
+            from,
+            to,
+            totalAmount: value,
+            chunkSize: twapPlan.firstChunk,
+            intervalSeconds: twap.intervalSeconds,
+            minOutPerChunk: onChainFloorOf(quote.amountOut),
+            gasStipend: keeperGas,
+            keeper,
+            chunks: twapPlan.chunks,
+          });
+          return;
+        }
+        mutate({ kind: "swap", chainId, quote, minimum, slippage: percent });
       }}
     >
       <fieldset className="send-sides" disabled={isPending}>
@@ -302,8 +508,8 @@ export function SwapPanel({
               <button
                 type="button"
                 className="send-pill"
-                disabled={!max || max <= 0n}
-                onClick={() => max && amount.setExact(max)}
+                disabled={!maxForClick || maxForClick <= 0n}
+                onClick={() => maxForClick && amount.setExact(maxForClick)}
               >
                 {t("max")}
               </button>
@@ -329,7 +535,7 @@ export function SwapPanel({
           aria-label={t("switchTokens")}
           disabled={!to || to.balance === 0n}
           onClick={() => {
-            onDraft({ from: to, to: symbol });
+            onDraft({ from: to, to: symbol, twap });
             amount.clear();
           }}
         >
@@ -351,6 +557,7 @@ export function SwapPanel({
                   onClick={onSlippage}
                 >
                   <SlippageIcon />
+                  {twap.enabled ? `${t("twap")} · ` : ""}
                   {fmt.slippage(percent)}
                 </button>
                 <span>
@@ -375,7 +582,7 @@ export function SwapPanel({
             <SendAmount
               {...amountProps}
               inDollars={inDollarsThere}
-              text={amountText(quote?.amountOut ?? 0n, {
+              text={amountText(displayedOut, {
                 decimals: to.decimals,
                 price: inDollarsThere ? priceThere : undefined,
               })}
@@ -390,19 +597,36 @@ export function SwapPanel({
         {/* Here they are seen on a phone too, and the keys stay where they are when one comes up. */}
         {isPending && from.token && quote ? (
           <p className="send-note">
-            {t("swapTwice", { name: quote.exchange.name })}
+            {t("swapTwice", {
+              name: isTwap ? t("twap") : quote.exchange.name,
+            })}
           </p>
         ) : (
           !failed &&
           quote &&
-          minimum && (
+          minimum &&
+          (isTwap && twapPlan ? (
+            <p className="send-note">
+              {t("twapSummary", {
+                count: fmt.integer(twapPlan.chunks),
+                amount: inTokens(twapPlan.firstChunk, from, fmt.language),
+                interval: formatTwapDuration(
+                  twap.intervalSeconds,
+                  t,
+                  fmt.integer,
+                ),
+                share: fmt.share(quote.impact),
+              })}{" "}
+              {t("twapKeepOpen")}
+            </p>
+          ) : (
             <p className="send-note">
               {t("swapLeast", {
                 amount: inTokens(minimum, quote.to, fmt.language),
                 name: quote.exchange.name,
               })}
             </p>
-          )
+          ))
         )}
         {!failed && quote && quote.impact >= WORSE && (
           <p className="wallet-error" role="alert">
@@ -438,9 +662,12 @@ export function SwapPanel({
         >
           {isPending && <Spinner />}
           {!isPending
-            ? (waiting ?? t(to ? "swap" : "chooseToken"))
+            ? (waiting ??
+              t(to ? (isTwap ? "twapStart" : "swap") : "chooseToken"))
             : step === "allow"
-              ? t("stakeAllow", { name: quote?.exchange.name ?? "" })
+              ? t("stakeAllow", {
+                  name: isTwap ? t("twap") : (quote?.exchange.name ?? ""),
+                })
               : t(step === "allowing" ? "confirming" : "approveInWallet")}
         </button>
       </div>
@@ -508,7 +735,11 @@ export function SwapTokenPanel({
             onDraft(
               side === "from"
                 ? // Choosing the other side's token turns the swap around.
-                  { from: one, to: one === plan.to ? from?.symbol : draft.to }
+                  {
+                    from: one,
+                    to: one === plan.to ? from?.symbol : draft.to,
+                    twap: draft.twap,
+                  }
                 : { ...draft, to: one.symbol },
             );
             onDone();

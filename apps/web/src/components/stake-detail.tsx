@@ -41,18 +41,8 @@ function useFacts(stake: Stake, chain: ChainStaking | undefined): Fact[] {
     case "hex":
     case "hsi":
     case "pool": {
-      const { raw, start, status, staked } = stake;
-      const whole = toWhole(raw.hearts, 8);
+      const { raw, start, status } = stake;
       return [
-        ...(stake.kind === "pool"
-          ? ([
-              ["poolStake", tokens({ symbol: "HEX", amount: whole })],
-              [
-                "poolPart",
-                fmt.share(whole > 0 ? (staked?.amount ?? 0) / whole : 0),
-              ],
-            ] satisfies Fact[])
-          : []),
         ...(start !== undefined && status !== "pending"
           ? ([["started", dateOf(start)]] satisfies Fact[])
           : []),
@@ -130,6 +120,7 @@ export function StakeDetail({
             stake={stake}
             usd={stakeValue(stake, priceOf)}
             attached={attached}
+            priceOf={priceOf}
           />
         </ul>
       </div>

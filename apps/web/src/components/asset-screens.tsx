@@ -8,9 +8,10 @@ import { parsePaymentTarget } from "../lib/saved-wallets";
 import { planSend, type SendDraft } from "../lib/send";
 import { portfolioChains } from "../lib/snapshot";
 import { usePoolShares } from "../lib/stake-query";
-import { STAKEABLE, type Stake } from "../lib/stakes";
-import { isTraded, type SwapDraft } from "../lib/swap";
-import { balancesOf, chainsOf } from "../lib/transfer";
+import { STAKEABLE } from "../lib/stakes";
+import { isTraded, planSwap, type SwapDraft } from "../lib/swap";
+import { balancesOf, chainsOf, tokensIn } from "../lib/transfer";
+import { DEFAULT_TWAP_DRAFT } from "../lib/twap";
 import {
   type ChainSnapshot,
   type Holding,
@@ -31,14 +32,12 @@ import {
 } from "./send-options";
 import { SendPanel } from "./send-panel";
 import { SlippagePanel } from "./slippage-panel";
-import { StakeDetail } from "./stake-detail";
 import { StakePanel } from "./stake-panels";
 import { SwapPanel, SwapTokenPanel } from "./swap-panel";
 import { WrapPanel, wrapChain, wrappable } from "./wrap-panel";
 
 type View =
   | "asset"
-  | "pool"
   | "stake"
   | "swap"
   | "swapFrom"
@@ -53,7 +52,6 @@ type View =
   | "scan";
 
 const TITLES: Record<Exclude<View, "asset">, MessageKey> = {
-  pool: "poolShare",
   stake: "stake",
   swap: "swap",
   swapFrom: "from",
@@ -91,11 +89,16 @@ export function AssetScreens({
   const { push, back } = screens;
   const [draft, setDraft] = useState<SendDraft>({ recipient: "" });
   const [swap, setSwap] = useState<SwapDraft>({});
+  const [swapMeta, setSwapMeta] = useState<{
+    totalAmount: bigint;
+    inDollars: boolean;
+  }>({ totalAmount: 0n, inDollars: true });
   const [lastConnected, setLastConnected] = useState(connected);
   if (connected !== lastConnected) {
     setLastConnected(connected);
     setDraft({ recipient: "" });
     setSwap({});
+    setSwapMeta({ totalAmount: 0n, inDollars: true });
   }
   const { symbol } = asset;
   const sends = canSend(useConfig());
@@ -112,14 +115,6 @@ export function AssetScreens({
     : { coin: 0n, token: 0n };
   const loaded = own.length === portfolioChains.length;
   const pools = usePoolShares(symbol, parts);
-  const [openedPool, setOpenedPool] = useState<Stake>();
-  const livePool = openedPool
-    ? pools.find(({ key }) => key === openedPool.key)
-    : undefined;
-  if (livePool && livePool !== openedPool) {
-    setOpenedPool(livePool);
-  }
-  const pool = livePool ?? openedPool;
 
   const swappable = sendable.find(isTraded);
   const bridgeable = sendable.find((held) =>
@@ -210,16 +205,11 @@ export function AssetScreens({
                 asset={asset}
                 parts={parts}
                 pools={pools}
-                onPool={(one) => {
-                  setOpenedPool(one);
-                  push("pool");
-                }}
+                priceOf={priceOf}
               >
                 <AssetActions actions={actions} />
               </AssetPanel>
             );
-          case "pool":
-            return pool && <StakeDetail stake={pool} priceOf={priceOf} />;
           case "stake":
             return connected ? (
               <StakePanel
@@ -243,6 +233,7 @@ export function AssetScreens({
                 priceOf={priceOf}
                 draft={swap}
                 onDraft={setSwap}
+                onMeta={setSwapMeta}
                 onFrom={() => push("swapFrom")}
                 onTo={() => push("swapTo")}
                 onSlippage={() => push("slippage")}
@@ -266,8 +257,29 @@ export function AssetScreens({
             ) : (
               <p className="drawer-note">{t("sendConnect")}</p>
             );
-          case "slippage":
-            return <SlippagePanel />;
+          case "slippage": {
+            const swapPlan = planSwap(tokensIn(own), swap);
+            return (
+              <SlippagePanel
+                onDone={back}
+                twap={{
+                  from: swapPlan.from,
+                  to: swapPlan.to,
+                  totalAmount: swapMeta.totalAmount,
+                  inDollars: swapMeta.inDollars,
+                  price:
+                    swapPlan.from &&
+                    priceOf(swapPlan.from.chainId, swapPlan.from.symbol),
+                  priceTo:
+                    swapPlan.to &&
+                    priceOf(swapPlan.to.chainId, swapPlan.to.symbol),
+                  draft: swap.twap ?? DEFAULT_TWAP_DRAFT,
+                  onDraft: (nextTwap) =>
+                    setSwap((current) => ({ ...current, twap: nextTwap })),
+                }}
+              />
+            );
+          }
           case "send":
             return connected ? (
               <SendPanel

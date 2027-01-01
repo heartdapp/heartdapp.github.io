@@ -177,7 +177,7 @@ export function MenuScreens({
       case "order":
         return <OrderPanel onDone={back} />;
       case "slippage":
-        return <SlippagePanel />;
+        return <SlippagePanel onDone={back} />;
       case "fees":
         return <p className="drawer-note">{t("noFees")}</p>;
       case "account": {

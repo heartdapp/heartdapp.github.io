@@ -396,7 +396,7 @@ class RpcCallError extends Error {
 }
 
 async function startInstance(
-  { chainId, saved, empty, wasm, trackMissing },
+  { chainId, saved, empty, wasm, trackMissing, twap },
   bootMissing,
 ) {
   const { accounts, hexDays } = saved;
@@ -612,6 +612,22 @@ async function startInstance(
           throw new Error(`zevm_setAccount failed for ${address}: ${text}`);
         }
       }
+      if (twap && !(twap.address.toLowerCase() in accounts)) {
+        const raw = engine.rpc(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "zevm_setAccount",
+            params: [
+              twap.address,
+              { balance: "0x0", nonce: "0x0", code: twap.code, storage: {} },
+            ],
+          }),
+        );
+        const text = typeof raw === "string" || raw === null ? raw : await raw;
+        if (text !== null) {
+          throw new Error(`zevm_setAccount failed for TwapSwap: ${text}`);
+        }
+      }
     } else {
       const syncAccounts = [];
       for (let i = 0; i < entries.length; i += 1) {
@@ -672,6 +688,10 @@ async function startInstance(
           ]);
           if (p) await p;
         }
+      }
+      if (twap && !bootAccounts.has(twap.address.toLowerCase())) {
+        const p = push("anvil_setCode", [twap.address, twap.code]);
+        if (p) await p;
       }
       let p = push("anvil_autoImpersonateAccount", [true]);
       if (p) await p;

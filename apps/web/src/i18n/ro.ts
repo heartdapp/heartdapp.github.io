@@ -311,6 +311,9 @@ export const ro: Messages = {
   nextBonus: "Următorul bonus",
   poolStake: "Stake-ul pool-ului",
   poolPart: "Partea ta",
+  fairValue: "Valoare justă",
+  poolDiscount: "reducere de {share}",
+  poolPremium: "primă de {share}",
   poolHolds: "Pool-ul deține acest stake, așa că nu îl poți încheia singur.",
   previewOnly:
     "Aceasta este o previzualizare. Ca să faci asta, conectează {wallet}.",
@@ -344,4 +347,52 @@ export const ro: Messages = {
   viewTransaction: "Vezi tranzacția",
   again: "Din nou",
   done: "Gata",
+  twap: "TWAP",
+  instant: "Instant",
+  twapPerSwap: "Sumă per schimb",
+  twapInterval: "La fiecare",
+  twapSwaps: "{count} schimburi",
+  twapFirstImpact: "Alunecare est. la 1-ul schimb",
+  twapFirstOutput: "Rezultat est. la 1-ul schimb",
+  twapTotalOutput: "Rezultat total est. TWAP",
+  twapDuration: "Timp total",
+  twapSummary:
+    "{count} schimburi de {amount} la fiecare {interval}. Alunecare est. la 1-ul schimb: {share}.",
+  twapKeepOpen:
+    "Păstrează această filă deschisă pentru ca schimburile să continue automat.",
+  twapTooMany:
+    "Prea multe schimburi (max. {max}). Folosește o sumă mai mare per schimb.",
+  twapEnterChunk: "Introdu suma per schimb",
+  twapNotDeployed:
+    "TWAP nu este încă implementat pe {network}. Comută pe Demo pentru a încerca.",
+  twapStart: "Pornește TWAP",
+  twapStarted: "TWAP pornit",
+  twapStartedDetail: "{count} schimburi de {amount} → {symbol}",
+  twapProgress: "{done} din {total} schimburi",
+  twapReceived: "Primit",
+  twapRemaining: "Rămas",
+  twapNextSwap: "Următorul schimb",
+  twapSwapping: "Se schimbă…",
+  twapDueNow: "În orice moment",
+  twapPaused: "În pauză",
+  twapPause: "Pauză",
+  twapResume: "Reia",
+  twapCancel: "Anulează TWAP",
+  twapCancelled: "Anulat",
+  twapResumeHere: "Reia în acest browser",
+  twapNoKeeper:
+    "Pornit într-un alt browser. Reia aici pentru a continua schimburile automate.",
+  twapPausedImpact:
+    "În pauză: impactul asupra prețului ({share}) este prea mare acum. Se reîncearcă automat.",
+  twapPausedFloor:
+    "În pauză: prețul pieței este sub pragul de siguranță. Se reîncearcă automat.",
+  twapPausedAllowance:
+    "În pauză: soldul sau aprobarea portofelului este prea mică pentru următorul schimb.",
+  twapPausedGas:
+    "În pauză: executorul are nevoie de mai mult {symbol} pentru gaz.",
+  twapLastTx: "Vezi ultima tranzacție",
+  twapEveryBlock: "1 bloc",
+  twapShortHours: "{hours}h",
+  twapShortHoursMinutes: "{hours}h {minutes}m",
+  twapShortMinutes: "{minutes}m",
 };

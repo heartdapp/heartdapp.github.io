@@ -10,7 +10,11 @@ import {
 import { describe, expect, it } from "vitest";
 import { WagmiContext } from "wagmi";
 import { bridgedOrigin, useTokenPlace } from "../src/components/asset";
-import { AssetOverview, placeColor } from "../src/components/asset-panel";
+import {
+  AssetOverview,
+  AssetPanel,
+  placeColor,
+} from "../src/components/asset-panel";
 import {
   createBlockStabilizer,
   formatBigBlock,
@@ -48,11 +52,13 @@ import {
   type ChainStaking,
   type HsiStake,
   hexDate,
+  poolFairValue,
   type Stake,
 } from "../src/lib/stakes";
 import { isWalletSending } from "../src/lib/use-transaction";
 import {
   type ChainSnapshot,
+  type PriceOf,
   priceBySymbol,
   tokensOn,
 } from "../src/lib/valuation";
@@ -1051,5 +1057,201 @@ describe("StakeDetail, LoanDeadline, HsiPanel, EndPanel, and MintPanels (M35b, M
     expect(idleHtml).toContain("50,000 HDRN");
     expect(idleHtml).not.toContain('aria-busy="true"');
     expect(idleHtml).not.toContain("icon spinner");
+  });
+
+  it("shows each earned asset's dollar value in StakeDetail but not in list StakeRow", () => {
+    const hexStake: Stake = {
+      key: `1 ${ACCOUNT} hex HEX 838463`,
+      owner: ACCOUNT,
+      kind: "hex",
+      asset: "HEX",
+      chainId: 1,
+      id: 838463,
+      staked: { symbol: "HEX", amount: 120_000 },
+      earned: [{ symbol: "HEX", amount: 10_000 }],
+      tShares: 4.7,
+      status: "ended",
+      start: hexDate(1_000),
+      end: hexDate(1_800),
+      progress: 1,
+      raw: {
+        id: 838463,
+        index: 0,
+        hearts: 120_000n * 10n ** 8n,
+        shares: 47n * 10n ** 11n,
+        lockedDay: 1_000,
+        stakedDays: 800,
+        unlockedDay: 0,
+      },
+    };
+    const attached = [
+      { symbol: "HDRN", amount: 1_000_000 },
+      { symbol: "COM", amount: 500_000_000 },
+      { symbol: "UNPRICED", amount: 50 },
+    ];
+    const priceOf: PriceOf = (_chainId, symbol) =>
+      symbol === "HEX"
+        ? 0.001
+        : symbol === "HDRN"
+          ? 0.000002
+          : symbol === "COM"
+            ? 0.00000001
+            : undefined;
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const detailHtml = renderToStaticMarkup(
+      createElement(
+        WagmiContext,
+        { value: liveConfig },
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(StakeDetail, {
+            stake: hexStake,
+            chain: chainStaking(1_800),
+            attached,
+            priceOf,
+          }),
+        ),
+      ),
+    );
+    expect(detailHtml).toContain("+10,000 HEX");
+    expect(detailHtml).toContain("$10.00");
+    expect(detailHtml).toContain("+1,000,000 HDRN");
+    expect(detailHtml).toContain("$2.00");
+    expect(detailHtml).toContain("+500,000,000 COM");
+    expect(detailHtml).toContain("$5.00");
+    expect(detailHtml).toContain("+50 UNPRICED");
+    // Unpriced asset omits a USD sub-line.
+    expect(detailHtml.match(/stake-earned-usd/g)).toHaveLength(3);
+
+    // Compact list row (without priceOf) keeps earned lines compact with no USD sub-lines.
+    const rowHtml = renderToStaticMarkup(
+      createElement(
+        WagmiContext,
+        { value: liveConfig },
+        createElement(StakeRow, {
+          stake: hexStake,
+          usd: 130,
+          attached,
+          onClick: () => {},
+        }),
+      ),
+    );
+    expect(rowHtml).toContain("+10,000 HEX");
+    expect(rowHtml).not.toContain("stake-earned-usd");
+  });
+
+  it("renders pool shares in AssetPanel as non-interactive rows showing the total pool and share", () => {
+    const poolStake: Stake = {
+      key: `1 ${ACCOUNT} pool MAXI`,
+      owner: ACCOUNT,
+      kind: "pool",
+      asset: "MAXI",
+      chainId: 1,
+      status: "active",
+      staked: { symbol: "HEX", amount: 500_000 },
+      earned: [{ symbol: "HEX", amount: 600_000 }],
+      start: hexDate(883),
+      end: hexDate(6_438),
+      progress: 0.307,
+      raw: {
+        id: 1,
+        index: 0,
+        hearts: 250_000_000n * 10n ** 8n,
+        shares: 1_000n * 10n ** 12n,
+        lockedDay: 883,
+        stakedDays: 5_555,
+        unlockedDay: 0,
+      },
+    };
+    const asset = {
+      symbol: "MAXI",
+      amount: 500_000,
+      usd: 500,
+      chains: [{ chainId: 1, symbol: "MAXI", amount: 500_000, usd: 500 }],
+    };
+    const html = renderWithProviders(
+      createElement(AssetPanel, {
+        asset,
+        parts: [{ account: ACCOUNT, held: asset }],
+        pools: [poolStake],
+      }),
+    );
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("stake-choice");
+    expect(html).toContain("500,000 HEX");
+    expect(html.match(/The pool&#x27;s stake/g)).toHaveLength(1);
+    expect(html).toContain("250,000,000 HEX");
+    expect(html.match(/Your part/g)).toHaveLength(1);
+    expect(html).toContain("0.2%");
+  });
+
+  it("computes and displays pool fair value with discount or premium in AssetPanel", () => {
+    const poolStake: Stake = {
+      key: `1 ${ACCOUNT} pool MAXI`,
+      owner: ACCOUNT,
+      kind: "pool",
+      asset: "MAXI",
+      chainId: 1,
+      balance: 100_000,
+      staked: { symbol: "HEX", amount: 100_000 },
+      earned: [{ symbol: "HEX", amount: 100_000 }],
+      status: "active",
+      start: hexDate(1_000),
+      end: hexDate(6_555),
+      progress: 0.3,
+      raw: {
+        id: 1,
+        index: 0,
+        hearts: 100_000_000n * 10n ** 8n,
+        shares: 10n ** 15n,
+        lockedDay: 1_000,
+        stakedDays: 5_555,
+        unlockedDay: 0,
+      },
+    };
+    const discountPrice: PriceOf = (_chainId, symbol) =>
+      symbol === "HEX" ? 0.001 : symbol === "MAXI" ? 0.0012 : undefined;
+    const discount = poolFairValue(poolStake, discountPrice);
+    expect(discount?.usd).toBeCloseTo(200);
+    expect(discount?.spread).toBeCloseTo(-0.4);
+    const premiumPrice: PriceOf = (_chainId, symbol) =>
+      symbol === "HEX" ? 0.001 : symbol === "MAXI" ? 0.0025 : undefined;
+    const premium = poolFairValue(poolStake, premiumPrice);
+    expect(premium?.usd).toBeCloseTo(200);
+    expect(premium?.spread).toBeCloseTo(0.25);
+
+    const asset = {
+      symbol: "MAXI",
+      amount: 100_000,
+      usd: 120,
+      chains: [{ chainId: 1, symbol: "MAXI", amount: 100_000, usd: 120 }],
+    };
+    const discountHtml = renderWithProviders(
+      createElement(AssetPanel, {
+        asset,
+        parts: [{ account: ACCOUNT, held: asset }],
+        pools: [poolStake],
+        priceOf: discountPrice,
+      }),
+    );
+    expect(discountHtml).toContain("Fair value");
+    expect(discountHtml).toContain("$200.00");
+    expect(discountHtml).toContain("40.0% discount");
+    expect(discountHtml).toContain("$100.00");
+
+    const premiumHtml = renderWithProviders(
+      createElement(AssetPanel, {
+        asset,
+        parts: [{ account: ACCOUNT, held: asset }],
+        pools: [poolStake],
+        priceOf: premiumPrice,
+      }),
+    );
+    expect(premiumHtml).toContain("$200.00");
+    expect(premiumHtml).toContain("25.0% premium");
   });
 });

@@ -4,10 +4,12 @@ import type { MessageKey } from "../i18n/en";
 import { formatAmount, useFormat } from "../lib/format";
 import {
   bySoonest,
+  poolFairValue,
   type Stake,
   type StakeAmount,
   stakeValue,
 } from "../lib/stakes";
+import { toWhole } from "../lib/transfer";
 import type { PriceOf, WalletPart } from "../lib/valuation";
 import { chainName } from "./asset";
 import { WalletTag } from "./wallet-tag";
@@ -49,12 +51,15 @@ export function StakeRow({
   stake,
   usd,
   attached,
+  priceOf,
   onClick,
 }: {
   stake: Stake;
   usd: number | undefined;
   /** Additional claimable/mintable tokens attached to this stake (e.g. HDRN, COM). */
   attached?: readonly StakeAmount[];
+  /** When set, shows each earned asset's dollar value underneath its token amount. */
+  priceOf?: PriceOf;
   /** Makes it a button. */
   onClick?: () => void;
 }) {
@@ -63,6 +68,15 @@ export function StakeRow({
   const tokens = (one: StakeAmount) => inTokens(one, fmt.language);
   const { kind, chainId, tokenId, staked, earned, tShares, status } = stake;
   const visibleEarned = mergeEarned(earned, attached);
+  const poolStake =
+    stake.kind === "pool" ? toWhole(stake.raw.hearts, 8) : undefined;
+  const poolPart =
+    poolStake !== undefined
+      ? poolStake > 0
+        ? (staked?.amount ?? 0) / poolStake
+        : 0
+      : undefined;
+  const fairValue = priceOf ? poolFairValue(stake, priceOf) : undefined;
   const day = status === "pending" ? stake.start : stake.end;
   const nft = tokenId === undefined ? "" : ` #${tokenId}`;
   const name =
@@ -97,11 +111,53 @@ export function StakeRow({
         <span className="stake-line stake-details">
           <span>{t("earned")}</span>
           <span className="stake-earned">
-            {visibleEarned.map((one) => (
-              <span key={one.symbol}>+{tokens(one)}</span>
-            ))}
+            {visibleEarned.map((one) => {
+              const price = priceOf?.(chainId, one.symbol);
+              return (
+                <span key={one.symbol} className="stake-earned-item">
+                  <span className="stake-earned-amount">+{tokens(one)}</span>
+                  {price !== undefined && (
+                    <small className="stake-earned-usd">
+                      {fmt.usd(one.amount * price)}
+                    </small>
+                  )}
+                </span>
+              );
+            })}
           </span>
         </span>
+      )}
+      {fairValue !== undefined && (
+        <span className="stake-line stake-details">
+          <span>{t("fairValue")}</span>
+          <span className="stake-earned">
+            <span className="stake-earned-item">
+              <span className="stake-fair-value">{fmt.usd(fairValue.usd)}</span>
+              {fairValue.spread !== undefined &&
+                Math.abs(fairValue.spread) >= 0.0005 && (
+                  <small className="stake-earned-usd">
+                    {t(fairValue.spread < 0 ? "poolDiscount" : "poolPremium", {
+                      share: fmt.share(Math.abs(fairValue.spread)),
+                    })}
+                  </small>
+                )}
+            </span>
+          </span>
+        </span>
+      )}
+      {poolStake !== undefined && (
+        <>
+          <span className="stake-line stake-details">
+            <span>{t("poolStake")}</span>
+            <span className="stake-value">
+              {tokens({ symbol: "HEX", amount: poolStake })}
+            </span>
+          </span>
+          <span className="stake-line stake-details">
+            <span>{t("poolPart")}</span>
+            <span className="stake-value">{fmt.share(poolPart ?? 0)}</span>
+          </span>
+        </>
       )}
       {status === "active" && stake.progress !== undefined && (
         <span className="stake-bar" aria-hidden="true">
@@ -155,7 +211,8 @@ export function WalletStakes({
   attachedByKey?: ReadonlyMap<string, readonly StakeAmount[]>;
   /** Missing when they have no value of their own. */
   priceOf?: PriceOf;
-  onChoose: (stake: Stake) => void;
+  /** Missing when stakes are read-only and can't be opened. */
+  onChoose?: (stake: Stake) => void;
 }) {
   const fmt = useFormat();
   return parts.map(({ account, held: { usd } }) => {
@@ -173,7 +230,8 @@ export function WalletStakes({
                 stake={stake}
                 usd={priceOf && stakeValue(stake, priceOf)}
                 attached={attachedByKey?.get(stake.key)}
-                onClick={() => onChoose(stake)}
+                priceOf={onChoose ? undefined : priceOf}
+                onClick={onChoose ? () => onChoose(stake) : undefined}
               />
             ))}
           </ul>
