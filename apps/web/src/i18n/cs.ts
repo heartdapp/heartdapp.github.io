@@ -337,5 +337,6 @@ export const cs: Messages = {
     "{wrapped} je {symbol} v podobě tokenu a má vždy stejnou hodnotu. Můžete ho kdykoli převést zpět.",
   wrapped: "Zabaleno",
   viewTransaction: "Zobrazit transakci",
+  again: "Znovu",
   done: "Hotovo",
 };

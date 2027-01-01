@@ -340,5 +340,6 @@ export const ja: Messages = {
     "{wrapped}は{symbol}をトークン化したもので、常に同じ価値を持ちます。いつでも元に戻せます。",
   wrapped: "ラップしました",
   viewTransaction: "トランザクションを見る",
+  again: "もう一度",
   done: "完了",
 };

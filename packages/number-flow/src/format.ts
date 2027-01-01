@@ -1,5 +1,7 @@
 export type Format = Intl.NumberFormatOptions;
 
+export type NumberFlowValue = number | `${number}`;
+
 export type Trend = -1 | 0 | 1 | ((oldValue: number, value: number) => number);
 
 export type NumberPartType = Intl.NumberFormatPartTypes | "prefix" | "suffix";
@@ -162,7 +164,7 @@ function splitCodePoints(text: string): string[] {
  * while fraction digits are keyed left-to-right from the decimal point.
  */
 export function formatNumberParts(
-  value: number,
+  value: NumberFlowValue,
   locales?: Intl.LocalesArgument,
   format?: Format,
   prefix?: string,
@@ -172,7 +174,8 @@ export function formatNumberParts(
   const resolved = formatter.resolvedOptions();
   const numberingSystem = resolved.numberingSystem || "latn";
   const { digits, lookup } = getDigitTable(numberingSystem);
-  const rawParts = formatter.formatToParts(value);
+  // ES2023 Intl.NumberFormat v3 accepts decimal strings directly; lib.es2020.intl omits that overload.
+  const rawParts = formatter.formatToParts(value as number);
 
   // Count integer and exponentInteger digits up front so right-to-left place keys stay stable across magnitude changes.
   let remainingIntegerDigits = 0;
@@ -286,22 +289,24 @@ export function formatNumberParts(
 /** Resolves rolling direction (-1, 0, or 1) from the trend prop and old/new numeric values. */
 export function resolveTrend(
   trend: Trend | undefined,
-  oldValue: number,
-  newValue: number,
+  oldValue: NumberFlowValue,
+  newValue: NumberFlowValue,
 ): -1 | 0 | 1 {
+  const oldNum = typeof oldValue === "string" ? Number(oldValue) : oldValue;
+  const newNum = typeof newValue === "string" ? Number(newValue) : newValue;
   if (typeof trend === "function") {
-    const result = trend(oldValue, newValue);
+    const result = trend(oldNum, newNum);
     if (!Number.isFinite(result) || result === 0) return 0;
     return result > 0 ? 1 : -1;
   }
   if (trend === -1 || trend === 0 || trend === 1) {
     return trend;
   }
-  if (!Number.isFinite(oldValue) || !Number.isFinite(newValue)) {
+  if (!Number.isFinite(oldNum) || !Number.isFinite(newNum)) {
     return 0;
   }
-  if (newValue > oldValue) return 1;
-  if (newValue < oldValue) return -1;
+  if (newNum > oldNum) return 1;
+  if (newNum < oldNum) return -1;
   return 0;
 }
 

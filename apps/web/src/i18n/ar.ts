@@ -326,5 +326,6 @@ export const ar: Messages = {
     "{wrapped} هو {symbol} بصيغة رمز، وتظل قيمته مساوية له دائماً. يمكنك إعادته في أي وقت.",
   wrapped: "تم التغليف",
   viewTransaction: "عرض المعاملة",
+  again: "مرة أخرى",
   done: "تم",
 };

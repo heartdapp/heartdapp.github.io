@@ -340,5 +340,6 @@ export const ptBR: Messages = {
     "{wrapped} é {symbol} em forma de token e sempre vale o mesmo. Você pode converter de volta a qualquer momento.",
   wrapped: "Empacotado",
   viewTransaction: "Ver transação",
+  again: "Novamente",
   done: "Pronto",
 };

@@ -214,6 +214,11 @@ export function SendPanel({
         isSuccess={isSuccess}
         error={error}
         done={t("sent")}
+        onAgain={() => {
+          setStep(undefined);
+          amount.clear();
+          reset();
+        }}
         onDone={onDone}
       >
         <span className="sent-detail" title={sentTo}>

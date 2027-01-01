@@ -339,5 +339,6 @@ export const sk: Messages = {
     "{wrapped} je {symbol} v podobe tokenu a má vždy rovnakú hodnotu. Kedykoľvek ho môžete zmeniť späť.",
   wrapped: "Zabalené",
   viewTransaction: "Zobraziť transakciu",
+  again: "Znova",
   done: "Hotovo",
 };

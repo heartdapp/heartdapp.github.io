@@ -344,5 +344,6 @@ export const el: Messages = {
     "Το {wrapped} είναι το {symbol} σε μορφή token και έχει πάντα την ίδια αξία. Μπορείτε να το επαναφέρετε οποιαδήποτε στιγμή.",
   wrapped: "Έγινε wrap",
   viewTransaction: "Προβολή συναλλαγής",
+  again: "Ξανά",
   done: "Τέλος",
 };

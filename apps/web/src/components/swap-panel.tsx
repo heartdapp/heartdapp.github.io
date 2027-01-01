@@ -55,6 +55,21 @@ const inTokens = (
   lang: string,
 ) => `${formatAmount(toWhole(amount, decimals), lang)} ${symbol}`;
 
+/** Whether the previous swap amount still fits the remaining balance to repeat as-is. */
+export function canRepeatSwapAmount({
+  from,
+  value,
+  max,
+}: {
+  from: TokenBalance | undefined;
+  value: bigint;
+  max: bigint | undefined;
+}): boolean {
+  if (!from || value <= 0n || value > from.balance) return false;
+  if (!from.token && max !== undefined && value > max) return false;
+  return true;
+}
+
 /** Swaps one token for another on the same chain, from the connected wallet. */
 export function SwapPanel({
   account,
@@ -110,6 +125,13 @@ export function SwapPanel({
     query: { enabled: isNative },
   });
   const feePerGas = fees?.maxFeePerGas;
+  const max = from
+    ? isNative
+      ? feePerGas !== undefined
+        ? from.balance - RESERVED_GAS * feePerGas
+        : undefined
+      : from.balance
+    : undefined;
   const price = from && priceOf(from.chainId, from.symbol);
   const { value, text, inDollars, onText, onKey, onFlip } = amount.of({
     decimals: from?.decimals ?? 18,
@@ -129,6 +151,11 @@ export function SwapPanel({
         isSuccess={isSuccess}
         error={error}
         done={t("swapped")}
+        onAgain={() => {
+          setStep(undefined);
+          if (!canRepeatSwapAmount({ from, value, max })) amount.clear();
+          reset();
+        }}
         onDone={onDone}
       >
         <span className="sent-detail">
@@ -145,11 +172,6 @@ export function SwapPanel({
 
   const { chainId, symbol, balance, decimals } = from;
   const tokens = toWhole(value, decimals);
-  const max = isNative
-    ? feePerGas !== undefined
-      ? balance - RESERVED_GAS * feePerGas
-      : undefined
-    : balance;
 
   const quote = (to && value > 0n && quoted.data) || undefined;
   const minimum = quote && minimumOf(quote.amountOut, percent);

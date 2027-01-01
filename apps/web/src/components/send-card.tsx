@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useLayoutEffect,
   useSyncExternalStore,
 } from "react";
 import { useTranslate } from "../i18n";
@@ -23,7 +24,7 @@ const chainLogo = (chainId: number) =>
   tokenInfo(portfolioChains.find(({ id }) => id === chainId)?.symbol ?? "")
     .logo;
 
-const KEYPAD_MEDIA = "(max-width: 47.9375rem), (any-pointer: coarse)";
+const KEYPAD_MEDIA = "(hover: none) and (pointer: coarse)";
 
 const subscribeKeypad = (onStoreChange: () => void) => {
   if (
@@ -122,16 +123,39 @@ export function bigNumberFormat(text: string, inDollars: boolean): Format {
   };
 }
 
+/** Lossless numeric string for NumberFlow so >15-digit balances never round via float64. */
+export function bigNumberValue(text: string): `${number}` {
+  const trimmed = text.endsWith(".") ? text.slice(0, -1) : text;
+  if (!trimmed || !/^\d+(?:\.\d+)?$/.test(trimmed)) return "0";
+  return trimmed as `${number}`;
+}
+
+/**
+ * Keeps the transparent input's caret pinned to the right edge so it always matches the visible
+ * end-cursor, while preserving explicit Select-All (`0..length`) for quick replace/clear.
+ */
+export function snapCaretToEnd(input: HTMLInputElement | null): void {
+  if (!input) return;
+  const len = input.value.length;
+  const allSelected =
+    len > 0 && input.selectionStart === 0 && input.selectionEnd === len;
+  if (
+    !allSelected &&
+    (input.selectionStart !== len || input.selectionEnd !== len)
+  ) {
+    input.setSelectionRange(len, len);
+  }
+}
+
 /** The large number. Its digits roll as they change. */
 function BigNumber({ text, inDollars }: { text: string; inDollars: boolean }) {
   const chosen = language.use();
   const locale = numberLocale(chosen);
   const { before, after, decimal } = currencyAffixes(chosen);
   const trailing = text.endsWith(".") ? decimal : "";
-  const parsed = Number(text);
   return (
     <NumberFlow
-      value={Number.isFinite(parsed) ? parsed : 0}
+      value={bigNumberValue(text)}
       locales={locale}
       prefix={inDollars && before ? before : undefined}
       suffix={inDollars ? trailing + after || undefined : trailing || undefined}
@@ -166,6 +190,14 @@ export function SendAmount({
   const t = useTranslate();
   const fmt = useFormat();
   const hasKeypad = useHasKeypad();
+
+  useLayoutEffect(() => {
+    const input = field?.current;
+    if (input && input.value === text && document.activeElement === input) {
+      snapCaretToEnd(input);
+    }
+  }, [field, text]);
+
   const { before, after } = currencyAffixes(fmt.language);
   const other = inDollars
     ? `${fmt.amount(tokens)} ${symbol}`
@@ -204,7 +236,46 @@ export function SendAmount({
             autoComplete="off"
             enterKeyHint="done"
             value={text}
-            onChange={({ target }) => onText(target.value)}
+            onFocus={({ currentTarget }) => snapCaretToEnd(currentTarget)}
+            onClick={({ currentTarget }) => snapCaretToEnd(currentTarget)}
+            onSelect={({ currentTarget }) => snapCaretToEnd(currentTarget)}
+            onKeyDown={(event) => {
+              if (event.metaKey || event.ctrlKey || event.altKey) return;
+              const input = event.currentTarget;
+              if (
+                event.key === "ArrowLeft" ||
+                event.key === "ArrowRight" ||
+                event.key === "Home" ||
+                event.key === "End"
+              ) {
+                event.preventDefault();
+                snapCaretToEnd(input);
+                return;
+              }
+              if (event.key === "Backspace") {
+                snapCaretToEnd(input);
+                return;
+              }
+              if (event.key === "Delete") {
+                event.preventDefault();
+                const allSelected =
+                  input.value.length > 0 &&
+                  input.selectionStart === 0 &&
+                  input.selectionEnd === input.value.length;
+                onText(allSelected ? "" : text.slice(0, -1));
+              }
+            }}
+            onPaste={(event) => {
+              const pasted = event.clipboardData?.getData("text");
+              if (pasted) {
+                event.preventDefault();
+                onText(pasted);
+              }
+            }}
+            onChange={({ target }) => {
+              onText(target.value);
+              snapCaretToEnd(target);
+            }}
           />
         )}
       </div>

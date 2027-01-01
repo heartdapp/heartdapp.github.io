@@ -80,6 +80,11 @@ export function WrapPanel({
         isSuccess={isSuccess}
         error={error}
         done={t(wasBack ? "unwrapped" : "wrapped")}
+        onAgain={() => {
+          setText("");
+          setRefused(undefined);
+          reset();
+        }}
         onDone={onDone}
       >
         <span className="sent-detail">

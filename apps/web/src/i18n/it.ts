@@ -338,5 +338,6 @@ export const it: Messages = {
     "{wrapped} è {symbol} in forma di token e vale sempre lo stesso. Puoi riconvertirlo in qualsiasi momento.",
   wrapped: "Wrap completato",
   viewTransaction: "Vedi transazione",
+  again: "Di nuovo",
   done: "Fine",
 };

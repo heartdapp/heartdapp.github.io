@@ -338,5 +338,6 @@ export const hr: Messages = {
     "{wrapped} je {symbol} u obliku tokena i uvijek vrijedi isto. Možete ga vratiti natrag u bilo kojem trenutku.",
   wrapped: "Omotano",
   viewTransaction: "Prikaži transakciju",
+  again: "Ponovno",
   done: "Gotovo",
 };

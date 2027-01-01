@@ -343,5 +343,6 @@ export const nl: Messages = {
     "{wrapped} is {symbol} als token en altijd evenveel waard. Je kunt het op elk moment terugzetten.",
   wrapped: "Gewrapt",
   viewTransaction: "Transactie bekijken",
+  again: "Opnieuw",
   done: "Klaar",
 };

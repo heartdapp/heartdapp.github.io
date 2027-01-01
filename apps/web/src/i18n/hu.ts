@@ -343,5 +343,6 @@ export const hu: Messages = {
     "{wrapped} nem más, mint {symbol} token formában, és mindig ugyanannyit ér. Bármikor visszaválthatod.",
   wrapped: "Becsomagolva",
   viewTransaction: "Tranzakció megtekintése",
+  again: "Újra",
   done: "Kész",
 };

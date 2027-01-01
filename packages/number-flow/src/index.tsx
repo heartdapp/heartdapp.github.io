@@ -20,6 +20,7 @@ import {
   type Format,
   type FormattedNumberParts,
   formatNumberParts,
+  type NumberFlowValue,
   type NumberPart,
   type NumberPartType,
   resolveTrend,
@@ -33,6 +34,7 @@ export type {
   DigitPart,
   Format,
   FormattedNumberParts,
+  NumberFlowValue,
   NumberPart,
   NumberPartType,
   SymbolPart,
@@ -42,7 +44,7 @@ export { formatNumberParts };
 
 export interface NumberFlowProps
   extends Omit<HTMLAttributes<HTMLSpanElement>, "children"> {
-  value: number;
+  value: NumberFlowValue;
   locales?: Intl.LocalesArgument;
   format?: Format;
   prefix?: string;
@@ -264,21 +266,38 @@ function DigitWheel({
     return () => cancelAnimationFrame(frame);
   }, [wheel.pendingInitial, digit, direction]);
 
+  const recenterRail = useCallback(() => {
+    setWheel((prev) => {
+      const settled = WHEEL_HOME_OFFSET + prev.digit;
+      if (prev.index === settled) return prev;
+      return {
+        digit: prev.digit,
+        index: settled,
+        animated: false,
+        pendingInitial: false,
+      };
+    });
+  }, []);
+
+  // Fallback re-centering if `transitionend` is skipped (e.g. rapid edits or backgrounded tab),
+  // keeping the rail centered in the home band so subsequent edits never hit rail bounds.
+  useEffect(() => {
+    if (wheel.pendingInitial || !wheel.animated) return;
+    if (wheel.index === WHEEL_HOME_OFFSET + wheel.digit) return;
+    const timer = setTimeout(recenterRail, TRANSITION_DURATION_MS + 50);
+    return () => clearTimeout(timer);
+  }, [
+    wheel.pendingInitial,
+    wheel.animated,
+    wheel.index,
+    wheel.digit,
+    recenterRail,
+  ]);
+
   const handleTransitionEnd = (event: TransitionEvent<HTMLSpanElement>) => {
     if (event.propertyName !== "transform") return;
     const home = WHEEL_HOME_OFFSET + wheel.digit;
-    if (wheel.index !== home) {
-      setWheel((prev) => {
-        const settled = WHEEL_HOME_OFFSET + prev.digit;
-        if (prev.index === settled) return prev;
-        return {
-          digit: prev.digit,
-          index: settled,
-          animated: false,
-          pendingInitial: false,
-        };
-      });
-    }
+    if (wheel.index !== home) recenterRail();
   };
 
   const railStyle: CSSProperties = {
@@ -304,8 +323,8 @@ function DigitWheel({
 }
 
 interface ValueTracker {
-  current: number;
-  previous: number;
+  current: NumberFlowValue;
+  previous: NumberFlowValue;
   direction: -1 | 0 | 1;
   wasAnimated: boolean;
   fromStaticChange: boolean;

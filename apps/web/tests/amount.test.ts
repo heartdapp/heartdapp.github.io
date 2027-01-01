@@ -49,6 +49,22 @@ describe("the keypad", () => {
     expect(typeAmount("0", "10000000000.12345678", hex)).toBe("0");
     expect(typeAmount("0", "10000000000.1234", hex)).toBe("10000000000.1234");
   });
+
+  it("never blocks deleting characters from >15-digit Max or flipped amounts", () => {
+    const com: Units = { decimals: 12, price: undefined };
+    expect(typeAmount("1742383328093733.2", "1742383328093733.", com)).toBe(
+      "1742383328093733.",
+    );
+    expect(typeAmount("1742383328093733.", "1742383328093733", com)).toBe(
+      "1742383328093733",
+    );
+    expect(typeAmount("1742383328093733", "174238332809373", com)).toBe(
+      "174238332809373",
+    );
+    expect(typeAmount("89664702574508.72", "89664702574508.7", com)).toBe(
+      "89664702574508.7",
+    );
+  });
 });
 
 describe("typing and pasting", () => {

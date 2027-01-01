@@ -88,12 +88,21 @@ export function amountValue({ text, exact }: Amount, units: Units): bigint {
 }
 
 /** Tidies typed text into an amount, or returns nothing when it isn't one the token can represent. */
-function tidy(text: string, units: Units): string | undefined {
-  if (!/^\d*\.?\d*$/.test(text) || text.length > MAX_LENGTH) return undefined;
-  if (decimalsIn(text) > decimalsFor(units)) return undefined;
+function tidy(
+  text: string,
+  units: Units,
+  allowOversized = false,
+): string | undefined {
+  if (!/^\d*\.?\d*$/.test(text)) return undefined;
+  if (!allowOversized) {
+    if (text.length > MAX_LENGTH) return undefined;
+    if (decimalsIn(text) > decimalsFor(units)) return undefined;
+  }
   const tidied = text.replace(/^0+(?=\d)/, "");
   const normalized = tidied.startsWith(".") ? `0${tidied}` : tidied || "0";
-  if (significantDigits(normalized) > MAX_SIGNIFICANT) return undefined;
+  if (!allowOversized && significantDigits(normalized) > MAX_SIGNIFICANT) {
+    return undefined;
+  }
   return normalized;
 }
 
@@ -122,7 +131,9 @@ export function typeAmount(before: string, text: string, units: Units): string {
           : /^\d*,\d*$/.test(compact) && !/^\d{1,3},\d{3}$/.test(compact)
             ? compact.replace(",", ".")
             : compact;
-  return tidy(plain, units) ?? before;
+  // Deleting characters from a Max/flipped value (e.g. >15 significant digits) must never be blocked.
+  const isDeleting = plain.length < before.length;
+  return tidy(plain, units, isDeleting) ?? before;
 }
 
 /**

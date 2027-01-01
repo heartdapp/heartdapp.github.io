@@ -346,5 +346,6 @@ export const fr: Messages = {
     "{wrapped} est du {symbol} sous forme de jeton, et vaut toujours la même chose. Vous pouvez refaire l'échange inverse à tout moment.",
   wrapped: "Emballé",
   viewTransaction: "Voir la transaction",
+  again: "À nouveau",
   done: "Terminé",
 };

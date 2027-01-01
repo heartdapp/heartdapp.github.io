@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Address, Hash } from "viem";
@@ -254,8 +255,10 @@ vi.mock("../src/components/floating-drawer", () => ({
 import { ClaimRewardsPanel } from "../src/components/mint-panels";
 import {
   bigNumberFormat,
+  bigNumberValue,
   SendAmount,
   SendParty,
+  snapCaretToEnd,
 } from "../src/components/send-card";
 import {
   applyPickedWallet,
@@ -272,7 +275,7 @@ import {
   resolveTypedSlippage,
   SlippagePanel,
 } from "../src/components/slippage-panel";
-import { SwapPanel } from "../src/components/swap-panel";
+import { canRepeatSwapAmount, SwapPanel } from "../src/components/swap-panel";
 import { TransactionStatus } from "../src/components/transaction-status";
 import {
   progressShare,
@@ -1569,5 +1572,288 @@ describe("slippage-panel (M13a)", () => {
     const html = renderToStaticMarkup(createElement(SlippagePanel));
     expect(html).toContain('aria-pressed="true"');
     slippage.set("0.5");
+  });
+});
+
+describe("swap/send amount editor, vertical layout, and desktop keypad hiding", () => {
+  it("snaps collapsed or partial caret selections to the end while preserving Select-All", () => {
+    const makeInput = (value: string, start: number, end: number) => {
+      let s = start;
+      let e = end;
+      return {
+        value,
+        get selectionStart() {
+          return s;
+        },
+        get selectionEnd() {
+          return e;
+        },
+        setSelectionRange: vi.fn((nextStart: number, nextEnd: number) => {
+          s = nextStart;
+          e = nextEnd;
+        }),
+      } as unknown as HTMLInputElement;
+    };
+
+    // Clicking near the left edge of "100" snaps caret to end (3, 3) so Backspace/typing never corrupts.
+    const leftClick = makeInput("100", 0, 0);
+    snapCaretToEnd(leftClick);
+    expect(leftClick.setSelectionRange).toHaveBeenCalledWith(3, 3);
+
+    // Partial selection inside the transparent input snaps to end too.
+    const midSelect = makeInput("1000", 1, 2);
+    snapCaretToEnd(midSelect);
+    expect(midSelect.setSelectionRange).toHaveBeenCalledWith(4, 4);
+
+    // Full Select-All (0..len) is preserved so Cmd+A + Backspace/type/paste works.
+    const allSelected = makeInput("100", 0, 3);
+    snapCaretToEnd(allSelected);
+    expect(allSelected.setSelectionRange).not.toHaveBeenCalled();
+
+    // Lossless numeric string formatting preserves >15-digit inputs and strips trailing decimal point.
+    expect(bigNumberValue("1742383328093733.1")).toBe("1742383328093733.1");
+    expect(bigNumberValue("100.")).toBe("100");
+    expect(bigNumberValue("")).toBe("0");
+  });
+
+  it("keeps Swap/Send amounts stacked vertically and hides the numberpad on desktop", () => {
+    const stylesCss = readFileSync(
+      new URL("../src/styles.css", import.meta.url),
+      "utf8",
+    );
+    const sendCss = readFileSync(
+      new URL("../src/components/send.css", import.meta.url),
+      "utf8",
+    );
+    const sendCardTsx = readFileSync(
+      new URL("../src/components/send-card.tsx", import.meta.url),
+      "utf8",
+    );
+
+    // Numberpad is hidden by default and only displayed on coarse touch-only devices.
+    expect(stylesCss).toMatch(/\.keypad\s*\{[^}]*display:\s*none;[^}]*\}/s);
+    expect(stylesCss).toMatch(
+      /@media\s*\(hover:\s*none\)\s*and\s*\(pointer:\s*coarse\)\s*\{\s*\.keypad\s*\{\s*display:\s*grid;\s*\}\s*\}/s,
+    );
+    expect(sendCardTsx).toContain(
+      'const KEYPAD_MEDIA = "(hover: none) and (pointer: coarse)";',
+    );
+    // .send-amounts stays vertical (grid) with no side-by-side flex override on short viewports.
+    expect(sendCss).not.toMatch(/\.send-amounts\s*\{[^}]*display:\s*flex/s);
+    expect(sendCss).not.toContain("any-pointer: coarse");
+  });
+
+  it("renders Again directly above Done on completed transactions when onAgain is provided", () => {
+    wagmiMocks.config = liveConfig;
+
+    const renderStatus = (props: Parameters<typeof TransactionStatus>[0]) =>
+      renderToStaticMarkup(createElement(TransactionStatus, props));
+
+    // Success + onAgain: renders View transaction, then Again, then Done.
+    const withAgainHtml = renderStatus({
+      chainId: 369,
+      hash: HASH_A,
+      isSuccess: true,
+      error: null,
+      done: "Swapped",
+      onAgain: vi.fn(),
+      onDone: vi.fn(),
+      children: "100 COM for about 1 USDC",
+    });
+    const viewIdx = withAgainHtml.indexOf(">View transaction<");
+    const againIdx = withAgainHtml.indexOf(
+      '<button type="button" class="wallet-action">Again</button>',
+    );
+    const doneIdx = withAgainHtml.indexOf(
+      '<button type="button" class="wallet-action">Done</button>',
+    );
+    expect(viewIdx).toBeGreaterThan(-1);
+    expect(againIdx).toBeGreaterThan(viewIdx);
+    expect(doneIdx).toBeGreaterThan(againIdx);
+
+    // Without onAgain, during confirmation, or on unconfirmed error: omits Again.
+    const withoutAgainHtml = renderStatus({
+      chainId: 369,
+      hash: HASH_A,
+      isSuccess: true,
+      error: null,
+      done: "Sent",
+      onDone: vi.fn(),
+      children: "1 PLS",
+    });
+    expect(withoutAgainHtml).not.toContain(">Again<");
+
+    const confirmingHtml = renderStatus({
+      chainId: 369,
+      hash: HASH_A,
+      isSuccess: false,
+      error: null,
+      done: "Swapped",
+      onAgain: vi.fn(),
+      onDone: vi.fn(),
+      children: "100 COM",
+    });
+    expect(confirmingHtml).not.toContain(">Again<");
+
+    const errorHtml = renderStatus({
+      chainId: 369,
+      hash: HASH_A,
+      isSuccess: false,
+      error: new Error("unconfirmed"),
+      done: "Swapped",
+      onAgain: vi.fn(),
+      onDone: vi.fn(),
+      children: "100 COM",
+    });
+    expect(errorHtml).not.toContain(">Again<");
+
+    // SwapPanel, SendPanel, and WrapPanel render Again above Done once confirmed.
+    const swapQuote: SwapQuote = {
+      chainId: 1,
+      from: ETH_BALANCE,
+      to: ETH_HEX_BALANCE,
+      amountIn: 10n ** 17n,
+      amountOut: 10_000n * 10n ** 8n,
+      fee: 0.003,
+      impact: 0.001,
+      hops: [],
+      exchange: {
+        name: "Uniswap",
+        chainId: 1,
+        router: "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45",
+        v2Style: "uniswap",
+        pairFee: 3000,
+      },
+    };
+    transactionMocks.state = {
+      ...transactionMocks.state,
+      isSuccess: true,
+      sent: {
+        hash: HASH_A,
+        request: {
+          chainId: 1,
+          quote: swapQuote,
+          minimum: 9_000n * 10n ** 8n,
+          slippage: "0.5",
+        },
+      },
+    };
+    const swapDoneHtml = renderToStaticMarkup(
+      createElement(SwapPanel, {
+        account: ACCOUNT,
+        own: OWN,
+        priceOf: () => 2000,
+        draft: { from: ETH_BALANCE, to: "HEX" },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onSlippage: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(swapDoneHtml.indexOf(">Again<")).toBeGreaterThan(
+      swapDoneHtml.indexOf(">View transaction<"),
+    );
+    expect(swapDoneHtml.indexOf(">Done<")).toBeGreaterThan(
+      swapDoneHtml.indexOf(">Again<"),
+    );
+
+    transactionMocks.state = {
+      ...transactionMocks.state,
+      isSuccess: true,
+      sent: {
+        hash: HASH_A,
+        request: {
+          chainId: 1,
+          transfer: {
+            from: ACCOUNT,
+            to: RECIPIENT,
+            value: 100n * 10n ** 8n,
+            held: ETH_HEX_BALANCE,
+          },
+        },
+      },
+    };
+    const sendDoneHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(sendDoneHtml.indexOf(">Again<")).toBeGreaterThan(
+      sendDoneHtml.indexOf(">View transaction<"),
+    );
+    expect(sendDoneHtml.indexOf(">Done<")).toBeGreaterThan(
+      sendDoneHtml.indexOf(">Again<"),
+    );
+
+    const ethChain = portfolioChains[0];
+    if (!ethChain) throw new Error("Missing Ethereum portfolio chain");
+    transactionMocks.state = {
+      ...transactionMocks.state,
+      isSuccess: true,
+      sent: {
+        hash: HASH_A,
+        request: {
+          type: "wrap",
+          chainId: 1,
+          amount: 10n ** 17n,
+          back: false,
+        },
+      },
+    };
+    const wrapDoneHtml = renderToStaticMarkup(
+      createElement(WrapPanel, {
+        account: ACCOUNT,
+        chain: ethChain,
+        first: "wrap",
+        own: OWN,
+        priceOf: () => 2000,
+        onDone: vi.fn(),
+      }),
+    );
+    expect(wrapDoneHtml.indexOf(">Again<")).toBeGreaterThan(
+      wrapDoneHtml.indexOf(">View transaction<"),
+    );
+    expect(wrapDoneHtml.indexOf(">Done<")).toBeGreaterThan(
+      wrapDoneHtml.indexOf(">Again<"),
+    );
+
+    // canRepeatSwapAmount keeps the previous amount when remaining balance covers it, and clears when depleted.
+    expect(
+      canRepeatSwapAmount({
+        from: PLS_PLSX_BALANCE,
+        value: 1_000n * 10n ** 18n,
+        max: PLS_PLSX_BALANCE.balance,
+      }),
+    ).toBe(true);
+    expect(
+      canRepeatSwapAmount({
+        from: { ...PLS_PLSX_BALANCE, balance: 500n * 10n ** 18n },
+        value: 1_000n * 10n ** 18n,
+        max: 500n * 10n ** 18n,
+      }),
+    ).toBe(false);
+    expect(
+      canRepeatSwapAmount({
+        from: ETH_BALANCE,
+        value: 10n ** 18n,
+        max: 9n * 10n ** 17n,
+      }),
+    ).toBe(false);
+    expect(
+      canRepeatSwapAmount({
+        from: undefined,
+        value: 100n,
+        max: undefined,
+      }),
+    ).toBe(false);
   });
 });

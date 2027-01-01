@@ -593,9 +593,15 @@ a.wallet-action:focus-visible {
   line-height: 1.2;
   text-align: center;
 }
+/* Only shown on touch devices without a fine pointer and physical keyboard. */
 .keypad {
-  display: grid;
+  display: none;
   grid-template-columns: repeat(3, 1fr);
+}
+@media (hover: none) and (pointer: coarse) {
+  .keypad {
+    display: grid;
+  }
 }
 .drawer .keypad button {
   display: grid;

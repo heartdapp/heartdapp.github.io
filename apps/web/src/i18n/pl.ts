@@ -339,5 +339,6 @@ export const pl: Messages = {
     "{wrapped} to {symbol} w formie tokena o zawsze takiej samej wartości. W dowolnym momencie możesz zamienić go z powrotem.",
   wrapped: "Opakowano",
   viewTransaction: "Zobacz transakcję",
+  again: "Ponownie",
   done: "Gotowe",
 };

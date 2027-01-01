@@ -327,5 +327,6 @@ export const hi: Messages = {
     "{wrapped}, टोकन के रूप में {symbol} है और इसकी कीमत हमेशा बराबर रहती है। आप इसे कभी भी वापस बदल सकते हैं।",
   wrapped: "रैप हो गया",
   viewTransaction: "लेनदेन देखें",
+  again: "फिर से",
   done: "हो गया",
 };

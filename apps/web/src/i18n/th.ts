@@ -314,5 +314,6 @@ export const th: Messages = {
     "{wrapped} คือ {symbol} ในรูปแบบโทเคน มีมูลค่าเท่ากันเสมอ คุณสามารถเปลี่ยนกลับได้ทุกเมื่อ",
   wrapped: "แรปแล้ว",
   viewTransaction: "ดูธุรกรรม",
+  again: "อีกครั้ง",
   done: "เสร็จสิ้น",
 };
