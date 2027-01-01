@@ -1,7 +1,8 @@
 [profile.default]
 src = "src"
 out = "out"
-libs = []
+libs = ["lib"]
+remappings = ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]
 test = "test"
 script = "script"
 solc_version = "0.8.24"
@@ -14,3 +15,8 @@ cbor_metadata = false
 
 [fuzz]
 runs = 256
+
+[invariant]
+runs = 128
+depth = 32
+fail_on_revert = false
