@@ -211,6 +211,7 @@ export function SendPanel({
       <TransactionStatus
         chainId={held.chainId}
         hash={sent.hash}
+        blockNumber={sent.blockNumber}
         isSuccess={isSuccess}
         error={error}
         done={t("sent")}

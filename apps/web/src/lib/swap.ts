@@ -611,8 +611,8 @@ export async function readSwapQuote(
   const relevant = relevantFor(chainId, fromToken, toToken, options?.exchange);
   if (relevant.length === 0) return undefined;
 
-  // Pin pool state reads and all isolated V3 quoter calls to the exact same block.
-  const blockNumber = await getBlockNumber(config, { chainId });
+  // Pin pool state reads and all isolated V3 quoter calls to the exact same live block.
+  const blockNumber = await getBlockNumber(config, { chainId, cacheTime: 0 });
   const states: unknown[] = await multicall(config, {
     chainId,
     blockNumber,

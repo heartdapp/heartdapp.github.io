@@ -77,6 +77,7 @@ export function WrapPanel({
       <TransactionStatus
         chainId={chainId}
         hash={sent.hash}
+        blockNumber={sent.blockNumber}
         isSuccess={isSuccess}
         error={error}
         done={t(wasBack ? "unwrapped" : "wrapped")}

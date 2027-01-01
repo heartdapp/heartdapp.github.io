@@ -678,4 +678,33 @@ describe("swap quote & execution invariants", () => {
     expect(writeContract).toHaveBeenCalledTimes(1);
     expect(switchChain).not.toHaveBeenCalled();
   });
+
+  it("reads the live block with cacheTime: 0 when quoting a swap", async () => {
+    const pulseX = exchange("PulseX");
+    const pools = poolsOf(pulseX);
+    const hexWpls = pools.find((p) => {
+      const pair = p.tokens.map((t) => t.toLowerCase());
+      return (
+        pair.includes(token(369, "HEX").token?.toLowerCase() ?? "") &&
+        pair.includes(
+          "0xa1077a294dde1b09bb078844df40758a5d0f9a27".toLowerCase(),
+        )
+      );
+    });
+    if (!hexWpls) throw new Error("Missing HEX/WPLS pool");
+    vi.mocked(multicall).mockResolvedValueOnce(
+      pools.map((p) =>
+        p.address === hexWpls.address ? [10n ** 18n, 10n ** 18n] : [0n, 0n],
+      ) as never,
+    );
+    await readSwapQuote(
+      mockConfig,
+      { from: token(369, "HEX"), to: token(369, "PLS"), amount: 1_000n },
+      { exchange: pulseX },
+    );
+    expect(getBlockNumber).toHaveBeenCalledWith(mockConfig, {
+      chainId: 369,
+      cacheTime: 0,
+    });
+  });
 });

@@ -622,7 +622,7 @@ async function readConfirmations(
         : getTransactionReceipt(config, { chainId, hash }).then(
             ({ blockNumber }) => blockNumber,
           ),
-      getBlockNumber(config, { chainId }),
+      getBlockNumber(config, { chainId, cacheTime: 0 }),
       readContract(config, {
         chainId,
         address: BRIDGE[chainId].messages,

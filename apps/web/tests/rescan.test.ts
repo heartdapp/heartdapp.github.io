@@ -6,6 +6,8 @@ import {
 import {
   getBlockNumber,
   getConnection,
+  getTransaction,
+  getTransactionCount,
   waitForTransactionReceipt,
 } from "@wagmi/core";
 import { createElement } from "react";
@@ -19,6 +21,8 @@ import {
   DEPENDENT_RESCAN_KEYS,
   flushRpcCache,
   PRIMARY_RESCAN_KEYS,
+  refreshAccountNonce,
+  refreshForRepeat,
   rescanAfterTransaction,
   syncChainHead,
 } from "../src/lib/rescan";
@@ -33,6 +37,8 @@ vi.mock("@wagmi/core", async (importOriginal) => {
     ...actual,
     getBlockNumber: vi.fn(),
     getConnection: vi.fn(),
+    getTransaction: vi.fn(),
+    getTransactionCount: vi.fn(),
     waitForTransactionReceipt: vi.fn(),
   };
 });
@@ -243,6 +249,195 @@ describe("syncChainHead & flushRpcCache", () => {
     ).resolves.toBeUndefined();
     expect(ethPool.probe).toHaveBeenCalled();
   });
+
+  it("force-probes the newest head, advances minBlock, and refreshes viem getBlockNumber cache when forceProbe is true", async () => {
+    let head = 100;
+    const ethPool = {
+      invalidateCache: vi.fn(),
+      probe: vi.fn(async () => {
+        head += 4;
+      }),
+      snapshot: vi.fn(() => [{ head, ejected: false, quarantined: false }]),
+    };
+    const config = createLivePoolConfig({ 1: ethPool });
+    vi.mocked(getBlockNumber).mockResolvedValue(104n as never);
+
+    // Even though head (100) already satisfied minBlock (100), forceProbe pulls the newer head (104).
+    await syncChainHead(config, 1, 100n, {
+      forceProbe: true,
+      timeoutMs: 2_000,
+      pollMs: 1,
+    });
+    expect(ethPool.probe).toHaveBeenCalledOnce();
+    expect(ethPool.invalidateCache).toHaveBeenLastCalledWith({ minBlock: 104 });
+    expect(getBlockNumber).toHaveBeenCalledWith(config, {
+      chainId: 1,
+      cacheTime: 0,
+    });
+
+    // Also works when minBlock is omitted.
+    ethPool.probe.mockClear();
+    ethPool.invalidateCache.mockClear();
+    vi.mocked(getBlockNumber).mockClear();
+    vi.mocked(getBlockNumber).mockResolvedValue(108n as never);
+    await syncChainHead(config, 1, undefined, {
+      forceProbe: true,
+      timeoutMs: 2_000,
+      pollMs: 1,
+    });
+    expect(ethPool.probe).toHaveBeenCalledOnce();
+    expect(ethPool.invalidateCache).toHaveBeenLastCalledWith({ minBlock: 108 });
+    expect(getBlockNumber).toHaveBeenCalledWith(config, {
+      chainId: 1,
+      cacheTime: 0,
+    });
+  });
+});
+
+describe("refreshAccountNonce & refreshForRepeat", () => {
+  it("queries pending and latest nonces and polls until RPC advances past the confirmed EOA tx nonce", async () => {
+    let head = 200;
+    let nonceReads = 0;
+    const ethPool = {
+      invalidateCache: vi.fn(),
+      probe: vi.fn(async () => {
+        head = 201;
+      }),
+      snapshot: vi.fn(() => [{ head, ejected: false, quarantined: false }]),
+    };
+    const config = createLivePoolConfig({ 1: ethPool });
+
+    vi.mocked(getTransaction).mockResolvedValueOnce({
+      from: DEMO_ACCOUNT,
+      nonce: 11,
+    } as never);
+    vi.mocked(getTransactionCount).mockImplementation(async (_c, params) => {
+      nonceReads += 1;
+      // First round lags at nonce 11; second round catches up to confirmed nonce 12 (pending 13).
+      if (nonceReads <= 2) return 11;
+      return params.blockTag === "pending" ? 13 : 12;
+    });
+
+    const snapshot = await refreshAccountNonce(config, {
+      chainId: 1,
+      account: DEMO_ACCOUNT,
+      hash: HASH,
+      timeoutMs: 2_000,
+      pollMs: 1,
+    });
+    expect(snapshot).toEqual({ latest: 12, pending: 13, next: 13 });
+    expect(ethPool.probe).toHaveBeenCalledOnce();
+    expect(ethPool.invalidateCache).toHaveBeenLastCalledWith({ minBlock: 201 });
+  });
+
+  it("skips tx.nonce + 1 waiting for Safe connectors or relayer-submitted transactions", async () => {
+    const config = createLivePoolConfig({
+      1: {
+        invalidateCache: vi.fn(),
+        probe: vi.fn(async () => {}),
+        snapshot: vi.fn(() => [{ head: 300 }]),
+      },
+    });
+    vi.mocked(getConnection).mockReturnValue({
+      chainId: 1,
+      address: DEMO_ACCOUNT,
+      status: "connected",
+      connector: { type: "safe" },
+    } as never);
+    vi.mocked(getTransactionCount).mockResolvedValue(1);
+
+    const safeResult = await refreshAccountNonce(config, {
+      chainId: 1,
+      account: DEMO_ACCOUNT,
+      hash: HASH,
+      timeoutMs: 500,
+      pollMs: 1,
+    });
+    expect(safeResult).toEqual({ latest: 1, pending: 1, next: 1 });
+    expect(getTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refreshForRepeat force-probes head, refreshes nonces, purges cached swap quotes, and refetches all query roots", async () => {
+    let head = 500;
+    const ethPool = {
+      invalidateCache: vi.fn(),
+      probe: vi.fn(async () => {
+        head = 505;
+      }),
+      snapshot: vi.fn(() => [{ head, ejected: false, quarantined: false }]),
+    };
+    const config = createLivePoolConfig({ 369: ethPool });
+    vi.mocked(getBlockNumber).mockResolvedValue(505n as never);
+    vi.mocked(getTransaction).mockResolvedValueOnce({
+      from: DEMO_ACCOUNT,
+      nonce: 7,
+    } as never);
+    vi.mocked(getTransactionCount).mockResolvedValue(8);
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    // Seed a stale paused swap quote and a transactionCount entry.
+    client.setQueryData(["swap", 369, "COM", "USDC", "100"], {
+      amountOut: 123n,
+    });
+    client.setQueryData(["transactionCount", { chainId: 369 }], 7);
+
+    const invalidatedKeys: unknown[] = [];
+    const origInvalidate = client.invalidateQueries.bind(client);
+    vi.spyOn(client, "invalidateQueries").mockImplementation(
+      async (filters, options) => {
+        if (filters?.refetchType !== "none") {
+          invalidatedKeys.push(filters?.queryKey?.[0]);
+        }
+        return origInvalidate(filters, options);
+      },
+    );
+
+    await refreshForRepeat(config, client, {
+      chainId: 369,
+      account: DEMO_ACCOUNT,
+      hash: HASH,
+      blockNumber: 500n,
+      syncTimeoutMs: 1_000,
+      rescanTimeoutMs: 2_000,
+      pollMs: 1,
+    });
+
+    // Forced probe pulled block 505 and pinned smart-rpc >= 505.
+    expect(ethPool.probe).toHaveBeenCalledOnce();
+    expect(ethPool.invalidateCache).toHaveBeenLastCalledWith({ minBlock: 505 });
+    expect(getBlockNumber).toHaveBeenCalledWith(config, {
+      chainId: 369,
+      cacheTime: 0,
+    });
+    // Live pending & latest nonces refreshed for account.
+    expect(getTransactionCount).toHaveBeenCalledWith(config, {
+      chainId: 369,
+      address: DEMO_ACCOUNT,
+      blockTag: "pending",
+    });
+    expect(getTransactionCount).toHaveBeenCalledWith(config, {
+      chainId: 369,
+      address: DEMO_ACCOUNT,
+      blockTag: "latest",
+    });
+    // Stale pre-tx swap quote was removed from QueryClient cache.
+    expect(
+      client.getQueryData(["swap", 369, "COM", "USDC", "100"]),
+    ).toBeUndefined();
+    // Every primary + dependent query root (including nonces and fees) was invalidated.
+    for (const [key] of PRIMARY_RESCAN_KEYS) {
+      expect(invalidatedKeys).toContain(key);
+    }
+    expect(invalidatedKeys).toContain("transactionCount");
+    expect(invalidatedKeys).toContain("gasPrice");
+    expect(invalidatedKeys).toContain("feeHistory");
+    expect(invalidatedKeys).toContain("block");
+    for (const [key] of DEPENDENT_RESCAN_KEYS) {
+      expect(invalidatedKeys).toContain(key);
+    }
+  });
 });
 
 describe("rescanAfterTransaction", () => {
@@ -447,6 +642,7 @@ describe("executeTransaction lifecycle", () => {
     } as never);
 
     const controller = new AbortController();
+    const onConfirmed = vi.fn();
     await executeTransaction({
       config,
       queryClient: client,
@@ -457,7 +653,9 @@ describe("executeTransaction lifecycle", () => {
       },
       sendSignal: controller.signal,
       onHash: (hash) => events.push(`hash:${hash.slice(0, 6)}`),
+      onConfirmed,
     });
+    expect(onConfirmed).toHaveBeenCalledWith({ blockNumber: 100n });
 
     expect(events).toEqual([
       "send",

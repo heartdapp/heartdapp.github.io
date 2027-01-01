@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { QueryClient } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Address, Hash } from "viem";
@@ -16,7 +17,7 @@ import { slippage } from "../src/lib/settings";
 import { portfolioChains } from "../src/lib/snapshot";
 import type { SwapQuote } from "../src/lib/swap";
 import type { TokenBalance } from "../src/lib/transfer";
-import type { ChainSnapshot } from "../src/lib/valuation";
+import { type ChainSnapshot, tokensOn } from "../src/lib/valuation";
 import { createMockConfig } from "../src/mock/config";
 
 const wagmiMocks = vi.hoisted(() => ({
@@ -275,7 +276,11 @@ import {
   resolveTypedSlippage,
   SlippagePanel,
 } from "../src/components/slippage-panel";
-import { canRepeatSwapAmount, SwapPanel } from "../src/components/swap-panel";
+import {
+  canRepeatSwapAmount,
+  resolveRepeatSwapTarget,
+  SwapPanel,
+} from "../src/components/swap-panel";
 import { TransactionStatus } from "../src/components/transaction-status";
 import {
   progressShare,
@@ -1855,5 +1860,72 @@ describe("swap/send amount editor, vertical layout, and desktop keypad hiding", 
         max: undefined,
       }),
     ).toBe(false);
+
+    // resolveRepeatSwapTarget reads freshly rescanned portfolio & gas fee data from QueryClient
+    // instead of stale pre-refresh props in the Again click closure.
+    const qc = new QueryClient();
+    const freshPlsxAddr = tokensOn(369).find(
+      (token) => token.symbol === "PLSX",
+    )?.address;
+    if (!freshPlsxAddr) throw new Error("Missing PLSX token address");
+    qc.setQueryData(["portfolio", 369, ACCOUNT], {
+      chainId: 369,
+      native: {
+        symbol: "PLS",
+        wrapped: "0xa1077a294dde1b09bb078844df40758a5d0f9a27",
+        balance: 5n * 10n ** 18n,
+      },
+      balances: new Map([[freshPlsxAddr, 400n * 10n ** 18n]]),
+      pools: new Map(),
+      updatedAt: Date.now(),
+    });
+    const refreshedToken = resolveRepeatSwapTarget({
+      queryClient: qc,
+      account: ACCOUNT,
+      from: PLS_PLSX_BALANCE, // stale prop still has 5,000 PLSX
+      feePerGas: undefined,
+      reservedGas: 1_000_000n,
+    });
+    expect(refreshedToken.from?.balance).toBe(400n * 10n ** 18n);
+    expect(
+      canRepeatSwapAmount({ ...refreshedToken, value: 1_000n * 10n ** 18n }),
+    ).toBe(false);
+
+    // Fresh higher maxFeePerGas in QueryClient lowers spendable native max below the repeated value.
+    qc.setQueryData(["portfolio", 1, ACCOUNT], {
+      chainId: 1,
+      native: {
+        symbol: "ETH",
+        wrapped: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        balance: 10n ** 18n,
+      },
+      balances: new Map(),
+      pools: new Map(),
+      updatedAt: Date.now(),
+    });
+    qc.setQueryData(["estimateFeesPerGas", { chainId: 1 }], {
+      maxFeePerGas: 200n * 10n ** 9n, // 1,000,000 * 200 gwei = 0.2 ETH reserved -> 0.8 ETH max
+    });
+    const refreshedNative = resolveRepeatSwapTarget({
+      queryClient: qc,
+      account: ACCOUNT,
+      from: ETH_BALANCE,
+      feePerGas: 1n * 10n ** 9n, // stale low fee would have left ~0.999 ETH
+      reservedGas: 1_000_000n,
+    });
+    expect(refreshedNative.max).toBe(8n * 10n ** 17n);
+    expect(
+      canRepeatSwapAmount({ ...refreshedNative, value: 9n * 10n ** 17n }),
+    ).toBe(false);
+
+    // Falls back gracefully to props when no QueryClient is mounted.
+    const fallbackTarget = resolveRepeatSwapTarget({
+      queryClient: undefined,
+      account: ACCOUNT,
+      from: PLS_PLSX_BALANCE,
+      feePerGas: undefined,
+      reservedGas: 1_000_000n,
+    });
+    expect(fallbackTarget.from?.balance).toBe(PLS_PLSX_BALANCE.balance);
   });
 });
