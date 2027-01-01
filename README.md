@@ -1,13 +1,13 @@
 # Reports
 
-What the checks found on [a550d97](https://github.com/heartdapp/heartdapp.github.io/commit/a550d97ad4783743c73b8c87076410529495f6af), the latest commit on `main`. Every deploy writes these files again.
+What the checks found on [7abcab0](https://github.com/heartdapp/heartdapp.github.io/commit/7abcab0df28779dcefb622b8667b462b20c3f19f), the latest commit on `main`. Every deploy writes these files again.
 
 | Report | Result |
 | --- | --- |
-| [Deploy](deploy.md) | live at a550d97 |
-| [Unit tests](tests.md) | 1,746 passed |
-| [Test coverage](coverage.md) | 78.1% |
+| [Deploy](deploy.md) | live at 7abcab0 |
+| [Unit tests](tests.md) | 2,013 passed |
+| [Test coverage](coverage.md) | 86.0% |
 | [RPC security audit](rpc.md) | 9 endpoints safe |
 | [Dependency audit](dependencies.md) | 0 vulnerabilities |
 | [OSV-Scanner](osv.md) | 0 vulnerabilities |
-| [Contracts verified](contracts.md) | 176 of 195 |
+| [Contracts verified](contracts.md) | 179 of 195 |
