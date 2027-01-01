@@ -2,6 +2,17 @@ import { contracts, tokenList } from "@heartdapp/contracts";
 import { type Config, getBlock, readContract } from "@wagmi/core";
 import { type Address, getAddress, parseAbi } from "viem";
 import {
+  cacheHsiToken,
+  cacheIcosaPayout,
+  cacheRewardClaimed,
+  getCachedHsiToken,
+  getCachedIcosaPayout,
+  isRewardClaimedCached,
+  loadHexDaily,
+  mergeHexDaily,
+  trustedHexDays,
+} from "./history-cache";
+import {
   type AccountStakes,
   type ChainStaking,
   type HexGlobals,
@@ -145,23 +156,6 @@ const RESOLUTION = 10n ** 18n;
 const READ_CHUNK = 32;
 const MAX_IN_FLIGHT = 3;
 const DAILY_DATA_CHUNK = 500n;
-
-/** Per-config cache of complete immutable 500-day HEX dailyDataRange windows. */
-const dailyDataCache = new WeakMap<Config, Map<string, readonly bigint[]>>();
-/** Per-config cache of already-claimed lock reward entries (key -> block observed claimed). */
-const claimedRewardsCache = new WeakMap<Config, Map<string, bigint>>();
-
-function cacheOf<Value>(
-  store: WeakMap<Config, Map<string, Value>>,
-  config: Config,
-) {
-  let map = store.get(config);
-  if (!map) {
-    map = new Map();
-    store.set(config, map);
-  }
-  return map;
-}
 
 /** Runs `read` over `items` in bounded chunks with bounded concurrency so large stake ladders stay within RPC limits. */
 export async function mapBatched<Input, Output>(
@@ -308,7 +302,6 @@ export async function readStakes(
   const communisAddr = tokenAddress(chainId, "COM");
   const hsimAddr = contractAddress(chainId, "HEX Stake Instance");
   const waatsaAddr = contractAddress(chainId, "We Are All the SA");
-  const claimedCache = cacheOf(claimedRewardsCache, config);
 
   return withPinnedBlock(config, chainId, async (blockNumber) => {
     const atBlock = blockNumber !== undefined ? { blockNumber } : {};
@@ -434,12 +427,21 @@ export async function readStakes(
             args: [account, index],
             ...atBlock,
           });
-          const address = await readContract(config, {
-            ...hsim,
-            functionName: "hsiToken",
-            args: [tokenId],
-            ...atBlock,
-          });
+          let address = getCachedHsiToken(
+            config,
+            chainId,
+            tokenId,
+            blockNumber,
+          );
+          if (!address) {
+            address = await readContract(config, {
+              ...hsim,
+              functionName: "hsiToken",
+              args: [tokenId],
+              ...atBlock,
+            });
+            cacheHsiToken(config, chainId, tokenId, address, blockNumber);
+          }
           return readHsi(address, index, tokenId);
         }),
       ]);
@@ -505,19 +507,42 @@ export async function readStakes(
         ) => {
           if (pending) return 0n;
           if (points === 0n || lastDay === termDay) return before;
-          // Running totals of what each point earned.
-          const [now, then] = await Promise.all(
-            [lastDay, termDay].map((day) =>
-              readContract(config, {
+          // Running totals of what each point earned. Past days (< lastDay) are immutable on-chain.
+          const readPayoutDay = async (day: bigint) => {
+            if (day < lastDay) {
+              const cached = getCachedIcosaPayout(
+                config,
+                chainId,
+                functionName,
+                day,
+                blockNumber,
+              );
+              if (cached !== undefined) return cached;
+            }
+            const value =
+              (await readContract(config, {
                 ...icosa,
                 functionName,
                 args: [day],
                 ...atBlock,
-              }),
-            ),
-          );
-          const current = now ?? 0n;
-          const previous = then ?? 0n;
+              })) ?? 0n;
+            if (day < lastDay) {
+              cacheIcosaPayout(
+                config,
+                chainId,
+                functionName,
+                day,
+                lastDay,
+                value,
+                blockNumber,
+              );
+            }
+            return value;
+          };
+          const [current, previous] = await Promise.all([
+            readPayoutDay(lastDay),
+            readPayoutDay(termDay),
+          ]);
           const delta = current > previous ? current - previous : 0n;
           return before + (points * delta) / RESOLUTION;
         };
@@ -611,12 +636,7 @@ export async function readStakes(
         queries,
         async ({ one, ticker, decimals }) => {
           const claimKey = `${chainId}:${symbol}:${account.toLowerCase()}:${id}:${one}:${ticker}`;
-          const claimedAt = claimedCache.get(claimKey);
-          if (
-            claimedAt !== undefined &&
-            (blockNumber === undefined || blockNumber >= claimedAt)
-          )
-            return;
+          if (isRewardClaimedCached(config, claimKey, blockNumber)) return;
           const [amount] = await readContract(config, {
             chainId,
             address: bucket,
@@ -635,7 +655,7 @@ export async function readStakes(
             ...atBlock,
           });
           if (claimed) {
-            claimedCache.set(claimKey, blockNumber ?? 0n);
+            cacheRewardClaimed(config, claimKey, blockNumber);
             return;
           }
           return {
@@ -740,7 +760,6 @@ export async function readChainStaking(
   chainId: ChainId,
 ): Promise<ChainStaking> {
   const hexAddr = tokenAddress(chainId, "HEX");
-  const windowCache = cacheOf(dailyDataCache, config);
 
   return withPinnedBlock(config, chainId, async (blockNumber) => {
     const atBlock = blockNumber !== undefined ? { blockNumber } : {};
@@ -769,36 +788,53 @@ export async function readChainStaking(
         ,
         totalSupply,
       ] = info;
-      const windows: [bigint, bigint][] = [];
-      for (let begin = 0n; begin < storedDays; begin += DAILY_DATA_CHUNK) {
-        const end =
-          begin + DAILY_DATA_CHUNK < storedDays
-            ? begin + DAILY_DATA_CHUNK
-            : storedDays;
-        windows.push([begin, end]);
+      const total = Number(storedDays);
+      const cached = loadHexDaily(config, chainId);
+      const trusted = trustedHexDays(cached, total);
+      let days: readonly bigint[];
+      if (trusted === total && cached) {
+        days = cached.days.slice(0, total);
+        if (cached.days.length > total) {
+          // A shallow reorg shrank storedDays; trim the persisted tail cleanly.
+          mergeHexDaily(config, chainId, cached, total, [], total, blockNumber);
+        }
+      } else {
+        const windows: [bigint, bigint][] = [];
+        for (
+          let begin = BigInt(trusted);
+          begin < storedDays;
+          begin += DAILY_DATA_CHUNK
+        ) {
+          const end =
+            begin + DAILY_DATA_CHUNK < storedDays
+              ? begin + DAILY_DATA_CHUNK
+              : storedDays;
+          windows.push([begin, end]);
+        }
+        const fetched = (
+          await mapBatched(
+            windows,
+            ([begin, end]) =>
+              readContract(config, {
+                ...hex,
+                functionName: "dailyDataRange",
+                args: [begin, end],
+                ...atBlock,
+              }),
+            1,
+            MAX_IN_FLIGHT,
+          )
+        ).flat();
+        days = mergeHexDaily(
+          config,
+          chainId,
+          cached,
+          trusted,
+          fetched,
+          total,
+          blockNumber,
+        ).days;
       }
-      const chunks = await mapBatched(
-        windows,
-        async ([begin, end]) => {
-          const isComplete = end - begin === DAILY_DATA_CHUNK;
-          const cacheKey = `${chainId}:${begin}:${end}`;
-          if (isComplete) {
-            const cached = windowCache.get(cacheKey);
-            if (cached) return cached;
-          }
-          const slice = await readContract(config, {
-            ...hex,
-            functionName: "dailyDataRange",
-            args: [begin, end],
-            ...atBlock,
-          });
-          if (isComplete) windowCache.set(cacheKey, slice);
-          return slice;
-        },
-        1,
-        MAX_IN_FLIGHT,
-      );
-      const days = chunks.flat();
       return {
         paidPerShare: sumDailyPayouts(days, { unclaimed, claimed, addresses }),
         hexGlobals: {
@@ -807,7 +843,7 @@ export async function readChainStaking(
           stakePenaltyTotal,
           stakeSharesTotal,
           totalSupply,
-          storedDays: Number(storedDays),
+          storedDays: total,
         },
       };
     };

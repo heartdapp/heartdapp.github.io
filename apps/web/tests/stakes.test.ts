@@ -911,9 +911,20 @@ describe("readStakes and readChainStaking invariants (M27, M28, M31, M37, M38, G
       storedDays: 1200,
     });
 
-    // Second read hits cache for [0,500) and [500,1000), only refetching tail [1000,1200).
+    // Second read at the same block reuses all 1,199 finalized days, only re-checking the newest day [1199,1200).
     rangeCalls.length = 0;
     await readChainStaking(cfg, 1);
-    expect(rangeCalls).toEqual([[1000n, 1200n]]);
+    expect(rangeCalls).toEqual([[1199n, 1200n]]);
+
+    // Once past finality (+65 blocks), one verification promotes the tail so later reads make 0 dailyDataRange calls.
+    rangeCalls.length = 0;
+    vi.mocked(getBlock).mockResolvedValue({ number: 115n } as never);
+    await readChainStaking(cfg, 1);
+    expect(rangeCalls).toEqual([[1199n, 1200n]]);
+
+    rangeCalls.length = 0;
+    vi.mocked(getBlock).mockResolvedValue({ number: 120n } as never);
+    await readChainStaking(cfg, 1);
+    expect(rangeCalls).toEqual([]);
   });
 });
