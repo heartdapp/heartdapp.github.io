@@ -1,3 +1,4 @@
+import { getToken } from "@heartdapp/contracts";
 import {
   getBlock,
   getPublicClient,
@@ -14,7 +15,6 @@ import {
   toTransfer,
 } from "../lib/bridge";
 import type { ChainId } from "../lib/transfer";
-import { tokensOn } from "../lib/valuation";
 import { SENT_METHOD } from "./sent";
 
 /** What an account sent over the mock bridge from one chain, newest first. No server keeps a list of these. */
@@ -58,9 +58,7 @@ export async function readMockHistory(
           getBlock(config, { ...on, blockNumber: receipt.blockNumber }),
         ]);
         const { token, value } = started.args;
-        const listed = tokensOn(from).find(
-          ({ address }) => address === token.toLowerCase(),
-        );
+        const listed = getToken(from, token);
         const transfer = toTransfer(from, {
           to,
           token,

@@ -224,11 +224,23 @@ export const BRIDGE_ROUTES: BridgeRoute[] = PATHS.map(
   }),
 );
 
+const routesBySymbol = new Map<string, BridgeRoute>();
+const routesByToken = new Map<string, BridgeRoute[]>();
+for (const route of BRIDGE_ROUTES) {
+  const symbolKey = `${route.from}_${route.symbol}`;
+  if (!routesBySymbol.has(symbolKey)) routesBySymbol.set(symbolKey, route);
+  const tokenKey = `${route.from}_${route.token}`;
+  let list = routesByToken.get(tokenKey);
+  if (!list) {
+    list = [];
+    routesByToken.set(tokenKey, list);
+  }
+  list.push(route);
+}
+
 /** A token's way off a chain, if the bridge is offered for it there. */
 export const routeFrom = (chainId: ChainId, symbol: string) =>
-  BRIDGE_ROUTES.find(
-    (route) => route.from === chainId && route.symbol === symbol,
-  );
+  routesBySymbol.get(`${chainId}_${symbol}`);
 
 /** Bridged copies that have active pricing markets on their destination chain. */
 const LIQUID_COPIES = new Set([
@@ -838,14 +850,26 @@ export async function claimBridge(
   return writeContract(config, request);
 }
 
+const messageEventsAbi = [
+  ...bridgeAbis.homeAmb,
+  ...bridgeAbis.foreignAmb,
+] as const;
+const MESSAGE_EVENT_NAMES: (
+  | "UserRequestForSignature"
+  | "UserRequestForAffirmation"
+)[] = ["UserRequestForSignature", "UserRequestForAffirmation"];
+
 /** Finds all bridge messages in a transaction's logs. */
 function messagesIn(chainId: ChainId, logs: Log[]): BridgeMessage[] {
+  const bridgeAddress = BRIDGE[chainId].messages;
+  const relevant = logs.filter(
+    ({ address }) => address.toLowerCase() === bridgeAddress,
+  );
+  if (relevant.length === 0) return [];
   const events = parseEventLogs({
-    abi: [...bridgeAbis.homeAmb, ...bridgeAbis.foreignAmb],
-    eventName: ["UserRequestForSignature", "UserRequestForAffirmation"],
-    logs: logs.filter(
-      ({ address }) => address.toLowerCase() === BRIDGE[chainId].messages,
-    ),
+    abi: messageEventsAbi,
+    eventName: MESSAGE_EVENT_NAMES,
+    logs: relevant,
   });
   return events.map((event) => ({
     id: event.args.messageId,
@@ -1166,9 +1190,7 @@ export function toTransfer(from: ChainId, item: HistoryItem): BridgeTransfer {
   const txHash = item.txHash.toLowerCase() as Hash;
   const messageId = item.messageId.toLowerCase() as Hash;
   const through = (chainId: ChainId) => BRIDGE[chainId].router;
-  const routes = BRIDGE_ROUTES.filter(
-    (route) => route.from === from && route.token === item.token.toLowerCase(),
-  );
+  const routes = routesByToken.get(`${from}_${item.token.toLowerCase()}`) ?? [];
   // ETH and PLS move as WETH and WPLS, so only the router on their side tells them apart.
   const route =
     routes.find(

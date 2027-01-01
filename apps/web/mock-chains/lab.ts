@@ -23,8 +23,14 @@ import {
 
 export type ChainId = 1 | 369;
 
-export const loadEngine = () =>
-  readFileSync(new URL(import.meta.resolve("@evmts/zevm/zevm.wasm")));
+let engine: WebAssembly.Module | undefined;
+
+export const loadEngine = (): WebAssembly.Module => {
+  engine ??= new WebAssembly.Module(
+    readFileSync(new URL(import.meta.resolve("@evmts/zevm/zevm.wasm"))),
+  );
+  return engine;
+};
 
 /** A mock chain, with what it takes to prepare and check one. */
 export async function openLab(chainId: ChainId, source: StateSource) {

@@ -21,8 +21,8 @@ import ethereumUrl from "./state/1.json?url";
 import pulsechainUrl from "./state/369.json?url";
 
 /*
- * Runs Demo's two chains away from the page, so neither waits for the other. It is also everyone else on them:
- * it makes the blocks, and signs what crosses the bridge.
+ * Runs each of Demo's two chains in its own worker away from the page, so neither waits for the other.
+ * It is also everyone else on them: it makes the blocks, and signs what crosses the bridge.
  */
 
 export interface Question {
@@ -30,11 +30,18 @@ export interface Question {
   chainId: ChainId;
   request: RpcRequest;
 }
+export interface Carry {
+  type: "carry";
+  from: ChainId;
+  message: BridgeMessage;
+}
+export type ToWorker = Question | Carry;
 export interface Answer {
   id: number;
   result?: unknown;
   error?: { code: number; message: string; data?: unknown };
 }
+export type FromWorker = Answer | Carry;
 
 const COPIES = { 1: ethereumUrl, 369: pulsechainUrl };
 const DAY_SECONDS = 86_400;
@@ -208,12 +215,12 @@ async function open(chainId: ChainId) {
     const key = `${chainId}:${message.id}`;
     if (carried.has(key)) return;
     carried.add(key);
-    void carryWithRetry(chainId, message, Number(receipt.blockNumber)).catch(
-      (error) => {
-        carried.delete(key);
-        console.error("Bridge carry failed", chainId, message.id, error);
-      },
-    );
+    void withRetry(() =>
+      carry(chainId, message, Number(receipt.blockNumber)),
+    ).catch((error) => {
+      carried.delete(key);
+      console.error("Bridge carry failed", chainId, message.id, error);
+    });
   }
 
   const runner = createBlockRunner({
@@ -243,11 +250,9 @@ function chainOf(chainId: ChainId): Promise<Opened> {
   return opened[chainId];
 }
 
-/** What the bridge does with a transfer: it waits for blocks on top of it, and then a validator signs in each block. */
-async function carry(from: ChainId, message: BridgeMessage, block: number) {
-  const [here, pulsechain] = await Promise.all([chainOf(from), chainOf(369)]);
-  const confirmations = await readRequiredConfirmations(here.chain, from);
-  while (here.head() - block < confirmations) await here.nextBlock();
+/** Has PulseChain's validators sign a confirmed transfer, one per block. */
+async function sign(from: ChainId, message: BridgeMessage) {
+  const pulsechain = await chainOf(369);
   for (;;) {
     const hash = await enqueueSign(() =>
       signBridge(pulsechain.chain, from, { message }),
@@ -264,15 +269,24 @@ async function carry(from: ChainId, message: BridgeMessage, block: number) {
   }
 }
 
-async function carryWithRetry(
-  from: ChainId,
-  message: BridgeMessage,
-  block: number,
-) {
+/** What the bridge does with a transfer: it waits for blocks on top of it, and then a validator signs in each block. */
+async function carry(from: ChainId, message: BridgeMessage, block: number) {
+  const here = await chainOf(from);
+  const confirmations = await readRequiredConfirmations(here.chain, from);
+  while (here.head() - block < confirmations) await here.nextBlock();
+  if (from === 369) {
+    await sign(from, message);
+    return;
+  }
+  const relay: Carry = { type: "carry", from, message };
+  self.postMessage(relay);
+}
+
+async function withRetry(run: () => Promise<void>) {
   let attempt = 0;
   for (;;) {
     try {
-      await carry(from, message, block);
+      await run();
       return;
     } catch (error) {
       attempt += 1;
@@ -303,7 +317,22 @@ if (
   typeof self !== "undefined" &&
   typeof self.addEventListener === "function"
 ) {
-  self.addEventListener("message", async ({ data }: MessageEvent<Question>) => {
+  self.addEventListener("message", async ({ data }: MessageEvent<ToWorker>) => {
+    if ("type" in data) {
+      const key = `${data.from}:${data.message.id}`;
+      if (carried.has(key)) return;
+      carried.add(key);
+      void withRetry(() => sign(data.from, data.message)).catch((error) => {
+        carried.delete(key);
+        console.error(
+          "Bridge relay sign failed",
+          data.from,
+          data.message.id,
+          error,
+        );
+      });
+      return;
+    }
     self.postMessage(await answer(data));
   });
 }

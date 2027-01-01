@@ -81,22 +81,30 @@ export const stakeAbis = {
   ]),
 };
 
+const tokenAddresses = new Map<string, Address>();
+for (const { chainId, symbol, address } of tokenList.tokens) {
+  const key = `${chainId}:${symbol}`;
+  if (!tokenAddresses.has(key)) tokenAddresses.set(key, address);
+}
+
+const contractAddresses = new Map<string, Address>();
+for (const { chainId, name, address } of contracts) {
+  const key = `${chainId}:${name}`;
+  if (!contractAddresses.has(key)) contractAddresses.set(key, address);
+}
+
 export const tokenAddress = (chainId: ChainId, symbol: string): Address => {
-  const found = tokenList.tokens.find(
-    (one) => one.chainId === chainId && one.symbol === symbol,
-  );
+  const found = tokenAddresses.get(`${chainId}:${symbol}`);
   if (!found)
     throw new Error(`${symbol} is not in the token list on ${chainId}`);
-  return found.address;
+  return found;
 };
 
 export const contractAddress = (chainId: ChainId, name: string): Address => {
-  const found = contracts.find(
-    (one) => one.chainId === chainId && one.name === name,
-  );
+  const found = contractAddresses.get(`${chainId}:${name}`);
   if (!found)
     throw new Error(`${name} is not in the contract list on ${chainId}`);
-  return found.address;
+  return found;
 };
 
 // Every staking contract has the same address on both chains; callers with a chainId still resolve scoped to it.
@@ -475,28 +483,15 @@ export async function readStakes(
           ...atBlock,
         }),
       ]);
-      const nftStakes = await upTo(nftCount, async (index) => {
-        const tokenId = await readContract(config, {
-          ...waatsa,
-          functionName: "tokenOfOwnerByIndex",
-          args: [account, index],
-          ...atBlock,
-        });
-        const stake = await readContract(config, {
-          ...icosa,
-          functionName: "nftStakes",
-          args: [tokenId],
-          ...atBlock,
-        });
-        return { kind: "nft" as const, tokenId, stake };
-      });
-      const active = [
-        { kind: "hdrn" as const, tokenId: undefined, stake: hdrnStake },
-        { kind: "icsa" as const, tokenId: undefined, stake: icsaStake },
-        ...nftStakes,
-      ].filter(({ stake: [, , , isActive] }) => isActive);
-
-      return mapBatched(active, async ({ kind, tokenId, stake }) => {
+      const toIcosaStake = async ({
+        kind,
+        tokenId,
+        stake,
+      }: {
+        kind: "hdrn" | "icsa" | "nft";
+        tokenId?: bigint;
+        stake: typeof hdrnStake;
+      }): Promise<IcosaStake> => {
         const [startDay, termDay, points, , icsaBefore, hdrnBefore] = stake;
         // One started today can be cancelled, and has earned nothing.
         const pending = kind !== "nft" && startDay === (await hedronDayPromise);
@@ -509,6 +504,7 @@ export async function readStakes(
             | "nftPoolPayout",
         ) => {
           if (pending) return 0n;
+          if (points === 0n || lastDay === termDay) return before;
           // Running totals of what each point earned.
           const [now, then] = await Promise.all(
             [lastDay, termDay].map((day) =>
@@ -546,7 +542,36 @@ export async function readStakes(
           earnedIcsa,
           earnedHdrn,
         };
-      });
+      };
+
+      const [hdrn, icsa, nfts] = await Promise.all([
+        hdrnStake[3]
+          ? toIcosaStake({ kind: "hdrn", stake: hdrnStake })
+          : undefined,
+        icsaStake[3]
+          ? toIcosaStake({ kind: "icsa", stake: icsaStake })
+          : undefined,
+        upTo(nftCount, async (index) => {
+          const tokenId = await readContract(config, {
+            ...waatsa,
+            functionName: "tokenOfOwnerByIndex",
+            args: [account, index],
+            ...atBlock,
+          });
+          const stake = await readContract(config, {
+            ...icosa,
+            functionName: "nftStakes",
+            args: [tokenId],
+            ...atBlock,
+          });
+          return stake[3]
+            ? toIcosaStake({ kind: "nft", tokenId, stake })
+            : undefined;
+        }),
+      ]);
+      return [hdrn, icsa, ...nfts].filter(
+        (one): one is IcosaStake => one !== undefined,
+      );
     };
 
     const uniqueLockPools = [...new Set(LOCKS.map(({ pool }) => pool))];
@@ -576,6 +601,9 @@ export async function readStakes(
       const over: number[] = [];
       for (let one = id; one <= expiryPeriod && one < period; one += 2)
         over.push(one);
+      if (over.length === 0) return [];
+      const bucket = rewardContract(symbol, chainId);
+      const payer = rewardPayer(symbol, chainId);
       const queries = over.flatMap((one) =>
         REWARDS.map(([ticker, decimals]) => ({ one, ticker, decimals })),
       );
@@ -591,7 +619,7 @@ export async function readStakes(
             return;
           const [amount] = await readContract(config, {
             chainId,
-            address: rewardContract(symbol, chainId),
+            address: bucket,
             abi: stakeAbis.rewardBucket,
             functionName: "getClaimableAmount",
             args: [account, BigInt(one), ticker, BigInt(id)],
@@ -600,7 +628,7 @@ export async function readStakes(
           if (amount === 0n) return;
           const claimed = await readContract(config, {
             chainId,
-            address: rewardPayer(symbol, chainId),
+            address: payer,
             abi: stakeAbis.rewardDistributor,
             functionName: "didUserStakeClaimFromPeriod",
             args: [account, BigInt(id), BigInt(one), ticker],
@@ -625,12 +653,13 @@ export async function readStakes(
     const readLocked = async ({ symbol, pool }: (typeof LOCKS)[number]) => {
       const periods = await poolPeriodsPromise;
       const period = periods[pool] ?? 0;
+      const club = lockContract(symbol, chainId);
       // A stake is numbered after the first period it serves. Those are odd, up to the next one.
       const stakes = await upTo(BigInt((period + 3) >> 1), async (index) => {
         const id = 2 * Number(index) + 1;
         const [, amount, , expiryPeriod, exists] = await readContract(config, {
           chainId,
-          address: lockContract(symbol, chainId),
+          address: club,
           abi: stakeAbis.diamondHandsClub,
           functionName: "stakes",
           args: [account, BigInt(id)],
@@ -819,14 +848,15 @@ export async function readChainStaking(
             }),
       ]);
       // A pool has one stake, or none between two.
-      const [stake] = await upTo(count, (index) =>
-        readContract(config, {
-          ...hex,
-          functionName: "stakeLists",
-          args: [address, index],
-          ...atBlock,
-        }),
-      );
+      const stake =
+        count > 0n
+          ? await readContract(config, {
+              ...hex,
+              functionName: "stakeLists",
+              args: [address, 0n],
+              ...atBlock,
+            })
+          : undefined;
       return {
         stake: stake && toHexStake(stake, 0),
         supply,

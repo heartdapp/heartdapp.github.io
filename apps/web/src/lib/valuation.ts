@@ -92,14 +92,28 @@ function poolPrice(
   return reserve0 > 0 ? reserve1 / reserve0 : 0;
 }
 
+const poolsByChain = new Map<number, Contract[]>();
 /** The pools that set the prices. Swaps go through more of them. */
-export const poolsOn = (chainId: number): Contract[] =>
-  contracts.filter(
-    (c) => c.chainId === chainId && c.type === "pool" && !c.swapOnly,
-  );
+export const poolsOn = (chainId: number): Contract[] => {
+  let cached = poolsByChain.get(chainId);
+  if (!cached) {
+    cached = contracts.filter(
+      (c) => c.chainId === chainId && c.type === "pool" && !c.swapOnly,
+    );
+    poolsByChain.set(chainId, cached);
+  }
+  return cached;
+};
 
-export const tokensOn = (chainId: number) =>
-  tokenList.tokens.filter((token) => token.chainId === chainId);
+const tokensByChain = new Map<number, (typeof tokenList.tokens)[number][]>();
+export const tokensOn = (chainId: number) => {
+  let cached = tokensByChain.get(chainId);
+  if (!cached) {
+    cached = tokenList.tokens.filter((token) => token.chainId === chainId);
+    tokensByChain.set(chainId, cached);
+  }
+  return cached;
+};
 
 const bridgedTokens = new Set(
   tokenList.tokens.flatMap(({ chainId, symbol, tags }) =>
@@ -135,20 +149,23 @@ export function priceTokens({
   for (const token of tokensOn(chainId)) {
     if (token.tags.includes("stablecoin")) prices.set(token.address, 1);
   }
+  const chainPools = poolsOn(chainId);
   for (let found = true; found; ) {
     found = false;
-    for (const pool of poolsOn(chainId)) {
+    for (const pool of chainPools) {
+      if (!pool.tokens) continue;
+      const [token0, token1] = pool.tokens;
+      const usd0 = prices.get(token0);
+      const usd1 = prices.get(token1);
+      if ((usd0 === undefined) === (usd1 === undefined)) continue;
       const state =
         pools.get(pool.address) ?? pools.get(pool.address.toLowerCase());
-      if (!state || !pool.tokens) continue;
-      const [token0, token1] = pool.tokens;
+      if (!state) continue;
       const decimals0 = decimals.get(`${chainId}_${token0.toLowerCase()}`);
       const decimals1 = decimals.get(`${chainId}_${token1.toLowerCase()}`);
       if (decimals0 === undefined || decimals1 === undefined) continue;
       const price = poolPrice(state, decimals0, decimals1);
       if (!Number.isFinite(price) || price <= 0) continue;
-      const usd0 = prices.get(token0);
-      const usd1 = prices.get(token1);
       if (usd0 === undefined && usd1 !== undefined) {
         const derived = usd1 * price;
         if (Number.isFinite(derived) && derived > 0) {

@@ -532,12 +532,16 @@ export function listStakes(
       });
     }
 
-    const rewardsOf = ({ symbol, id }: LockedStake) =>
-      sumBySymbol(
-        rewards
-          .filter((one) => one.symbol === symbol && one.stakeId === id)
-          .map(({ ticker, amount }) => ({ symbol: ticker, amount })),
-      );
+    const rewardsByLock = new Map<string, StakeAmount[]>();
+    for (const { symbol, stakeId, ticker, amount } of rewards) {
+      const key = `${symbol}\0${stakeId}`;
+      let list = rewardsByLock.get(key);
+      if (!list) {
+        list = [];
+        rewardsByLock.set(key, list);
+      }
+      list.push({ symbol: ticker, amount });
+    }
     for (const raw of locked) {
       const pool = pools[raw.pool];
       if (!pool) continue;
@@ -558,6 +562,7 @@ export function listStakes(
             };
       const day = unlockDay(raw, freshPool);
       const over = raw.expiryPeriod < period;
+      const lockRewards = rewardsByLock.get(`${raw.symbol}\0${raw.id}`);
       add(raw.id, {
         kind: "locked",
         raw,
@@ -566,7 +571,7 @@ export function listStakes(
           raw.amount > 0n
             ? { symbol: raw.symbol, amount: Number(raw.amount) / 1e8 }
             : undefined,
-        earned: rewardsOf(raw),
+        earned: lockRewards ? sumBySymbol(lockRewards) : [],
         status: over || raw.amount === 0n ? "free" : "active",
         end: day && hexDate(day),
         poolPeriod: period,

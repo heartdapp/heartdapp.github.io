@@ -12,7 +12,6 @@ import {
   type ContractFunctionParameters,
   ContractFunctionRevertedError,
   encodeFunctionData,
-  encodePacked,
   type Hash,
   type Hex,
   parseAbi,
@@ -127,9 +126,39 @@ export const poolsOf = ({ name, chainId, pairFee }: Exchange): SwapPool[] =>
     return [{ address, tokens, fee, version }];
   });
 
+interface PoolEdge {
+  pool: SwapPool;
+  next: Address;
+  nextLower: string;
+}
+
 const POOLS = new Map(EXCHANGES.map((one) => [one, poolsOf(one)]));
-const exchangesOn = (chainId: ChainId) =>
-  EXCHANGES.filter((exchange) => exchange.chainId === chainId);
+const ADJACENCY = new Map<Exchange, Map<string, PoolEdge[]>>(
+  EXCHANGES.map((exchange) => {
+    const adj = new Map<string, PoolEdge[]>();
+    const add = (fromLower: string, pool: SwapPool, next: Address) => {
+      let edges = adj.get(fromLower);
+      if (!edges) {
+        edges = [];
+        adj.set(fromLower, edges);
+      }
+      edges.push({ pool, next, nextLower: next.toLowerCase() });
+    };
+    for (const pool of POOLS.get(exchange) ?? []) {
+      const [token0, token1] = pool.tokens;
+      add(token0.toLowerCase(), pool, token1);
+      add(token1.toLowerCase(), pool, token0);
+    }
+    return [exchange, adj];
+  }),
+);
+const EXCHANGES_BY_CHAIN = new Map<ChainId, Exchange[]>(
+  ([1, 369] as const).map((chainId) => [
+    chainId,
+    EXCHANGES.filter((exchange) => exchange.chainId === chainId),
+  ]),
+);
+const exchangesOn = (chainId: ChainId) => EXCHANGES_BY_CHAIN.get(chainId) ?? [];
 
 /** One pool on the way from a token to another. */
 export interface SwapHop {
@@ -157,43 +186,112 @@ const tradedAs = ({
   token ??
   (portfolioChains.find(({ id }) => id === chainId)?.wrapped as Address);
 
-const reached = new Map<string, Set<Address>>();
-/** Every token that one can be swapped for, without the token itself. */
-function reachableFrom(chainId: ChainId, from: Address): Set<Address> {
+const reached = new Map<string, Set<string>>();
+const relevantCache = new Map<
+  string,
+  { exchange: Exchange; pools: SwapPool[] }[]
+>();
+
+/** Every token that one can be swapped for (lowercase), without the token itself. */
+function reachableFrom(chainId: ChainId, from: Address): Set<string> {
   const normalized = from.toLowerCase();
   const key = `${chainId} ${normalized}`;
   const known = reached.get(key);
   if (known) return known;
-  const all = new Set<Address>();
+  const all = new Set<string>();
   for (const exchange of exchangesOn(chainId)) {
+    const adj = ADJACENCY.get(exchange);
+    if (!adj?.has(normalized)) continue;
     const seen = new Set([normalized]);
-    let edge: Address[] = [from];
-    for (let hop = 0; hop < MAX_HOPS; hop += 1) {
-      edge = edge.flatMap((token) =>
-        (POOLS.get(exchange) ?? []).flatMap((pool) => {
-          const next = across(pool, token);
-          const nextLower = next?.toLowerCase();
-          if (!next || !nextLower || seen.has(nextLower)) return [];
+    let edge: string[] = [normalized];
+    for (let hop = 0; hop < MAX_HOPS && edge.length > 0; hop += 1) {
+      const nextEdge: string[] = [];
+      for (const token of edge) {
+        const edges = adj.get(token);
+        if (!edges) continue;
+        for (const { nextLower } of edges) {
+          if (seen.has(nextLower)) continue;
           seen.add(nextLower);
-          all.add(next);
-          return [next];
-        }),
-      );
+          all.add(nextLower);
+          nextEdge.push(nextLower);
+        }
+      }
+      edge = nextEdge;
     }
   }
   reached.set(key, all);
   return all;
 }
 
-/** Whether there are pools between two tokens. ETH and WETH are the same to them, so those only wrap. */
-export const canSwap = (from: TokenBalance, to: TokenBalance) => {
-  if (from.chainId !== to.chainId) return false;
-  const target = tradedAs(to).toLowerCase();
-  for (const candidate of reachableFrom(from.chainId, tradedAs(from))) {
-    if (candidate.toLowerCase() === target) return true;
+/** Shortest distances from `start` up to `MAX_HOPS - 1` hops, never passing through `avoid`. */
+function distances(
+  adj: Map<string, PoolEdge[]>,
+  start: string,
+  avoid: string,
+): Map<string, number> {
+  const dist = new Map<string, number>([[start, 0]]);
+  let edge: string[] = [start];
+  for (let depth = 1; depth < MAX_HOPS && edge.length > 0; depth += 1) {
+    const nextEdge: string[] = [];
+    for (const token of edge) {
+      const edges = adj.get(token);
+      if (!edges) continue;
+      for (const { nextLower } of edges) {
+        if (nextLower === avoid || dist.has(nextLower)) continue;
+        dist.set(nextLower, depth);
+        nextEdge.push(nextLower);
+      }
+    }
+    edge = nextEdge;
   }
-  return false;
-};
+  return dist;
+}
+
+/** Only pools that can lie on a simple `<= MAX_HOPS` path between `from` and `to`. */
+function relevantFor(
+  chainId: ChainId,
+  from: Address,
+  to: Address,
+  exchangeFilter?: Exchange,
+): { exchange: Exchange; pools: SwapPool[] }[] {
+  const fromLower = from.toLowerCase();
+  const toLower = to.toLowerCase();
+  const key = `${chainId} ${fromLower} ${toLower} ${exchangeFilter?.name ?? ""}`;
+  const known = relevantCache.get(key);
+  if (known) return known;
+  const exchanges = exchangeFilter
+    ? exchangesOn(chainId).filter((one) => one.name === exchangeFilter.name)
+    : exchangesOn(chainId);
+  const relevant: { exchange: Exchange; pools: SwapPool[] }[] = [];
+  for (const exchange of exchanges) {
+    const adj = ADJACENCY.get(exchange);
+    if (!adj?.has(fromLower) || !adj.has(toLower)) continue;
+    const distFrom = distances(adj, fromLower, toLower);
+    const distTo = distances(adj, toLower, fromLower);
+    const pools: SwapPool[] = [];
+    for (const pool of POOLS.get(exchange) ?? []) {
+      const u = pool.tokens[0].toLowerCase();
+      const v = pool.tokens[1].toLowerCase();
+      const dfu = distFrom.get(u);
+      const dtv = distTo.get(v);
+      const dfv = distFrom.get(v);
+      const dtu = distTo.get(u);
+      const forward =
+        dfu !== undefined && dtv !== undefined && dfu + 1 + dtv <= MAX_HOPS;
+      const reverse =
+        dfv !== undefined && dtu !== undefined && dfv + 1 + dtu <= MAX_HOPS;
+      if (forward || reverse) pools.push(pool);
+    }
+    if (pools.length > 0) relevant.push({ exchange, pools });
+  }
+  relevantCache.set(key, relevant);
+  return relevant;
+}
+
+/** Whether there are pools between two tokens. ETH and WETH are the same to them, so those only wrap. */
+export const canSwap = (from: TokenBalance, to: TokenBalance) =>
+  from.chainId === to.chainId &&
+  reachableFrom(from.chainId, tradedAs(from)).has(tradedAs(to).toLowerCase());
 
 /** Whether a token can be swapped for anything at all. */
 export const isTraded = (held: TokenBalance) =>
@@ -270,33 +368,84 @@ export function routesOn(
   reserves: ReadonlyMap<Address, Reserves>,
   { from, to, amount }: { from: Address; to: Address; amount: bigint },
 ): SwapRoute[] {
-  const routes: SwapRoute[] = [];
   const fromLower = from.toLowerCase();
   const toLower = to.toLowerCase();
-  const walk = (token: Address, held: bigint, hops: SwapHop[]) => {
-    for (const pool of pools) {
-      const next = across(pool, token);
-      const known = reserves.get(pool.address);
-      const isLast = hops.length === MAX_HOPS - 1;
-      const nextLower = next?.toLowerCase();
-      if (!next || !nextLower || !known || (isLast && nextLower !== toLower))
-        continue;
-      if (
-        nextLower === fromLower ||
-        hops.some((hop) => hop.to.toLowerCase() === nextLower)
-      )
-        continue;
-      const hop = { pool, from: token, to: next };
-      const out = outOf(held, facing(hop, known), pool.fee);
+  interface ActiveEdge {
+    pool: SwapPool;
+    next: Address;
+    nextLower: string;
+    reserves: Reserves;
+  }
+  const adj = new Map<string, ActiveEdge[]>();
+  const toTarget = new Map<string, ActiveEdge[]>();
+  const addEdge = (
+    map: Map<string, ActiveEdge[]>,
+    key: string,
+    edge: ActiveEdge,
+  ) => {
+    let edges = map.get(key);
+    if (!edges) {
+      edges = [];
+      map.set(key, edges);
+    }
+    edges.push(edge);
+  };
+  for (const pool of pools) {
+    const known = reserves.get(pool.address);
+    if (!known || known[0] === 0n || known[1] === 0n) continue;
+    const [token0, token1] = pool.tokens;
+    const lower0 = token0.toLowerCase();
+    const lower1 = token1.toLowerCase();
+    const forward: ActiveEdge = {
+      pool,
+      next: token1,
+      nextLower: lower1,
+      reserves: known,
+    };
+    const reverse: ActiveEdge = {
+      pool,
+      next: token0,
+      nextLower: lower0,
+      reserves: [known[1], known[0]],
+    };
+    addEdge(adj, lower0, forward);
+    addEdge(adj, lower1, reverse);
+    if (lower1 === toLower) addEdge(toTarget, lower0, forward);
+    if (lower0 === toLower) addEdge(toTarget, lower1, reverse);
+  }
+  if (!adj.has(fromLower) || toTarget.size === 0) return [];
+
+  const scored: { route: SwapRoute; score: bigint }[] = [];
+  const visited = new Set<string>([fromLower]);
+  const stack: SwapHop[] = [];
+  const walk = (token: Address, tokenLower: string, held: bigint) => {
+    const isLast = stack.length === MAX_HOPS - 1;
+    const edges = isLast ? toTarget.get(tokenLower) : adj.get(tokenLower);
+    if (!edges) return;
+    for (const { pool, next, nextLower, reserves: pair } of edges) {
+      if (visited.has(nextLower)) continue;
+      const out = outOf(held, pair, pool.fee);
       if (out === 0n) continue;
-      const path = [...hops, hop];
-      if (nextLower === toLower)
-        routes.push({ exchange, hops: path, amountOut: out });
-      else walk(next, out, path);
+      const hop: SwapHop = { pool, from: token, to: next };
+      if (nextLower === toLower) {
+        const hops = [...stack, hop];
+        const score = (out * (PER_HOP - BigInt(hops.length - 1))) / PER_HOP;
+        scored.push({ route: { exchange, hops, amountOut: out }, score });
+      } else {
+        visited.add(nextLower);
+        stack.push(hop);
+        walk(next, nextLower, out);
+        stack.pop();
+        visited.delete(nextLower);
+      }
     }
   };
-  walk(from, amount, []);
-  return routes.sort(bestFirst);
+  walk(from, fromLower, amount);
+  scored.sort((a, b) => {
+    const more = b.score - a.score;
+    return more > 0n ? 1 : more < 0n ? -1 : 0;
+  });
+  return scored.map(({ route }) => route);
 }
 
 /** Finds fallback candidate routes through initialized V3 pools whose active tick has `liquidity === 0n`. */
@@ -370,21 +519,20 @@ function selectDiverseV3Routes(
 }
 
 /** A V2 pool's place in a path for a quoter that knows both kinds. */
-const V2_IN_PATH = 0x800000;
+const V2_FEE_HEX = "800000";
 /** Tokens with the fee of the pool between them, as V3's contracts read a path. */
 export function encodePath(hops: SwapHop[]): Hex {
   const [first] = hops;
   if (!first) throw new Error("No pools");
-  return encodePacked(
-    ["address", ...hops.flatMap(() => ["uint24", "address"])],
-    [
-      first.from,
-      ...hops.flatMap(({ pool, to }) => [
-        pool.version === "V3" ? pool.fee : V2_IN_PATH,
-        to,
-      ]),
-    ],
-  );
+  let encoded = first.from.toLowerCase();
+  for (const { pool, to } of hops) {
+    const fee =
+      pool.version === "V3"
+        ? pool.fee.toString(16).padStart(6, "0")
+        : V2_FEE_HEX;
+    encoded += fee + to.slice(2).toLowerCase();
+  }
+  return encoded as Hex;
 }
 
 /** Where a V3 pool's price ends up once nothing is left in it, in each direction. */
@@ -458,6 +606,10 @@ export async function readSwapQuote(
     : exchangesOn(chainId);
   const pools = exchanges.flatMap((exchange) => POOLS.get(exchange) ?? []);
   if (pools.length === 0) return undefined;
+  const fromToken = tradedAs(from);
+  const toToken = tradedAs(to);
+  const relevant = relevantFor(chainId, fromToken, toToken, options?.exchange);
+  if (relevant.length === 0) return undefined;
 
   // Pin pool state reads and all isolated V3 quoter calls to the exact same block.
   const blockNumber = await getBlockNumber(config, { chainId });
@@ -501,14 +653,13 @@ export async function readSwapQuote(
     }
   }
 
-  const wish = { from: tradedAs(from), to: tradedAs(to), amount };
+  const wish = { from: fromToken, to: toToken, amount };
   const exactV2: SwapRoute[] = [];
   const primaryV3: SwapRoute[] = [];
   const fallbackV3: SwapRoute[] = [];
   const selectedKeys = new Set<string>();
 
-  for (const exchange of exchanges) {
-    const exchangePools = POOLS.get(exchange) ?? [];
+  for (const { exchange, pools: exchangePools } of relevant) {
     const active = routesOn(exchange, exchangePools, reserves, wish);
     // Pure V1/V2 routes have exact `outOf` outputs; keep the best one directly so narrow V3 LPs never starve V2.
     const bestPureV2 = active.find(({ hops }) =>
