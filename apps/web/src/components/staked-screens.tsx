@@ -15,9 +15,9 @@ import {
 import {
   canMint,
   type OwnStake,
-  useCommunisMints,
   useMintable,
   useOwnRewards,
+  useStakeAttachments,
 } from "../lib/stake-query";
 import type { ChainStaking, Stake } from "../lib/stakes";
 import type {
@@ -182,17 +182,14 @@ export function StakedScreens({
   const readOnly = !sends || !mine;
   const sender = readOnly ? undefined : connected;
 
-  const needsMintable = Boolean(chosen && current && canMint(chosen));
-  const needsCommunis = Boolean(
-    chosen && current && chosen.stake.kind === "hex",
+  const attachments = useStakeAttachments(stakes, chains);
+  const ownerAttachments = attachments.statusFor(owner);
+  const needsHsiMintable = Boolean(
+    chosen && current && chosen.stake.kind === "hsi" && canMint(chosen),
   );
-  const mintable = useMintable(
-    needsMintable ? owner : undefined,
-    needsMintable && chosen ? [chosen] : [],
-  );
-  const communis = useCommunisMints(
-    needsCommunis ? owner : undefined,
-    needsCommunis && chosen ? [chosen] : [],
+  const hsiMintable = useMintable(
+    needsHsiMintable ? owner : undefined,
+    needsHsiMintable && chosen ? [chosen] : [],
   );
   const rewards = useOwnRewards(
     stake?.kind === "locked" ? owner : undefined,
@@ -206,18 +203,24 @@ export function StakedScreens({
   /** Everything that can be done with it now. */
   const actionsOf = (one: OwnStake): Action[] => {
     const { stake, chain } = one;
-    const waitMintable = canMint(one) && mintable.isPending;
-    const waitCommunis = stake.kind === "hex" && communis.isPending;
+    const isNative = stake.kind === "hex";
+    const waitMintable =
+      canMint(one) &&
+      (isNative ? ownerAttachments.hedronPending : hsiMintable.isPending);
+    const waitCommunis = isNative && ownerAttachments.communisPending;
     // What comes first is only known once the relevant mint reads finish.
     if (waitMintable || waitCommunis) return [];
+    const hasCommunis =
+      isNative &&
+      (attachments.communis.has(stake.key) || ownerAttachments.communisError);
+    const hasHedron =
+      canMint(one) &&
+      (isNative
+        ? attachments.hedron.has(stake.key) || ownerAttachments.hedronError
+        : (hsiMintable.data?.has(stake.key) ?? hsiMintable.isError));
     return [
-      ...(stake.kind === "hex" &&
-      (communis.data?.has(stake.key) ?? communis.isError)
-        ? ["communis" as const]
-        : []),
-      ...(canMint(one) && (mintable.data?.has(stake.key) ?? mintable.isError)
-        ? ["hedron" as const]
-        : []),
+      ...(hasCommunis ? ["communis" as const] : []),
+      ...(hasHedron ? ["hedron" as const] : []),
       ...(canEnd(one) && (stake.kind !== "hsi" || isFree(stake))
         ? ["end" as const]
         : []),
@@ -326,6 +329,7 @@ export function StakedScreens({
                 <StakesList
                   parts={parts}
                   stakes={stakes}
+                  attachedByKey={attachments.byKey}
                   priceOf={priceOf}
                   onChoose={(one) => {
                     choose(one);
@@ -338,7 +342,11 @@ export function StakedScreens({
           case "stake":
             return (
               chosen && (
-                <StakeDetail {...chosen} priceOf={priceOf}>
+                <StakeDetail
+                  {...chosen}
+                  attached={attachments.byKey.get(chosen.stake.key)}
+                  priceOf={priceOf}
+                >
                   {current && (
                     <StakeActions
                       actions={actionsOf(chosen)}

@@ -31,6 +31,7 @@ import {
   useHexToday,
   useLoan,
   useMintable,
+  useStakeAttachments,
   useSupply,
   useSupplyQuery,
 } from "../src/lib/stake-query";
@@ -1025,5 +1026,98 @@ describe("stake-query invariants (M27, M32, M36, M45, M46a, M57, G1-5)", () => {
       DAY,
       "999",
     ]);
+  });
+
+  it("reads attached HDRN and COM across native HEX stakes grouped by owner in useStakeAttachments", () => {
+    const mockQueries = useQueries as unknown as ReturnType<typeof vi.fn>;
+    vi.mocked(useConfig).mockReturnValue(cfg);
+
+    const nativeStake = only({ hex: [stake({ id: 7, index: 0 })] });
+    const hsiStake = only({ hsis: [hsi({ id: 8, index: 0 })] });
+
+    // Non-HEX-only list schedules zero queries and returns idle status.
+    mockQueries
+      .mockReset()
+      .mockImplementation(({ queries }: { queries: readonly unknown[] }) =>
+        queries.map(() => ({
+          data: undefined,
+          isPending: false,
+          isError: false,
+        })),
+      );
+    const hsiOnly = useStakeAttachments([hsiStake], [chainAt()]);
+    expect(hsiOnly.byKey.size).toBe(0);
+    expect(hsiOnly.statusFor(OWNER)).toEqual({
+      hedronPending: false,
+      hedronError: false,
+      communisPending: false,
+      communisError: false,
+    });
+    expect(
+      mockQueries.mock.calls.every(([arg]) => arg.queries.length === 0),
+    ).toBe(true);
+
+    // Native HEX stakes batch per-owner Hedron + Communis queries and expose combined byKey & statusFor.
+    let call = 0;
+    mockQueries
+      .mockReset()
+      .mockImplementation(({ queries }: { queries: readonly unknown[] }) => {
+        call += 1;
+        if (call === 1) {
+          return queries.map(() => ({
+            data: {
+              chainId: 369,
+              communis: { staked: 0n, needed: 0n, bonusDay: 0 },
+            },
+            isPending: false,
+            isError: false,
+          }));
+        }
+        if (call === 2) {
+          return queries.map(() => ({
+            data: new Map([[nativeStake.key, 9_500]]),
+            isPending: false,
+            isError: false,
+          }));
+        }
+        return queries.map(() => ({
+          data: new Map([
+            [
+              nativeStake.key,
+              {
+                bonus: "start" as const,
+                restake: false,
+                amount: 12_000_000_000_000n,
+                staking: 0n,
+              },
+            ],
+          ]),
+          isPending: false,
+          isError: false,
+        }));
+      });
+
+    const attached = useStakeAttachments([nativeStake, hsiStake], [chainAt()]);
+    expect(attached.hedron.get(nativeStake.key)).toBe(9_500);
+    expect(attached.communis.get(nativeStake.key)?.amount).toBe(
+      12_000_000_000_000n,
+    );
+    expect(attached.byKey.get(nativeStake.key)).toEqual([
+      { symbol: "HDRN", amount: 9_500 },
+      { symbol: "COM", amount: 12 },
+    ]);
+    expect(attached.byKey.has(hsiStake.key)).toBe(false);
+    expect(attached.statusFor(OWNER)).toEqual({
+      hedronPending: false,
+      hedronError: false,
+      communisPending: false,
+      communisError: false,
+    });
+    expect(attached.statusFor(undefined)).toEqual({
+      hedronPending: false,
+      hedronError: false,
+      communisPending: false,
+      communisError: false,
+    });
   });
 });
