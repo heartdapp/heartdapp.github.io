@@ -1,12 +1,52 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Hash } from "viem";
 import { type Config, useConfig } from "wagmi";
 import { type ChainId, confirmTransaction } from "./transfer";
 import { checkCanSend } from "./wallet";
 
-/** Prevents concurrent wallet prompts across drawer close/reopen on the same config. */
-const sendingByConfig = new WeakSet<Config>();
+/** Reactive in-flight wallet prompt count per config, preventing duplicate prompts across drawer close/reopen. */
+const activeSendsByConfig = new WeakMap<Config, number>();
+const sendListenersByConfig = new WeakMap<Config, Set<() => void>>();
+
+function subscribeWalletSending(
+  config: Config,
+  listener: () => void,
+): () => void {
+  let listeners = sendListenersByConfig.get(config);
+  if (!listeners) {
+    listeners = new Set();
+    sendListenersByConfig.set(config, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) sendListenersByConfig.delete(config);
+  };
+}
+
+export function isWalletSending(config: Config): boolean {
+  return (activeSendsByConfig.get(config) ?? 0) > 0;
+}
+
+function updateWalletSending(config: Config, delta: 1 | -1): void {
+  const next = Math.max(0, (activeSendsByConfig.get(config) ?? 0) + delta);
+  if (next === 0) activeSendsByConfig.delete(config);
+  else activeSendsByConfig.set(config, next);
+  const listeners = sendListenersByConfig.get(config);
+  if (listeners) {
+    for (const listener of listeners) listener();
+  }
+}
+
+/** Whether a wallet signing request is currently being processed by the wallet app for `config`. */
+export function useWalletSending(config: Config): boolean {
+  return useSyncExternalStore(
+    (listener) => subscribeWalletSending(config, listener),
+    () => isWalletSending(config),
+    () => false,
+  );
+}
 
 /** Sends one transaction from the connected wallet, then follows it until it is in a block. */
 export function useTransaction<Request extends { chainId: ChainId }>(
@@ -20,6 +60,7 @@ export function useTransaction<Request extends { chainId: ChainId }>(
 ) {
   const config = useConfig();
   const queryClient = useQueryClient();
+  const walletBusy = useWalletSending(config);
   const [sent, setSent] = useState<{ request: Request; hash: Hash }>();
   const inFlightRef = useRef(false);
   const runIdRef = useRef(0);
@@ -47,12 +88,12 @@ export function useTransaction<Request extends { chainId: ChainId }>(
     }) => {
       try {
         checkCanSend(config);
-        sendingByConfig.add(config);
+        updateWalletSending(config, 1);
         let hash: Hash;
         try {
           hash = await send(config, request, controller.signal);
         } finally {
-          sendingByConfig.delete(config);
+          updateWalletSending(config, -1);
         }
         let currentHash = hash;
         if (runId === runIdRef.current) {
@@ -91,7 +132,7 @@ export function useTransaction<Request extends { chainId: ChainId }>(
   });
 
   const mutate = (request: Request) => {
-    if (inFlightRef.current || sendingByConfig.has(config)) return;
+    if (inFlightRef.current || isWalletSending(config)) return;
     inFlightRef.current = true;
     runIdRef.current += 1;
     const runId = runIdRef.current;
@@ -113,7 +154,7 @@ export function useTransaction<Request extends { chainId: ChainId }>(
 
   return {
     mutate,
-    isPending: mutation.isPending,
+    isPending: mutation.isPending || walletBusy,
     isSuccess: mutation.isSuccess,
     error: mutation.error,
     /** What was sent. Missing until the wallet approves it. */

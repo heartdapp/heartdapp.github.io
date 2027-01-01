@@ -26,7 +26,7 @@ import { ShortAddress } from "./address";
 import { chainName } from "./asset";
 import { DrawerScreens, FloatingDrawer, useScreens } from "./floating-drawer";
 import { GasNote } from "./gas-note";
-import { CheckIcon } from "./icons";
+import { CheckIcon, Spinner } from "./icons";
 import { PageSection } from "./page-section";
 import { RollingText } from "./rolling-text";
 import { TokenLogo } from "./send-card";
@@ -258,12 +258,14 @@ export function TransferPanel({
             type="button"
             className="wallet-action wallet-action-primary"
             disabled={!connected || claim.isPending || claim.isSuccess}
+            aria-busy={claim.isPending || undefined}
             onClick={() => {
               if (connected && !claim.isPending && !claim.isSuccess) {
                 claim.mutate({ chainId: there, account: connected });
               }
             }}
           >
+            {claim.isPending && <Spinner />}
             {claim.isSuccess
               ? t("stepClaimed", { network: networks.to })
               : claim.sent && claim.isPending

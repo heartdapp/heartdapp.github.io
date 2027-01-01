@@ -4,7 +4,7 @@ import { useConfig } from "wagmi";
 import { useTranslate } from "../i18n";
 import type { ChainId } from "../lib/transfer";
 import { isMock } from "../mock/config";
-import { CheckIcon } from "./icons";
+import { CheckIcon, Spinner } from "./icons";
 
 /** Follows a transaction that was sent. */
 export function TransactionStatus({
@@ -31,12 +31,18 @@ export function TransactionStatus({
   const explorer = config.chains.find(({ id }) => id === chainId)
     ?.blockExplorers?.default.url;
 
+  const confirming = !isSuccess && !error;
+
   return (
     <>
-      <div className="sent" aria-live="polite">
-        {isSuccess && (
+      <div
+        className="sent"
+        aria-live="polite"
+        aria-busy={confirming || undefined}
+      >
+        {(isSuccess || confirming) && (
           <span className="sent-icon">
-            <CheckIcon />
+            {isSuccess ? <CheckIcon /> : <Spinner />}
           </span>
         )}
         <strong>

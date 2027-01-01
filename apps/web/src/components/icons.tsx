@@ -182,3 +182,9 @@ export const ClockIcon = () => (
     <path d="M12 6v6l4 2" />
   </Icon>
 );
+export const Spinner = () => (
+  <svg className="icon spinner" viewBox="0 0 24 24" aria-hidden="true">
+    <circle className="spinner-track" cx="12" cy="12" r="9" />
+    <path d="M12 3a9 9 0 0 1 9 9" />
+  </svg>
+);

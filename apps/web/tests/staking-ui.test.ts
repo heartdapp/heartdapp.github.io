@@ -21,6 +21,7 @@ import {
   ClaimBonusPanel,
   ClaimRewardsPanel,
   MintCommunisPanel,
+  MintHedronPanel,
 } from "../src/components/mint-panels";
 import {
   PortfolioErrorBoundary,
@@ -49,6 +50,7 @@ import {
   hexDate,
   type Stake,
 } from "../src/lib/stakes";
+import { isWalletSending } from "../src/lib/use-transaction";
 import {
   type ChainSnapshot,
   priceBySymbol,
@@ -976,5 +978,74 @@ describe("StakeDetail, LoanDeadline, HsiPanel, EndPanel, and MintPanels (M35b, M
       }),
     );
     expect(emptyRowHtml).not.toContain("Earned");
+  });
+
+  it("disables MintHedronPanel and shows spinner when a wallet operation is in flight", () => {
+    expect(isWalletSending(liveConfig)).toBe(false);
+
+    const stakesCss = readFileSync(
+      new URL("../src/components/stakes.css", import.meta.url),
+      "utf8",
+    );
+    const stylesCss = readFileSync(
+      new URL("../src/styles.css", import.meta.url),
+      "utf8",
+    );
+    expect(stakesCss).toContain('.stake-choice[aria-busy="true"]:disabled');
+    expect(stylesCss).toContain('.wallet-action[aria-busy="true"]:disabled');
+    expect(stylesCss).toContain("spinner-rotate");
+    expect(stylesCss).toContain("spinner-pulse");
+
+    // Pre-populate mintable cache and verify MintHedronPanel renders clean non-busy button at rest.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const hexStake: Stake = {
+      key: `1 ${ACCOUNT} hex HEX 42`,
+      owner: ACCOUNT,
+      kind: "hex",
+      asset: "HEX",
+      chainId: 1,
+      id: 42,
+      staked: { symbol: "HEX", amount: 10_000 },
+      earned: [{ symbol: "HEX", amount: 2_500 }],
+      tShares: 1.5,
+      status: "active",
+      start: hexDate(1_000),
+      end: hexDate(2_000),
+      progress: 0.5,
+      raw: {
+        id: 42,
+        index: 0,
+        hearts: 1_000_000_000_000n,
+        shares: 1_500_000_000_000n,
+        lockedDay: 1_000,
+        stakedDays: 1_000,
+        unlockedDay: 0,
+      },
+    };
+    const chain = chainStaking(1_500);
+    client.setQueryData(
+      ["mintable", "hedron", ACCOUNT, [`${hexStake.key} 0 1500`]],
+      new Map([[hexStake.key, 50_000]]),
+    );
+    const idleHtml = renderToStaticMarkup(
+      createElement(
+        WagmiContext,
+        { value: liveConfig },
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(MintHedronPanel, {
+            account: ACCOUNT,
+            stakes: [{ stake: hexStake, chain }],
+            own: [],
+          }),
+        ),
+      ),
+    );
+    expect(idleHtml).toContain("50,000 HDRN");
+    expect(idleHtml).not.toContain('aria-busy="true"');
+    expect(idleHtml).not.toContain("icon spinner");
   });
 });

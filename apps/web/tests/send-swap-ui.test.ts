@@ -251,6 +251,7 @@ vi.mock("../src/components/floating-drawer", () => ({
   useScreens: () => ({ path: ["transfer"], push: vi.fn(), back: vi.fn() }),
 }));
 
+import { ClaimRewardsPanel } from "../src/components/mint-panels";
 import {
   bigNumberFormat,
   SendAmount,
@@ -1384,6 +1385,148 @@ describe("transfers & transaction-status (M09, M42a/b, M48a/b/c/d, M73b)", () =>
       }),
     );
     expect(listHtml).toContain("--index:0");
+  });
+
+  it("renders disabled button with spinner and aria-busy while transactions are pending or confirming", () => {
+    transactionMocks.state.isPending = true;
+    wagmiMocks.config = mockConfig;
+    bridgeQueryMocks.status = {
+      data: { stage: "ready" },
+      isError: false,
+      refetch: vi.fn(),
+    };
+
+    const sendHtml = renderToStaticMarkup(
+      createElement(SendPanel, {
+        from: ACCOUNT,
+        sendable: [ETH_HEX_BALANCE],
+        own: OWN,
+        priceOf: () => 0.01,
+        draft: { recipient: RECIPIENT, from: ETH_HEX_BALANCE },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(sendHtml).toContain('disabled=""');
+    expect(sendHtml).toContain('aria-busy="true"');
+    expect(sendHtml).toContain("icon spinner");
+    expect(sendHtml).toContain("Approve the request in your wallet");
+
+    const swapHtml = renderToStaticMarkup(
+      createElement(SwapPanel, {
+        account: ACCOUNT,
+        own: OWN,
+        priceOf: () => 1,
+        draft: { from: ETH_HEX_BALANCE, to: "USDC" },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onSlippage: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(swapHtml).toContain('disabled=""');
+    expect(swapHtml).toContain('aria-busy="true"');
+    expect(swapHtml).toContain("icon spinner");
+
+    const ethChain = portfolioChains[0];
+    if (!ethChain) throw new Error("Missing Ethereum portfolio chain");
+    const wrapHtml = renderToStaticMarkup(
+      createElement(WrapPanel, {
+        account: ACCOUNT,
+        chain: ethChain,
+        first: "wrap",
+        own: OWN,
+        priceOf: () => 2_500,
+        onDone: vi.fn(),
+      }),
+    );
+    expect(wrapHtml).toContain('disabled=""');
+    expect(wrapHtml).toContain('aria-busy="true"');
+    expect(wrapHtml).toContain("icon spinner");
+
+    const claimHtml = renderToStaticMarkup(
+      createElement(TransferPanel, {
+        transfer: baseTransfer,
+        connected: ACCOUNT,
+        own: OWN,
+      }),
+    );
+    expect(claimHtml).toContain('disabled=""');
+    expect(claimHtml).toContain('aria-busy="true"');
+    expect(claimHtml).toContain("icon spinner");
+
+    const confirmingStatusProps: Parameters<typeof TransactionStatus>[0] = {
+      chainId: 1,
+      hash: HASH_A,
+      isSuccess: false,
+      error: null,
+      done: "Sent",
+      onDone: vi.fn(),
+      children: "1 ETH",
+    };
+    const confirmingHtml = renderToStaticMarkup(
+      createElement(TransactionStatus, confirmingStatusProps),
+    );
+    expect(confirmingHtml).toContain('aria-busy="true"');
+    expect(confirmingHtml).toContain("icon spinner");
+    expect(confirmingHtml).toContain("Waiting for the network to confirm it…");
+
+    // ActionList (MintHedronPanel / ClaimRewardsPanel / MintCommunisPanel):
+    // single row shows inline spinner + disabled + aria-busy="true";
+    // multi-row disables every row and shows pending-hint spinner even across drawer reopen.
+    const singleActionHtml = renderToStaticMarkup(
+      createElement(ClaimRewardsPanel, {
+        account: ACCOUNT,
+        stakes: [],
+        rewards: [
+          {
+            chainId: 369,
+            symbol: "BASE",
+            stakeId: 1,
+            period: 1,
+            ticker: "HEX",
+            amount: 50,
+          },
+        ],
+        own: OWN,
+      }),
+    );
+    expect(singleActionHtml).toContain('disabled=""');
+    expect(singleActionHtml).toContain('aria-busy="true"');
+    expect(singleActionHtml).toContain("icon spinner");
+    expect(singleActionHtml).toContain("Approve the request in your wallet");
+
+    const multiActionHtml = renderToStaticMarkup(
+      createElement(ClaimRewardsPanel, {
+        account: ACCOUNT,
+        stakes: [],
+        rewards: [
+          {
+            chainId: 369,
+            symbol: "BASE",
+            stakeId: 1,
+            period: 1,
+            ticker: "HEX",
+            amount: 50,
+          },
+          {
+            chainId: 369,
+            symbol: "BASE",
+            stakeId: 1,
+            period: 1,
+            ticker: "HDRN",
+            amount: 100,
+          },
+        ],
+        own: OWN,
+      }),
+    );
+    expect(multiActionHtml).toContain("pending-hint");
+    expect(multiActionHtml).toContain("icon spinner");
+    expect(multiActionHtml).toContain('disabled=""');
   });
 });
 

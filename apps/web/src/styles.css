@@ -206,7 +206,12 @@ a.wallet-action {
   width: 100%;
 }
 .wallet-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   min-height: 3rem;
+  padding-inline: 1rem;
   font-weight: 500;
 }
 a.wallet-action {
@@ -242,6 +247,26 @@ a.wallet-action:focus-visible {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.spinner {
+  animation: spinner-rotate 0.8s linear infinite;
+}
+.wallet-action .spinner {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.spinner-track {
+  opacity: 0.25;
+}
+@keyframes spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spinner-pulse {
+  50% {
+    opacity: 0.4;
+  }
 }
 .drawer .drawer-button {
   display: grid;
@@ -725,8 +750,14 @@ a.wallet-action:focus-visible {
   font-weight: 600;
 }
 a.wallet-row:not([href]),
+.wallet-row:disabled,
 .wallet-action:disabled {
   opacity: 0.5;
+}
+.wallet-row[aria-busy="true"]:disabled,
+.wallet-action[aria-busy="true"]:disabled {
+  opacity: 0.8;
+  cursor: progress;
 }
 .wallet-row small {
   display: block;
@@ -771,6 +802,17 @@ a.wallet-row:not([href]),
   text-align: center;
   text-wrap: balance;
   opacity: 0.7;
+}
+.pending-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  opacity: 0.85;
+}
+.pending-hint .spinner {
+  width: 1rem;
+  height: 1rem;
 }
 .pairing-failed {
   display: grid;
@@ -868,6 +910,9 @@ a.wallet-row:not([href]),
   }
   .segments-pill {
     transition: none;
+  }
+  .spinner {
+    animation: spinner-pulse 1.8s ease-in-out infinite;
   }
   .menu-row,
   .wallet-row,

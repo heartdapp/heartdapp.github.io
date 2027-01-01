@@ -19,6 +19,7 @@ import { toWhole } from "../lib/transfer";
 import type { ChainSnapshot } from "../lib/valuation";
 import { chainName } from "./asset";
 import { GasNote } from "./gas-note";
+import { Spinner } from "./icons";
 import { SegmentedControl } from "./segmented-control";
 import { ActionError, useDate, useStakeAction } from "./stake-action";
 import { useTokens } from "./stakes";
@@ -106,6 +107,12 @@ function ActionList({
     <>
       {header?.(isPending)}
       <p className="pairing-hint">{hint}</p>
+      {isPending && !pressed && visibleRows.length > 1 && (
+        <p className="pairing-hint pending-hint" aria-live="polite">
+          <Spinner />
+          {waitingFor()}
+        </p>
+      )}
       <ActionError error={error} />
       {[...new Set(visibleRows.map(({ action }) => action.chainId))].map(
         (chainId) => (
@@ -113,32 +120,38 @@ function ActionList({
         ),
       )}
       <ul className="stakes">
-        {visibleRows.map((row) => (
-          <li key={row.key}>
-            <button
-              type="button"
-              className="stake stake-choice"
-              disabled={readOnly || isPending}
-              onClick={() => {
-                if (readOnly || isPending) return;
-                setPressed(row);
-                mutate(row.action);
-              }}
-            >
-              <span className="stake-line stake-main">
-                <span className="stake-amount">{tokens(row.amount)}</span>
-                <span className="stake-claim">
-                  {isPending && pressed?.key === row.key
-                    ? waitingFor()
-                    : t(row.label)}
+        {visibleRows.map((row) => {
+          const isRowPending =
+            isPending &&
+            (pressed?.key === row.key ||
+              (!pressed && visibleRows.length === 1));
+          return (
+            <li key={row.key}>
+              <button
+                type="button"
+                className="stake stake-choice"
+                disabled={readOnly || isPending}
+                aria-busy={isRowPending || undefined}
+                onClick={() => {
+                  if (readOnly || isPending) return;
+                  setPressed(row);
+                  mutate(row.action);
+                }}
+              >
+                <span className="stake-line stake-main">
+                  <span className="stake-amount">{tokens(row.amount)}</span>
+                  <span className="stake-claim">
+                    {isRowPending && <Spinner />}
+                    {isRowPending ? waitingFor() : t(row.label)}
+                  </span>
                 </span>
-              </span>
-              <span className="stake-details">
-                {row.details.filter(Boolean).join(" · ")}
-              </span>
-            </button>
-          </li>
-        ))}
+                <span className="stake-details">
+                  {row.details.filter(Boolean).join(" · ")}
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </>
   );
