@@ -29,6 +29,15 @@ import {
 } from "viem";
 import { type AllowStep, allow } from "./allowance";
 import { BRIDGE_SUBGRAPH_URLS } from "./endpoints";
+import {
+  BRIDGE_HISTORY_OVERLAP_SEC,
+  cacheBridgeSettled,
+  cacheFinalizedBridgeReceipt,
+  getCachedBridgeReceipt,
+  getCachedBridgeSettled,
+  loadBridgeHistory,
+  saveBridgeHistory,
+} from "./history-cache";
 import { STAKEABLE } from "./stakes";
 import { type ChainId, recipientProblem } from "./transfer";
 import { isBridged, tokensOn } from "./valuation";
@@ -598,7 +607,10 @@ async function readConfirmations(
 ): Promise<{ done: number; needed: number; block: bigint } | "pending"> {
   const cache = cacheFor(sentBlocksByConfig, config);
   const key = blockCacheKey(chainId, hash);
-  const cached = knownBlock ?? cache.get(key);
+  const cached =
+    knownBlock ??
+    cache.get(key) ??
+    getCachedBridgeReceipt(config, chainId, hash)?.block;
   let block: bigint;
   let head: bigint;
   let needed: bigint;
@@ -624,7 +636,10 @@ async function readConfirmations(
   // Endpoints can be a few blocks apart.
   const done = Math.max(0, Number(head - block));
   const neededCount = Number(needed);
-  if (done >= neededCount) cache.set(key, block);
+  if (done >= neededCount) {
+    cache.set(key, block);
+    cacheFinalizedBridgeReceipt(config, chainId, hash, block);
+  }
   return { done: Math.min(done, neededCount), needed: neededCount, block };
 }
 
@@ -687,15 +702,29 @@ export async function readBridgeStatus(
         blockCacheKey(from, hash),
         blockNumber,
       );
+      cacheFinalizedBridgeReceipt(
+        config,
+        from,
+        hash,
+        blockNumber,
+        message,
+        transfer.message?.id,
+      );
     }
   }
 
   if (claim) {
     const [claimed, succeeded] = claim;
-    if (claimed) return { stage: succeeded ? "arrived" : "failed" };
+    if (claimed) {
+      const stage = succeeded ? "arrived" : "failed";
+      cacheBridgeSettled(config, from, message.id, stage);
+      return { stage };
+    }
     if (enough) return { stage: "ready" };
   } else if (enough) {
-    return { stage: delivered ? "arrived" : "failed" };
+    const stage = delivered ? "arrived" : "failed";
+    cacheBridgeSettled(config, from, message.id, stage);
+    return { stage };
   }
   if (count === 0) {
     const confirmations = await readConfirmations(
@@ -714,6 +743,14 @@ export async function readBridgeStatus(
     cacheFor(messagesByConfig, config).set(
       messageCacheKey(from, hash, transfer.message?.id),
       message,
+    );
+    cacheFinalizedBridgeReceipt(
+      config,
+      from,
+      hash,
+      confirmations.block,
+      message,
+      transfer.message?.id,
     );
   }
   return { stage: "signing", done: count, needed: Number(needed) };
@@ -898,6 +935,11 @@ async function verifyMessageOnChain(
   const key = messageCacheKey(chainId, hash, message?.id);
   const cached = cacheFor(messagesByConfig, config).get(key);
   if (cached) return { message: cached };
+  const persisted = getCachedBridgeReceipt(config, chainId, hash, message?.id);
+  if (persisted?.message) {
+    cacheFor(messagesByConfig, config).set(key, persisted.message);
+    return { message: persisted.message, blockNumber: persisted.block };
+  }
   try {
     const { logs, status, blockNumber } = await getTransactionReceipt(config, {
       chainId,
@@ -939,13 +981,21 @@ export async function readSettled(
     message && isHash32(message.id) ? [{ key, id: message.id }] : [],
   );
   if (known.length === 0) return new Map();
-  const to = otherChain(from);
   const settled = new Map<string, "arrived" | "failed">();
+  const pending: { key: string; id: Hash }[] = [];
+  for (const entry of known) {
+    const cached = getCachedBridgeSettled(config, from, entry.id);
+    if (cached) settled.set(entry.key, cached);
+    else pending.push(entry);
+  }
+  if (pending.length === 0) return settled;
+
+  const to = otherChain(from);
   if (to === ETHEREUM) {
     const results = await multicall(config, {
       chainId: to,
       allowFailure: false,
-      contracts: known.flatMap(({ id }) => [
+      contracts: pending.flatMap(({ id }) => [
         {
           address: BRIDGE[to].messages,
           abi: bridgeAbis.foreignAmb,
@@ -960,29 +1010,37 @@ export async function readSettled(
         },
       ]),
     });
-    for (let i = 0; i < known.length; i += 1) {
-      const entry = known[i];
+    for (let i = 0; i < pending.length; i += 1) {
+      const entry = pending[i];
       if (!entry) continue;
       const succeeded = results[i * 2];
       const relayed = results[i * 2 + 1];
-      if (succeeded) settled.set(entry.key, "arrived");
-      else if (relayed) settled.set(entry.key, "failed");
+      if (succeeded) {
+        settled.set(entry.key, "arrived");
+        cacheBridgeSettled(config, from, entry.id, "arrived");
+      } else if (relayed) {
+        settled.set(entry.key, "failed");
+        cacheBridgeSettled(config, from, entry.id, "failed");
+      }
     }
     return settled;
   }
   const arrived = await multicall(config, {
     chainId: to,
     allowFailure: false,
-    contracts: known.map(({ id }) => ({
+    contracts: pending.map(({ id }) => ({
       address: BRIDGE[to].messages,
       abi: bridgeAbis.homeAmb,
       functionName: "messageCallStatus" as const,
       args: [id] as const,
     })),
   });
-  for (let i = 0; i < known.length; i += 1) {
-    const entry = known[i];
-    if (entry && arrived[i]) settled.set(entry.key, "arrived");
+  for (let i = 0; i < pending.length; i += 1) {
+    const entry = pending[i];
+    if (entry && arrived[i]) {
+      settled.set(entry.key, "arrived");
+      cacheBridgeSettled(config, from, entry.id, "arrived");
+    }
   }
   return settled;
 }
@@ -1093,6 +1151,22 @@ const HISTORY_QUERY = `
 const HISTORY_PAGE_QUERY = `
   query ($account: String!, $before: BigInt!, $skip: Int!) {
     sent: userRequests(where: { user: $account, timestamp_lte: $before }, first: ${HISTORY_PAGE_SIZE}, skip: $skip, orderBy: timestamp, orderDirection: desc) {
+      to token symbol decimals amount timestamp txHash messageId encodedData
+    }
+  }
+`;
+
+const HISTORY_DIFF_QUERY = `
+  query ($account: String!, $after: BigInt!) {
+    sent: userRequests(where: { user: $account, timestamp_gte: $after }, first: ${HISTORY_PAGE_SIZE}, orderBy: timestamp, orderDirection: desc) {
+      to token symbol decimals amount timestamp txHash messageId encodedData
+    }
+  }
+`;
+
+const HISTORY_DIFF_PAGE_QUERY = `
+  query ($account: String!, $after: BigInt!, $before: BigInt!, $skip: Int!) {
+    sent: userRequests(where: { user: $account, timestamp_gte: $after, timestamp_lte: $before }, first: ${HISTORY_PAGE_SIZE}, skip: $skip, orderBy: timestamp, orderDirection: desc) {
       to token symbol decimals amount timestamp txHash messageId encodedData
     }
   }
@@ -1216,13 +1290,29 @@ export function toTransfer(from: ChainId, item: HistoryItem): BridgeTransfer {
 async function fetchHistoryPage(
   account: Address,
   from: ChainId,
-  cursor?: { before: string; skip: number },
+  options: { after?: string; cursor?: { before: string; skip: number } } = {},
 ): Promise<unknown[]> {
-  const response = await fetch(HISTORY[from], {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(
-      cursor
+  const { after, cursor } = options;
+  const body =
+    after !== undefined
+      ? cursor
+        ? {
+            query: HISTORY_DIFF_PAGE_QUERY,
+            variables: {
+              account: account.toLowerCase(),
+              after,
+              before: cursor.before,
+              skip: cursor.skip,
+            },
+          }
+        : {
+            query: HISTORY_DIFF_QUERY,
+            variables: {
+              account: account.toLowerCase(),
+              after,
+            },
+          }
+      : cursor
         ? {
             query: HISTORY_PAGE_QUERY,
             variables: {
@@ -1234,8 +1324,11 @@ async function fetchHistoryPage(
         : {
             query: HISTORY_QUERY,
             variables: { account: account.toLowerCase() },
-          },
-    ),
+          };
+  const response = await fetch(HISTORY[from], {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`History answered ${response.status}`);
@@ -1246,34 +1339,67 @@ async function fetchHistoryPage(
   return payload.data.sent;
 }
 
-/** Everything an account has sent from one chain, newest first. */
+function mergeBridgeTransfers(
+  fresh: readonly BridgeTransfer[],
+  cached: readonly BridgeTransfer[],
+): BridgeTransfer[] {
+  const byMessage = new Map<string, BridgeTransfer>();
+  for (const transfer of fresh) {
+    const dedupKey = `${transfer.hash.toLowerCase()}:${transfer.message?.id.toLowerCase() ?? transfer.key}`;
+    if (!byMessage.has(dedupKey)) byMessage.set(dedupKey, transfer);
+  }
+  for (const transfer of cached) {
+    const dedupKey = `${transfer.hash.toLowerCase()}:${transfer.message?.id.toLowerCase() ?? transfer.key}`;
+    if (!byMessage.has(dedupKey)) byMessage.set(dedupKey, transfer);
+  }
+  const sorted = [...byMessage.values()].sort((a, b) => b.sentAt - a.sentAt);
+  const seenHashes = new Set<Hash>();
+  return sorted.map((transfer) => {
+    const hash = transfer.hash.toLowerCase() as Hash;
+    if (seenHashes.has(hash)) {
+      return { ...transfer, hash, key: transfer.message?.id ?? transfer.key };
+    }
+    seenHashes.add(hash);
+    return { ...transfer, hash, key: hash };
+  });
+}
+
+/** Everything an account has sent from one chain, newest first. Pulls only diffs when cached on device. */
 export async function readBridgeHistory(
   account: Address,
   from: ChainId,
 ): Promise<BridgeTransfer[]> {
-  const transfers: BridgeTransfer[] = [];
-  const seenHashes = new Set<Hash>();
+  const cached = loadBridgeHistory(account, from);
+  const after =
+    cached && cached.transfers.length > 0
+      ? String(Math.max(0, cached.highWaterSec - BRIDGE_HISTORY_OVERLAP_SEC))
+      : undefined;
+  const fresh: BridgeTransfer[] = [];
   const seenMessages = new Set<string>();
   let cursor: { before: string; skip: number } | undefined;
 
   for (let page = 0; page < MAX_HISTORY_PAGES; page += 1) {
-    const rawPage = await fetchHistoryPage(account, from, cursor);
+    const rawPage = await fetchHistoryPage(account, from, { after, cursor });
     for (const raw of rawPage) {
       const item = parseHistoryItem(from, raw);
       if (!item) continue;
       const dedupKey = `${item.txHash}:${item.messageId}`;
       if (seenMessages.has(dedupKey)) continue;
       seenMessages.add(dedupKey);
-      const transfer = toTransfer(from, item);
-      if (seenHashes.has(item.txHash)) {
-        transfers.push({ ...transfer, key: item.messageId });
-      } else {
-        seenHashes.add(item.txHash);
-        transfers.push(transfer);
-      }
+      fresh.push(toTransfer(from, item));
     }
 
-    if (rawPage.length < HISTORY_PAGE_SIZE) return transfers;
+    if (rawPage.length < HISTORY_PAGE_SIZE) {
+      const merged = mergeBridgeTransfers(fresh, cached?.transfers ?? []);
+      if (merged.length > 0) {
+        const highWaterSec = merged.reduce(
+          (max, { sentAt }) => Math.max(max, Math.floor(sentAt / 1_000)),
+          0,
+        );
+        saveBridgeHistory(account, from, { highWaterSec, transfers: merged });
+      }
+      return merged;
+    }
 
     // Advance cursor using the last raw item's timestamp, skipping items sharing that timestamp.
     const lastTimestamp = rawPage
@@ -1285,7 +1411,17 @@ export async function readBridgeHistory(
       })
       .filter((ts): ts is string => !!ts && UINT_TEXT_RE.test(ts))
       .at(-1);
-    if (!lastTimestamp) return transfers;
+    if (!lastTimestamp) {
+      const merged = mergeBridgeTransfers(fresh, cached?.transfers ?? []);
+      if (merged.length > 0) {
+        const highWaterSec = merged.reduce(
+          (max, { sentAt }) => Math.max(max, Math.floor(sentAt / 1_000)),
+          0,
+        );
+        saveBridgeHistory(account, from, { highWaterSec, transfers: merged });
+      }
+      return merged;
+    }
 
     let tiesOnPage = 0;
     for (let i = rawPage.length - 1; i >= 0; i -= 1) {

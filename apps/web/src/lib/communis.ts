@@ -1,5 +1,6 @@
 import { type Config, readContract } from "@wagmi/core";
 import { type Address, getAddress, parseAbi } from "viem";
+import { cacheCommunisPaid, getCachedCommunisPaid } from "./history-cache";
 import { mapBatched, stakeAbis, tokenAddress } from "./stake-reads";
 import type { CommunisStake, HexStake, Stake } from "./stakes";
 import type { ChainId } from "./transfer";
@@ -218,26 +219,31 @@ export async function readCommunisMints(
     mapBatched(native, async ({ key, raw }) => {
       try {
         const id = BigInt(raw.id);
+        const readPaid = async (kind: "start" | "end") => {
+          const cached = getCachedCommunisPaid(config, chainId, id, kind);
+          if (cached !== undefined) return cached;
+          const amount =
+            (await readContract(config, {
+              ...com,
+              functionName:
+                kind === "start"
+                  ? "stakeIdStartBonusPayout"
+                  : "stakeIdEndBonusPayout",
+              args: [id],
+            })) ?? 0n;
+          if (amount > 0n) cacheCommunisPaid(config, chainId, id, kind, amount);
+          return amount;
+        };
         const [start, end] = await Promise.all([
-          readContract(config, {
-            ...com,
-            functionName: "stakeIdStartBonusPayout",
-            args: [id],
-          }),
-          raw.stakedDays >= MIN_END_DAYS
-            ? readContract(config, {
-                ...com,
-                functionName: "stakeIdEndBonusPayout",
-                args: [id],
-              })
-            : 0n,
+          readPaid("start"),
+          raw.stakedDays >= MIN_END_DAYS ? readPaid("end") : 0n,
         ]);
         return {
           status: "fulfilled" as const,
           value: {
             key,
             stake: raw,
-            paid: { start: start ?? 0n, end: end ?? 0n },
+            paid: { start, end },
           },
         };
       } catch (reason) {
