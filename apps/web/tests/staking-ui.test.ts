@@ -230,9 +230,8 @@ describe("RollingText, RollingNumber, RollingDate, and ErrorBoundary (M50a-2/3, 
         after: " HEX",
       }),
     );
-    expect(html).toContain('part="symbol prefix">+\u2066<</span>');
-    expect(html).toContain('part="symbol suffix">\u2069 HEX</span>');
-    expect(html).toContain("+\u2066<0.0001\u2069 HEX");
+    expect(html).toContain('data-number-flow=""');
+    expect(html).toContain("+\u2066&lt;0.0001\u2069 HEX");
   });
 
   it("renders RollingText cleanly when values contain NUL characters", () => {

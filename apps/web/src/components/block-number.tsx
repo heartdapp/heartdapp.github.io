@@ -1,4 +1,4 @@
-import NumberFlow from "@number-flow/react";
+import NumberFlow from "@heartdapp/number-flow";
 import { useRef } from "react";
 import { useBlockNumber, useConfig } from "wagmi";
 import { numberLocale } from "../lib/format";

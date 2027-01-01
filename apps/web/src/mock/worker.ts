@@ -1,4 +1,4 @@
-import wasmUrl from "@evmts/zevm/zevm.wasm?url";
+import wasmUrl from "@heartdapp/mock-evm/zevm.wasm?url";
 import { createPublicClient, custom, type Hash, RpcRequestError } from "viem";
 import {
   BLOCK_SECONDS,

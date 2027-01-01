@@ -1,4 +1,4 @@
-import NumberFlow from "@number-flow/react";
+import NumberFlow from "@heartdapp/number-flow";
 import { useEffect, useState } from "react";
 import { formatSlippage, numberLocale, percentAffixes } from "../lib/format";
 import { language, slippage } from "../lib/settings";

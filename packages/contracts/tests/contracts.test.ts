@@ -1,8 +1,5 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { Ajv } from "ajv";
-import addFormats from "ajv-formats";
 import { type Abi, toFunctionSelector } from "viem";
 import { describe, expect, it } from "vitest";
 import * as abis from "../src/abis/index.js";
@@ -17,11 +14,9 @@ import {
   tokenList,
   validateRegistry,
 } from "../src/index.js";
+import { validateTokenList } from "./tokenlist-schema.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const schema = createRequire(import.meta.url)(
-  "@uniswap/token-lists/src/tokenlist.schema.json",
-);
 const logoBase =
   "https://raw.githubusercontent.com/heartdapp/heartdapp.github.io/main/packages/contracts/";
 const LOWERCASE_ADDRESS = /^0x[0-9a-f]{40}$/;
@@ -29,11 +24,8 @@ const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
 
 describe("tokens.json", () => {
   it("matches the Uniswap token list schema", () => {
-    const ajv = new Ajv({ allErrors: true, strict: false });
-    addFormats.default(ajv);
-    const validate = ajv.compile(schema);
-    validate(tokenList);
-    expect(validate.errors).toBeNull();
+    const result = validateTokenList(tokenList);
+    expect(result).toEqual({ valid: true, errors: [] });
   });
 
   it("only uses tags it defines", () => {

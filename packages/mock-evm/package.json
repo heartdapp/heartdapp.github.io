@@ -1,0 +1,30 @@
+{
+  "name": "@heartdapp/mock-evm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Audited, SHA-256-verified ZEVM WebAssembly EVM wrapper for Demo mock chains.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": {
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./zevm.wasm": "./assets/zevm.wasm"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@heartdapp/tsconfig": "workspace:*",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

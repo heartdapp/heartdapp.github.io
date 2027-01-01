@@ -1,10 +1,10 @@
+import { coinbaseWallet } from "@heartdapp/coinbase-wallet";
+import { safe } from "@heartdapp/safe";
 import { localStoragePersistence } from "@heartdapp/smart-rpc";
 import { asViemTransport } from "@heartdapp/smart-rpc/ethereum";
 import { type CreateConnectorFn, createConfig } from "wagmi";
 import { mainnet } from "wagmi/chains";
-import { coinbaseWallet } from "wagmi/connectors/coinbaseWallet";
 import { injected } from "wagmi/connectors/injected";
-import { safe } from "wagmi/connectors/safe";
 import {
   CANONICAL_SITE_URL,
   ETHEREUM_MAINNET_ENDPOINTS,

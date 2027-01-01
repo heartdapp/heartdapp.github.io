@@ -1,4 +1,4 @@
-import NumberFlow from "@number-flow/react";
+import NumberFlow from "@heartdapp/number-flow";
 import { type Address as AddressType, formatUnits } from "viem";
 import {
   useBalance,

@@ -1,4 +1,4 @@
-import NumberFlow, { type Format } from "@number-flow/react";
+import NumberFlow, { type Format } from "@heartdapp/number-flow";
 import {
   type CSSProperties,
   type ReactNode,

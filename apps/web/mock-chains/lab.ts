@@ -27,7 +27,7 @@ let engine: WebAssembly.Module | undefined;
 
 export const loadEngine = (): WebAssembly.Module => {
   engine ??= new WebAssembly.Module(
-    readFileSync(new URL(import.meta.resolve("@evmts/zevm/zevm.wasm"))),
+    readFileSync(new URL(import.meta.resolve("@heartdapp/mock-evm/zevm.wasm"))),
   );
   return engine;
 };

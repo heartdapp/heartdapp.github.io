@@ -8,14 +8,18 @@ vi.mock("../src/lib/wagmi", () => ({
   config: fakeConfig,
 }));
 
-vi.mock("@wagmi/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@wagmi/core")>();
-  return {
-    ...actual,
-    hydrate: (...args: unknown[]) => hydrateMock(...args),
-    reconnect: (...args: unknown[]) => reconnectMock(...args),
-  };
-});
+vi.mock("../src/mock/network", () => ({
+  createMockNetwork: vi.fn(),
+}));
+
+vi.mock("@wagmi/core", () => ({
+  hydrate: (...args: unknown[]) => hydrateMock(...args),
+  reconnect: (...args: unknown[]) => reconnectMock(...args),
+}));
+
+vi.mock("wagmi", () => ({
+  WagmiContext: {},
+}));
 
 describe("network wagmi bootstrap (M59, M71)", () => {
   afterEach(() => {

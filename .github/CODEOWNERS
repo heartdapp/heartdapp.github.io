@@ -48,6 +48,14 @@
 /apps/docs/tests/security.test.ts @joeblau
 
 # Core security-critical packages
-/packages/contracts/ @joeblau
+/packages/avatar/ @joeblau
 /packages/clear-signing/ @joeblau
+/packages/coinbase-wallet/ @joeblau
+/packages/contracts/ @joeblau
+/packages/drawer/ @joeblau
+/packages/mock-evm/ @joeblau
+/packages/number-flow/ @joeblau
+/packages/qr/ @joeblau
+/packages/safe/ @joeblau
 /packages/smart-rpc/ @joeblau
+/packages/walletconnect/ @joeblau

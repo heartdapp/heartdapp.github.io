@@ -79,7 +79,7 @@ interface SessionStruct {
   namespaces: Record<string, { accounts?: string[]; chains?: string[] }>;
 }
 
-/** The subset of `@walletconnect/universal-provider` used by this connector. */
+/** The subset of `@heartdapp/walletconnect` used by this connector. */
 export interface UniversalSigner {
   session?: SessionStruct;
   events?: { setMaxListeners?: (n: number) => void };
@@ -254,9 +254,9 @@ function deduplicateAddresses(addresses: readonly string[]): string[] {
 }
 
 /**
- * Minimal EIP-1193 adapter over `@walletconnect/universal-provider`.
- * Replaces `@walletconnect/ethereum-provider` so `@reown/appkit` (and its pinned `zod@3`) is never
- * installed or bundled — this app renders its own QR code in `WalletConnectPanel`.
+ * Minimal EIP-1193 adapter over `@heartdapp/walletconnect`.
+ * Uses our owned WalletConnect v2 relay client so no third-party WalletConnect or Reown
+ * packages are installed or bundled — this app renders its own QR code in `WalletConnectPanel`.
  */
 async function createEip1193Provider(
   signer: UniversalSigner,
@@ -518,10 +518,10 @@ export function resetWalletConnectDemand(): void {
 }
 
 /**
- * On-demand WalletConnect connector built directly on `@walletconnect/universal-provider`:
+ * On-demand WalletConnect connector built directly on `@heartdapp/walletconnect`:
  *
  * - Stays off on page load until someone opens the wallet list or has a saved session.
- * - Never loads `@reown/appkit` (the drawer draws its own QR code).
+ * - Never loads third-party WalletConnect/Reown SDKs (the drawer draws its own QR code).
  * - Cleans up local session state even when disconnecting offline.
  */
 export function walletConnect(
@@ -638,7 +638,7 @@ export function walletConnect(
         ? await parameters.loadSigner()
         : await (async () => {
             const { UniversalProvider } = await import(
-              "@walletconnect/universal-provider"
+              "@heartdapp/walletconnect"
             );
             return (await UniversalProvider.init({
               projectId: parameters.projectId,

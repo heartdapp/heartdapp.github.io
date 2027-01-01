@@ -1,4 +1,4 @@
-import type { Format } from "@number-flow/react";
+import type { Format } from "@heartdapp/number-flow";
 import { language } from "./settings";
 
 export const DOLLARS_FORMAT: Format = {

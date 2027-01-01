@@ -62,7 +62,7 @@ export default defineConfig({
         "manifest-src 'self'",
         // Demo's mock chains run in one.
         "worker-src 'self'",
-        "frame-src https://verify.walletconnect.org",
+        "frame-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
       ],
@@ -71,7 +71,7 @@ export default defineConfig({
         // Keep 'self' alongside 'wasm-unsafe-eval' so Demo's ZEVM WebAssembly compiles under HTTP CSP or blob workers.
         resources: ["'self'", "'wasm-unsafe-eval'"],
       },
-      // Vaul adds its styles while running, so they cannot be hashed.
+      // Components set inline CSS variables and digit/drawer transforms dynamically.
       styleDirective: {
         resources: [
           { resource: "'unsafe-inline'", kind: "element" },

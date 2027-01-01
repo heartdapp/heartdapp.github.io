@@ -51,7 +51,7 @@ export function ScanPanel({
       player.srcObject = camera;
       player.play().catch(() => {}); // It was removed before it could start.
 
-      const { decodeQR } = await import("qr/decode.js");
+      const { decodeQR } = await import("@heartdapp/qr/decode");
       if (disposed) return stop();
       const canvas = document.createElement("canvas");
       const context = canvas.getContext("2d", { willReadFrequently: true });

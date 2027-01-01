@@ -14,13 +14,10 @@ export const BRIDGE_SUBGRAPH_ORIGINS: readonly string[] = Object.values(
   BRIDGE_SUBGRAPH_URLS,
 ).map((url) => new URL(url).origin);
 
-/** Wallet SDK relay/app origins allowed by CSP connect-src. */
+/** Wallet relay origins allowed by CSP connect-src. */
 export const WALLET_CONNECT_ORIGINS = [
   // WalletConnect's relay. Reown's tracking server (pulse.walletconnect.org) is omitted on purpose.
   "wss://relay.walletconnect.org",
-  // Coinbase Wallet's phone app.
-  "wss://www.walletlink.org",
-  "https://www.walletlink.org",
 ] as const;
 
 /** Single source of truth for the CSP connect-src directive. */

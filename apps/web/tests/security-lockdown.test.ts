@@ -56,24 +56,22 @@ const ALLOWED_PACKAGES: Record<
   "apps/web/package.json": {
     deps: [
       "@astrojs/react",
-      "@coinbase/wallet-sdk",
-      "@evmts/zevm",
+      "@heartdapp/avatar",
+      "@heartdapp/coinbase-wallet",
       "@heartdapp/contracts",
+      "@heartdapp/drawer",
+      "@heartdapp/mock-evm",
+      "@heartdapp/number-flow",
+      "@heartdapp/qr",
+      "@heartdapp/safe",
       "@heartdapp/smart-rpc",
-      "@number-flow/react",
-      "@safe-global/safe-apps-provider",
-      "@safe-global/safe-apps-sdk",
+      "@heartdapp/walletconnect",
       "@tanstack/react-query",
       "@wagmi/connectors",
       "@wagmi/core",
-      "@walletconnect/universal-provider",
       "astro",
-      "boring-avatars",
-      "qr",
       "react",
       "react-dom",
-      "uqr",
-      "vaul",
       "viem",
       "wagmi",
     ],
@@ -103,14 +101,34 @@ const ALLOWED_PACKAGES: Record<
       "vitest",
     ],
   },
+  "packages/avatar/package.json": {
+    deps: [],
+    devDeps: [
+      "@heartdapp/tsconfig",
+      "@types/react",
+      "@types/react-dom",
+      "react",
+      "react-dom",
+      "typescript",
+      "vitest",
+    ],
+  },
+  "packages/coinbase-wallet/package.json": {
+    deps: [],
+    devDeps: [
+      "@heartdapp/tsconfig",
+      "@types/node",
+      "@wagmi/core",
+      "typescript",
+      "viem",
+      "vitest",
+    ],
+  },
   "packages/contracts/package.json": {
     deps: [],
     devDeps: [
       "@heartdapp/tsconfig",
       "@types/node",
-      "@uniswap/token-lists",
-      "ajv",
-      "ajv-formats",
       "typescript",
       "viem",
       "vitest",
@@ -127,8 +145,55 @@ const ALLOWED_PACKAGES: Record<
       "vitest",
     ],
   },
+  "packages/drawer/package.json": {
+    deps: [],
+    devDeps: [
+      "@heartdapp/tsconfig",
+      "@types/react",
+      "@types/react-dom",
+      "react",
+      "react-dom",
+      "typescript",
+      "vitest",
+    ],
+  },
+  "packages/mock-evm/package.json": {
+    deps: [],
+    devDeps: ["@heartdapp/tsconfig", "@types/node", "typescript", "vitest"],
+  },
+  "packages/number-flow/package.json": {
+    deps: [],
+    devDeps: [
+      "@heartdapp/tsconfig",
+      "@types/react",
+      "@types/react-dom",
+      "react",
+      "react-dom",
+      "typescript",
+      "vitest",
+    ],
+  },
+  "packages/qr/package.json": {
+    deps: [],
+    devDeps: ["@heartdapp/tsconfig", "@types/node", "typescript", "vitest"],
+  },
+  "packages/safe/package.json": {
+    deps: [],
+    devDeps: [
+      "@heartdapp/tsconfig",
+      "@types/node",
+      "@wagmi/core",
+      "typescript",
+      "viem",
+      "vitest",
+    ],
+  },
   "packages/smart-rpc/package.json": {
     deps: ["viem"],
+    devDeps: ["@heartdapp/tsconfig", "@types/node", "typescript", "vitest"],
+  },
+  "packages/walletconnect/package.json": {
+    deps: ["@noble/ciphers", "@noble/curves", "@noble/hashes"],
     devDeps: ["@heartdapp/tsconfig", "@types/node", "typescript", "vitest"],
   },
 };
@@ -164,7 +229,7 @@ describe("CSP, privacy, and content-source allowlist lockdown", () => {
       "font-src 'self'",
       "manifest-src 'self'",
       "worker-src 'self'",
-      "frame-src https://verify.walletconnect.org",
+      "frame-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",
     ]);
@@ -312,9 +377,17 @@ describe("dependency, package, and supply-chain lockdown", () => {
       "/apps/web/tests/wallet.test.ts",
       "/apps/web/tests/security-lockdown.test.ts",
       "/apps/docs/tests/security.test.ts",
-      "/packages/contracts/",
+      "/packages/avatar/",
       "/packages/clear-signing/",
+      "/packages/coinbase-wallet/",
+      "/packages/contracts/",
+      "/packages/drawer/",
+      "/packages/mock-evm/",
+      "/packages/number-flow/",
+      "/packages/qr/",
+      "/packages/safe/",
       "/packages/smart-rpc/",
+      "/packages/walletconnect/",
     ];
     for (const entry of requiredProtected) {
       expect(codeowners, `CODEOWNERS missing ${entry}`).toContain(entry);
@@ -326,9 +399,17 @@ describe("static injection, SVG hygiene, and secret-leakage lockdown", () => {
   const sourceRoots = [
     "apps/web/src",
     "apps/docs/src",
-    "packages/contracts/src",
+    "packages/avatar/src",
     "packages/clear-signing/src",
+    "packages/coinbase-wallet/src",
+    "packages/contracts/src",
+    "packages/drawer/src",
+    "packages/mock-evm/src",
+    "packages/number-flow/src",
+    "packages/qr/src",
+    "packages/safe/src",
     "packages/smart-rpc/src",
+    "packages/walletconnect/src",
   ];
 
   it("contains zero unsafe dynamic code execution or raw HTML injection sinks", () => {
@@ -393,14 +474,10 @@ describe("static injection, SVG hygiene, and secret-leakage lockdown", () => {
 
   it("keeps every SVG asset strictly static with no scripts, handlers, foreignObject, or external links", () => {
     const svgs = [
-      ...walkFiles(
-        "apps/web",
-        (f) => f.endsWith(".svg") && !f.startsWith("dist/"),
-      ),
-      ...walkFiles(
-        "apps/docs",
-        (f) => f.endsWith(".svg") && !f.startsWith("dist/"),
-      ),
+      ...walkFiles("apps/web/src", (f) => f.endsWith(".svg")),
+      ...walkFiles("apps/web/public", (f) => f.endsWith(".svg")),
+      ...walkFiles("apps/docs/src", (f) => f.endsWith(".svg")),
+      ...walkFiles("apps/docs/public", (f) => f.endsWith(".svg")),
     ];
     expect(svgs.length).toBeGreaterThan(0);
 

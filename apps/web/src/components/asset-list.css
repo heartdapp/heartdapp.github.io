@@ -186,18 +186,6 @@ button.asset:focus-visible {
   font-family: var(--mono);
   font-size: 0.8125rem;
 }
-/* The space it keeps for rolling digits would make its line taller than the text beside it. */
-:is(
-    .asset-number,
-    .send-available,
-    .stake-summary,
-    .stake-result,
-    .send-details,
-    .send-pill
-  )
-  number-flow-react {
-  margin-block: -0.25em;
-}
 .sent {
   display: grid;
   justify-items: center;

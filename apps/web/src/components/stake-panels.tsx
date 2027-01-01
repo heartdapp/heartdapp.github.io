@@ -1,4 +1,4 @@
-import { NumberFlowGroup } from "@number-flow/react";
+import { NumberFlowGroup } from "@heartdapp/number-flow";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { type Address, formatUnits } from "viem";
 import { useTranslate } from "../i18n";
