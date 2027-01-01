@@ -180,6 +180,7 @@ export async function auditChain(
   };
 
   await each((endpoint) => endpoint.checkAddress());
+  await each((endpoint) => endpoint.checkCors());
 
   const checkpointNumber = BigInt(chain.checkpoint.number);
   const checkpointHash = chain.checkpoint.hash.toLowerCase();

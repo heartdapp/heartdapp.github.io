@@ -98,6 +98,42 @@ describe("Live connector EIP-1193 read-only allowlist (G3-4b)", () => {
       "ok:eth_sendTransaction",
     );
   });
+
+  it("wraps frozen EIP-6963 providers without triggering Proxy invariant TypeErrors", async () => {
+    const request = vi.fn(
+      async ({ method }: { method: string }) => `ok:${method}`,
+    );
+    const on = vi.fn();
+    const removeListener = vi.fn();
+    const frozen = Object.freeze({
+      isMetaMask: true,
+      request,
+      on,
+      removeListener,
+    });
+
+    let liveSendsEnabled = false;
+    const guarded = guardReadOnlyProvider(frozen, () => liveSendsEnabled);
+
+    expect(guarded.isMetaMask).toBe(true);
+    expect("request" in guarded).toBe(true);
+    expect(Object.keys(guarded)).toContain("request");
+    expect(await guarded.request({ method: "eth_accounts" })).toBe(
+      "ok:eth_accounts",
+    );
+    await expect(
+      guarded.request({ method: "eth_sendTransaction" }),
+    ).rejects.toThrow("Live is read-only");
+
+    liveSendsEnabled = true;
+    expect(await guarded.request({ method: "eth_sendTransaction" })).toBe(
+      "ok:eth_sendTransaction",
+    );
+    guarded.on("accountsChanged", () => {});
+    guarded.removeListener("accountsChanged", () => {});
+    expect(on).toHaveBeenCalledOnce();
+    expect(removeListener).toHaveBeenCalledOnce();
+  });
 });
 
 describe("CSP & endpoint single source of truth (M72b, M58b)", () => {

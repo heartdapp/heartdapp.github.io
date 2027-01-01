@@ -44,10 +44,9 @@ Alchemy, dRPC, Dwellir and OnFinality cover Ethereum only.
 | `eth.drpc.org`                | Yes       | Up to 100 blocks | No      | Batches limited to 3 calls                                   |
 | `mainnet.rpc.sentio.xyz`      | Yes       | Up to 100 blocks | No      | Batches limited to 5 calls                                   |
 | `mainnet.gateway.tenderly.co` | Yes       | No               | Yes     | 1 GB/day per-IP limit; log queries routed to other endpoints |
-| `ethereum-public.nodies.app`  | Yes       | Up to 50 blocks  | No      |                                                              |
 | `ethereum-rpc.publicnode.com` | No        | Yes              | Yes     |                                                              |
 
-Measured on 2026-12-31. Wide log queries go to `ethereum-rpc.publicnode.com`; old state spreads across the four archive endpoints.
+Measured on 2026-12-31. Wide log queries go to `ethereum-rpc.publicnode.com`; old state spreads across the three archive endpoints. All default endpoints are checked for browser CORS preflight support.
 
 ## PulseChain defaults
 
@@ -67,7 +66,7 @@ Measured on 2026-12-30. Old state has a single source, so reads at old blocks fa
 - **Proven:** blocks must hash to their own ID, a block after the chains split must match the pinned one, and balances and `eth_call` results must match a state proof. Contract code must match a pinned hash.
 - **Compared:** transaction lists, logs and receipts must match what most endpoints return.
 - **Bounded:** no invented future blocks, and no gas price or priority fee over 10 times the typical gas price.
-- **Addresses:** HTTPS only, no redirects to other hosts, no private IP addresses, and no domain on [MetaMask's phishing list](https://github.com/MetaMask/eth-phishing-detect), including links in error messages.
+- **Addresses:** HTTPS only, no redirects to other hosts, no private IP addresses, browser CORS preflight (`OPTIONS`) and `POST` access from `https://heartdapp.github.io`, and no domain on [MetaMask's phishing list](https://github.com/MetaMask/eth-phishing-detect), including links in error messages.
 
 An endpoint that is down shows as skipped with a warning. The audit fails if fewer than two endpoints agree on a block, because nothing could be checked. To add an endpoint, add it to the registry and the audit covers it.
 

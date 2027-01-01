@@ -277,8 +277,8 @@ export class RelayClient {
 
   /** Opens the WebSocket connection to the relay and resubscribes tracked topics. */
   async connect(): Promise<void> {
-    if (this.connected) return;
     if (this.connectPromise) return this.connectPromise;
+    if (this.connected) return;
 
     this.explicitlyClosed = false;
     this.clearReconnectTimer();

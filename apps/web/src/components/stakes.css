@@ -39,10 +39,10 @@
   font-variant-numeric: tabular-nums;
 }
 /* An action of a wallet that isn't connected. */
-.drawer .stake-preview:disabled button {
+.drawer .stake-preview[data-readonly] button:disabled {
   cursor: not-allowed;
 }
-.drawer .stake-preview:disabled .stake-choice {
+.drawer .stake-preview[data-readonly] .stake-choice:disabled {
   opacity: 0.5;
 }
 .stake-claim {

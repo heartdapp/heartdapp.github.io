@@ -21,9 +21,8 @@ export const REQUIRED_ONCHAIN_OPERATORS = 2;
 export const rpcUrls: Record<ChainId, readonly string[]> = {
   1: [
     "https://ethereum-rpc.publicnode.com",
-    "https://ethereum-public.nodies.app",
-    "https://eth.drpc.org",
     "https://mainnet.rpc.sentio.xyz",
+    "https://eth.drpc.org",
     "https://mainnet.gateway.tenderly.co",
   ],
   369: [

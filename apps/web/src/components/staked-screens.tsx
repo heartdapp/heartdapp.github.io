@@ -361,7 +361,10 @@ export function StakedScreens({
             return (
               chosen && (
                 <>
-                  <div className="send-fields stake-preview">
+                  <div
+                    className="send-fields stake-preview"
+                    data-readonly={readOnly || undefined}
+                  >
                     {panelOf(screen, chosen)}
                   </div>
                   {sends ? (
