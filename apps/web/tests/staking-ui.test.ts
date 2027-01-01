@@ -995,6 +995,10 @@ describe("StakeDetail, LoanDeadline, HsiPanel, EndPanel, and MintPanels (M35b, M
     expect(stylesCss).toContain('.wallet-action[aria-busy="true"]:disabled');
     expect(stylesCss).toContain("spinner-rotate");
     expect(stylesCss).toContain("spinner-pulse");
+    // Ensure anchor `.wallet-action` (e.g. "View transaction") uses border-box so padding-inline never overflows width: 100%.
+    expect(stylesCss).toMatch(
+      /\.wallet-action\s*\{[^}]*box-sizing:\s*border-box/,
+    );
 
     // Pre-populate mintable cache and verify MintHedronPanel renders clean non-busy button at rest.
     const client = new QueryClient({
