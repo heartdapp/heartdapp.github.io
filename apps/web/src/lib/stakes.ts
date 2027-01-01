@@ -133,7 +133,7 @@ export type StakeSource =
   | { kind: "locked"; raw: LockedStake }
   | { kind: "communis"; raw: CommunisStake }
   /** A share of a Maximus pool's stake, which only the pool can end. */
-  | { kind: "pool"; raw: HexStake };
+  | { kind: "pool"; raw: HexStake; balance?: number };
 
 interface StakeDetails {
   /** The same for as long as the stake exists. */
@@ -613,6 +613,7 @@ export function poolShare(
     owner,
     kind: "pool",
     raw: pool.stake,
+    balance,
     asset: symbol,
     chainId: chain.chainId,
     staked: { symbol: "HEX", amount: staked * share },
@@ -644,6 +645,38 @@ export function contentsOf({
   return combined
     .map(({ symbol, amount }) => ({ symbol, amount: Math.max(0, amount) }))
     .filter(({ amount }) => amount > 0);
+}
+
+export interface PoolFairValue {
+  /** What the pool share's underlying HEX (principal + earned − late penalty) is worth at HEX's price. */
+  usd: number;
+  /**
+   * Market price relative to fair value: negative means a discount (cheaper than backing HEX),
+   * positive means a premium (more expensive than backing HEX).
+   */
+  spread?: number;
+}
+
+/** Fair (backing) value of a Maximus pool share, and its market discount or premium. */
+export function poolFairValue(
+  stake: Stake,
+  priceOf: PriceOf,
+): PoolFairValue | undefined {
+  if (stake.kind !== "pool") return;
+  const hexPrice = priceOf(stake.chainId, "HEX");
+  if (hexPrice === undefined) return;
+  const backingHex = contentsOf(stake)
+    .filter(({ symbol }) => symbol === "HEX")
+    .reduce((sum, { amount }) => sum + amount, 0);
+  const usd = backingHex * hexPrice;
+  const tokenPrice = priceOf(stake.chainId, stake.asset);
+  const marketUsd =
+    stake.balance !== undefined && tokenPrice !== undefined
+      ? stake.balance * tokenPrice
+      : undefined;
+  const spread =
+    usd > 0 && marketUsd !== undefined ? (marketUsd - usd) / usd : undefined;
+  return { usd, spread };
 }
 
 /**

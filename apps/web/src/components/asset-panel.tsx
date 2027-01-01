@@ -10,6 +10,7 @@ import {
   type ChainAmount,
   type Holding,
   isBridged,
+  type PriceOf,
   type WalletPart,
 } from "../lib/valuation";
 import { AssetSummary, useTokenPlace } from "./asset";
@@ -158,21 +159,27 @@ export function AssetPanel({
   asset,
   parts,
   pools,
-  onPool,
+  priceOf,
   children,
 }: {
   asset: Holding;
   parts: WalletPart[];
   /** The part of its pool's stake that each wallet's Maximus tokens stand for, on each chain. */
   pools: Stake[];
-  onPool: (pool: Stake) => void;
+  priceOf?: PriceOf;
   /** Its actions. */
-  children: ReactNode;
+  children?: ReactNode;
 }) {
+  const t = useTranslate();
   return (
     <>
       <AssetOverview asset={asset} parts={parts} />
-      <WalletStakes parts={parts} stakes={pools} onChoose={onPool} />
+      {pools.length > 0 && (
+        <section className="stakes-section">
+          <h3 className="stakes-title">{t("pool")}</h3>
+          <WalletStakes parts={parts} stakes={pools} priceOf={priceOf} />
+        </section>
+      )}
       {children}
     </>
   );

@@ -312,6 +312,9 @@ export const el: Messages = {
   nextBonus: "Επόμενο μπόνους",
   poolStake: "Το stake του pool",
   poolPart: "Το μερίδιό σας",
+  fairValue: "Εύλογη αξία",
+  poolDiscount: "έκπτωση {share}",
+  poolPremium: "πριμ {share}",
   poolHolds:
     "Το pool διατηρεί αυτό το stake, οπότε δεν μπορείτε να το λήξετε μόνοι σας.",
   previewOnly:
@@ -346,4 +349,52 @@ export const el: Messages = {
   viewTransaction: "Προβολή συναλλαγής",
   again: "Ξανά",
   done: "Τέλος",
+  twap: "TWAP",
+  instant: "Άμεσα",
+  twapPerSwap: "Ποσό ανά ανταλλαγή",
+  twapInterval: "Κάθε",
+  twapSwaps: "{count} ανταλλαγές",
+  twapFirstImpact: "Εκτ. ολίσθηση 1ης ανταλλαγής",
+  twapFirstOutput: "Εκτ. απόδοση 1ης ανταλλαγής",
+  twapTotalOutput: "Εκτ. συνολική απόδοση TWAP",
+  twapDuration: "Συνολικός χρόνος",
+  twapSummary:
+    "{count} ανταλλαγές των {amount} κάθε {interval}. Εκτ. ολίσθηση 1ης ανταλλαγής: {share}.",
+  twapKeepOpen:
+    "Κρατήστε αυτή την καρτέλα ανοιχτή για να συνεχίζονται αυτόματα οι ανταλλαγές.",
+  twapTooMany:
+    "Πάρα πολλές ανταλλαγές (μέγ. {max}). Επιλέξτε μεγαλύτερο ποσό ανά ανταλλαγή.",
+  twapEnterChunk: "Εισαγάγετε ποσό ανά ανταλλαγή",
+  twapNotDeployed:
+    "Το TWAP δεν έχει αναπτυχθεί ακόμα στο {network}. Δοκιμάστε το σε λειτουργία Demo.",
+  twapStart: "Έναρξη TWAP",
+  twapStarted: "Το TWAP ξεκίνησε",
+  twapStartedDetail: "{count} ανταλλαγές των {amount} → {symbol}",
+  twapProgress: "{done} από {total} ανταλλαγές",
+  twapReceived: "Ελήφθησαν",
+  twapRemaining: "Υπόλοιπο",
+  twapNextSwap: "Επόμενη ανταλλαγή",
+  twapSwapping: "Ανταλλαγή…",
+  twapDueNow: "Κάθε στιγμή",
+  twapPaused: "Σε παύση",
+  twapPause: "Παύση",
+  twapResume: "Συνέχεια",
+  twapCancel: "Ακύρωση TWAP",
+  twapCancelled: "Ακυρώθηκε",
+  twapResumeHere: "Συνέχεια σε αυτό το πρόγραμμα περιήγησης",
+  twapNoKeeper:
+    "Ξεκίνησε σε άλλο πρόγραμμα περιήγησης. Συνεχίστε εδώ για αυτόματες ανταλλαγές.",
+  twapPausedImpact:
+    "Σε παύση: η επίδραση στην τιμή ({share}) είναι πολύ υψηλή τώρα. Αυτόματη επανάληψη.",
+  twapPausedFloor:
+    "Σε παύση: η τιμή αγοράς είναι κάτω από το όριο ασφαλείας. Αυτόματη επανάληψη.",
+  twapPausedAllowance:
+    "Σε παύση: το υπόλοιπο ή η έγκριση δεν επαρκεί για την επόμενη ανταλλαγή.",
+  twapPausedGas:
+    "Σε παύση: ο εκτελεστής χρειάζεται περισσότερο {symbol} για τέλη.",
+  twapLastTx: "Προβολή τελευταίας συναλλαγής",
+  twapEveryBlock: "1 μπλοκ",
+  twapShortHours: "{hours}ω",
+  twapShortHoursMinutes: "{hours}ω {minutes}λ",
+  twapShortMinutes: "{minutes}λ",
 };

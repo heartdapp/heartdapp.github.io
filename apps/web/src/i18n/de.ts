@@ -319,6 +319,9 @@ export const de: Messages = {
   nextBonus: "Nächster Bonus",
   poolStake: "Stake des Pools",
   poolPart: "Dein Anteil",
+  fairValue: "Fairer Wert",
+  poolDiscount: "{share} Abschlag",
+  poolPremium: "{share} Aufschlag",
   poolHolds:
     "Der Pool hält diesen Stake, daher kannst du ihn nicht selbst beenden.",
   previewOnly: "Dies ist eine Vorschau. Verbinde dafür {wallet}.",
@@ -352,4 +355,51 @@ export const de: Messages = {
   viewTransaction: "Transaktion ansehen",
   again: "Erneut",
   done: "Fertig",
+  twap: "TWAP",
+  instant: "Sofort",
+  twapPerSwap: "Betrag pro Tausch",
+  twapInterval: "Alle",
+  twapSwaps: "{count} Tausche",
+  twapFirstImpact: "Gesch. Slippage 1. Tausch",
+  twapFirstOutput: "Gesch. Ertrag 1. Tausch",
+  twapTotalOutput: "Gesch. TWAP-Ertrag",
+  twapDuration: "Gesamtzeit",
+  twapSummary:
+    "{count} Tausche à {amount} alle {interval}. Gesch. Slippage 1. Tausch: {share}.",
+  twapKeepOpen:
+    "Lass diesen Tab offen, damit die Tausche automatisch weiterlaufen.",
+  twapTooMany:
+    "Zu viele Tausche (max. {max}). Wähle einen größeren Betrag pro Tausch.",
+  twapEnterChunk: "Betrag pro Tausch eingeben",
+  twapNotDeployed:
+    "TWAP ist auf {network} noch nicht bereitgestellt. Teste es im Demo-Modus.",
+  twapStart: "TWAP starten",
+  twapStarted: "TWAP gestartet",
+  twapStartedDetail: "{count} Tausche à {amount} → {symbol}",
+  twapProgress: "{done} von {total} Tauschen",
+  twapReceived: "Erhalten",
+  twapRemaining: "Verbleibend",
+  twapNextSwap: "Nächster Tausch",
+  twapSwapping: "Tauscht…",
+  twapDueNow: "Jeden Moment",
+  twapPaused: "Pausiert",
+  twapPause: "Pausieren",
+  twapResume: "Fortsetzen",
+  twapCancel: "TWAP abbrechen",
+  twapCancelled: "Abgebrochen",
+  twapResumeHere: "In diesem Browser fortsetzen",
+  twapNoKeeper:
+    "In einem anderen Browser gestartet. Hier fortsetzen, um automatisch weiterzutauschen.",
+  twapPausedImpact:
+    "Pausiert: Preiseinfluss ({share}) ist derzeit zu hoch. Neuer Versuch erfolgt automatisch.",
+  twapPausedFloor:
+    "Pausiert: Marktpreis liegt unter dem Sicherheitsminimum. Neuer Versuch erfolgt automatisch.",
+  twapPausedAllowance:
+    "Pausiert: Guthaben oder Freigabe reicht für den nächsten Tausch nicht aus.",
+  twapPausedGas: "Pausiert: Keeper benötigt mehr {symbol} für Gas.",
+  twapLastTx: "Letzte Transaktion ansehen",
+  twapEveryBlock: "1 Block",
+  twapShortHours: "{hours} Std.",
+  twapShortHoursMinutes: "{hours} Std. {minutes} Min.",
+  twapShortMinutes: "{minutes} Min.",
 };

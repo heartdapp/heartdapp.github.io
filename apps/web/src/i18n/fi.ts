@@ -311,6 +311,9 @@ export const fi: Messages = {
   nextBonus: "Seuraava bonus",
   poolStake: "Poolin steikkaus",
   poolPart: "Sinun osuutesi",
+  fairValue: "Käypä arvo",
+  poolDiscount: "{share} alennus",
+  poolPremium: "{share} preemio",
   poolHolds:
     "Pooli hallitsee tätä steikkausta, joten et voi lopettaa sitä itse.",
   previewOnly: "Tämä on esikatselu. Yhdistä {wallet}, jotta voit tehdä tämän.",
@@ -344,4 +347,52 @@ export const fi: Messages = {
   viewTransaction: "Näytä tapahtuma",
   again: "Uudelleen",
   done: "Valmis",
+  twap: "TWAP",
+  instant: "Välitön",
+  twapPerSwap: "Määrä per vaihto",
+  twapInterval: "Joka",
+  twapSwaps: "{count} vaihtoa",
+  twapFirstImpact: "Arvioitu 1. vaihdon liukuma",
+  twapFirstOutput: "Arvioitu 1. vaihdon tuotto",
+  twapTotalOutput: "Arvioitu TWAP-kokonaistuotto",
+  twapDuration: "Kokonaisaika",
+  twapSummary:
+    "{count} vaihtoa à {amount} {interval} välein. Arvioitu 1. vaihdon liukuma: {share}.",
+  twapKeepOpen:
+    "Pidä tämä välilehti auki, jotta vaihdot jatkuvat automaattisesti.",
+  twapTooMany:
+    "Liian monta vaihtoa (enintään {max}). Käytä suurempaa määrää per vaihto.",
+  twapEnterChunk: "Syötä määrä per vaihto",
+  twapNotDeployed:
+    "TWAP ei ole vielä käytössä verkossa {network}. Kokeile sitä Demossa.",
+  twapStart: "Aloita TWAP",
+  twapStarted: "TWAP aloitettu",
+  twapStartedDetail: "{count} vaihtoa à {amount} → {symbol}",
+  twapProgress: "{done} / {total} vaihtoa",
+  twapReceived: "Vastaanotettu",
+  twapRemaining: "Jäljellä",
+  twapNextSwap: "Seuraava vaihto",
+  twapSwapping: "Vaihdetaan…",
+  twapDueNow: "Hetkenä minä hyvänsä",
+  twapPaused: "Keskeytetty",
+  twapPause: "Keskeytä",
+  twapResume: "Jatka",
+  twapCancel: "Peruuta TWAP",
+  twapCancelled: "Peruutettu",
+  twapResumeHere: "Jatka tässä selaimessa",
+  twapNoKeeper:
+    "Aloitettu toisessa selaimessa. Jatka täällä automaattisten vaihtojen jatkamiseksi.",
+  twapPausedImpact:
+    "Keskeytetty: hintavaikutus ({share}) on nyt liian suuri. Yritetään automaattisesti uudelleen.",
+  twapPausedFloor:
+    "Keskeytetty: markkinahinta on turvarajasi alapuolella. Yritetään automaattisesti uudelleen.",
+  twapPausedAllowance:
+    "Keskeytetty: lompakon saldo tai lupa ei riitä seuraavaan vaihtoon.",
+  twapPausedGas:
+    "Keskeytetty: suorittaja tarvitsee lisää {symbol} verkkokuluja varten.",
+  twapLastTx: "Näytä viimeisin tapahtuma",
+  twapEveryBlock: "1 lohko",
+  twapShortHours: "{hours} t",
+  twapShortHoursMinutes: "{hours} t {minutes} min",
+  twapShortMinutes: "{minutes} min",
 };

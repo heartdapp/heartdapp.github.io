@@ -40,6 +40,7 @@ import { EdgeGlow } from "./edge-glow";
 import { FloatingDrawer } from "./floating-drawer";
 import { CountUp, RollingNumber } from "./rolling-text";
 import { Transfers } from "./transfers";
+import { TwapOrders } from "./twap-orders";
 import { WalletActions } from "./wallet-actions";
 import "./portfolio.css";
 
@@ -395,6 +396,7 @@ function PortfolioCard() {
         />
       </FloatingDrawer>
       <Transfers accounts={accounts} connected={connected} own={own} />
+      <TwapOrders accounts={accounts} connected={connected} own={own} />
       <AssetList
         assets={assets}
         stakes={staked.stakes}

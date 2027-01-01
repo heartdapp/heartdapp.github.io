@@ -307,6 +307,9 @@ export const tr: Messages = {
   nextBonus: "Sonraki bonus",
   poolStake: "Havuzun stake'i",
   poolPart: "Sizin payınız",
+  fairValue: "Gerçek değer",
+  poolDiscount: "{share} iskonto",
+  poolPremium: "{share} prim",
   poolHolds:
     "Bu stake havuzda tutulduğu için kendi başınıza sonlandıramazsınız.",
   previewOnly: "Bu bir önizleme. Bunu yapmak için {wallet} cüzdanını bağlayın.",
@@ -340,4 +343,51 @@ export const tr: Messages = {
   viewTransaction: "İşlemi görüntüle",
   again: "Tekrar",
   done: "Bitti",
+  twap: "TWAP",
+  instant: "Anında",
+  twapPerSwap: "Takas başına tutar",
+  twapInterval: "Her",
+  twapSwaps: "{count} takas",
+  twapFirstImpact: "Tahm. ilk takas kayması",
+  twapFirstOutput: "Tahm. ilk takas çıktısı",
+  twapTotalOutput: "Tahm. toplam TWAP çıktısı",
+  twapDuration: "Toplam süre",
+  twapSummary:
+    "Her {interval} arayla {amount} tutarında {count} takas. Tahm. ilk takas kayması: {share}.",
+  twapKeepOpen: "Takasların otomatik devam etmesi için bu sekmeyi açık tutun.",
+  twapTooMany:
+    "Çok fazla takas (maks. {max}). Takas başına daha yüksek bir tutar girin.",
+  twapEnterChunk: "Takas başına tutar girin",
+  twapNotDeployed:
+    "TWAP henüz {network} ağında dağıtılmadı. Denemek için Demo moduna geçin.",
+  twapStart: "TWAP Başlat",
+  twapStarted: "TWAP başlatıldı",
+  twapStartedDetail: "{count} takas × {amount} → {symbol}",
+  twapProgress: "{done} / {total} takas",
+  twapReceived: "Alınan",
+  twapRemaining: "Kalan",
+  twapNextSwap: "Sonraki takas",
+  twapSwapping: "Takas ediliyor…",
+  twapDueNow: "Her an",
+  twapPaused: "Duraklatıldı",
+  twapPause: "Duraklat",
+  twapResume: "Devam et",
+  twapCancel: "TWAP İptal Et",
+  twapCancelled: "İptal edildi",
+  twapResumeHere: "Bu tarayıcıda devam et",
+  twapNoKeeper:
+    "Başka bir tarayıcıda başlatıldı. Otomatik takaslara burada devam edin.",
+  twapPausedImpact:
+    "Duraklatıldı: fiyat etkisi ({share}) şu anda çok yüksek. Otomatik yeniden deneniyor.",
+  twapPausedFloor:
+    "Duraklatıldı: piyasa fiyatı güvenlik tabanınızın altında. Otomatik yeniden deneniyor.",
+  twapPausedAllowance:
+    "Duraklatıldı: sonraki takas için cüzdan bakiyesi veya onay yetersiz.",
+  twapPausedGas:
+    "Duraklatıldı: yürütücü için daha fazla {symbol} gaz gerekiyor.",
+  twapLastTx: "Son işlemi görüntüle",
+  twapEveryBlock: "1 blok",
+  twapShortHours: "{hours} sa",
+  twapShortHoursMinutes: "{hours} sa {minutes} dk",
+  twapShortMinutes: "{minutes} dk",
 };

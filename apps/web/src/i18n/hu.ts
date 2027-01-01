@@ -312,6 +312,9 @@ export const hu: Messages = {
   nextBonus: "Következő bónusz",
   poolStake: "Az alap lekötése",
   poolPart: "A te részed",
+  fairValue: "Valós érték",
+  poolDiscount: "{share} diszkont",
+  poolPremium: "{share} prémium",
   poolHolds: "Ezt a lekötést az alap kezeli, ezért egyedül nem zárhatod le.",
   previewOnly:
     "Ez csak előnézet. A művelethez csatlakoztasd ezt a tárcát: {wallet}.",
@@ -345,4 +348,51 @@ export const hu: Messages = {
   viewTransaction: "Tranzakció megtekintése",
   again: "Újra",
   done: "Kész",
+  twap: "TWAP",
+  instant: "Azonnali",
+  twapPerSwap: "Összeg váltásonként",
+  twapInterval: "Minden",
+  twapSwaps: "{count} váltás",
+  twapFirstImpact: "1. váltás becsült csúszása",
+  twapFirstOutput: "1. váltás becsült kimenete",
+  twapTotalOutput: "Becsült TWAP összkimenet",
+  twapDuration: "Teljes idő",
+  twapSummary:
+    "{count} váltás ({amount}) {interval} időközönként. 1. váltás becsült csúszása: {share}.",
+  twapKeepOpen:
+    "Tartsd nyitva ezt a lapot, hogy a váltások automatikusan folytatódjanak.",
+  twapTooMany:
+    "Túl sok váltás (max. {max}). Adj meg nagyobb összeget váltásonként.",
+  twapEnterChunk: "Add meg az összeget váltásonként",
+  twapNotDeployed:
+    "A TWAP még nincs telepítve a(z) {network} hálózaton. Próbáld ki Demó módban.",
+  twapStart: "TWAP indítása",
+  twapStarted: "TWAP elindítva",
+  twapStartedDetail: "{count} váltás: {amount} → {symbol}",
+  twapProgress: "{done} / {total} váltás",
+  twapReceived: "Kapott",
+  twapRemaining: "Hátralévő",
+  twapNextSwap: "Következő váltás",
+  twapSwapping: "Váltás…",
+  twapDueNow: "Bármelyik pillanatban",
+  twapPaused: "Szüneteltetve",
+  twapPause: "Szünet",
+  twapResume: "Folytatás",
+  twapCancel: "TWAP törlése",
+  twapCancelled: "Törölve",
+  twapResumeHere: "Folytatás ebben a böngészőben",
+  twapNoKeeper:
+    "Másik böngészőben indult. Folytasd itt az automatikus váltásokhoz.",
+  twapPausedImpact:
+    "Szüneteltetve: az árhatás ({share}) most túl magas. Automatikus újrapróbálkozás.",
+  twapPausedFloor:
+    "Szüneteltetve: a piaci ár a biztonsági küszöb alatt van. Automatikus újrapróbálkozás.",
+  twapPausedAllowance:
+    "Szüneteltetve: a tárca egyenlege vagy engedélye túl alacsony a következő váltáshoz.",
+  twapPausedGas: "Szüneteltetve: a végrehajtónak több {symbol} kell a díjhoz.",
+  twapLastTx: "Utolsó tranzakció megtekintése",
+  twapEveryBlock: "1 blokk",
+  twapShortHours: "{hours} ó",
+  twapShortHoursMinutes: "{hours} ó {minutes} p",
+  twapShortMinutes: "{minutes} p",
 };

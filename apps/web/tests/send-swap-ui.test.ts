@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Address, Hash } from "viem";
@@ -150,6 +150,14 @@ vi.mock("../src/lib/swap-query", () => ({
   useSwapQuote: () => swapQueryMocks.quoted,
 }));
 
+const twapQueryMocks = vi.hoisted(() => ({
+  orders: [] as TwapOrder[],
+}));
+
+vi.mock("../src/lib/twap-query", () => ({
+  useTwapOrders: () => ({ data: twapQueryMocks.orders }),
+}));
+
 vi.mock("../src/lib/use-transaction", () => ({
   useTransaction: (
     send: (
@@ -288,7 +296,12 @@ import {
   TransferPanel,
   Transfers,
 } from "../src/components/transfers";
+import { TwapOrderPanel, TwapOrders } from "../src/components/twap-orders";
 import { WrapPanel } from "../src/components/wrap-panel";
+import type { TwapOrder } from "../src/lib/twap";
+import { removeKeeperKey, saveKeeperKey } from "../src/lib/twap-keeper";
+import { createKeeperKey } from "../src/lib/wallet";
+import { DEMO_TWAP_ADDRESS } from "../src/mock/twap-bytecode";
 
 const ACCOUNT = "0x1111111111111111111111111111111111111111" as Address;
 const RECIPIENT = "0x2222222222222222222222222222222222222222" as Address;
@@ -1927,5 +1940,227 @@ describe("swap/send amount editor, vertical layout, and desktop keypad hiding", 
       reservedGas: 1_000_000n,
     });
     expect(fallbackTarget.from?.balance).toBe(PLS_PLSX_BALANCE.balance);
+  });
+
+  it("renders TWAP settings in SlippagePanel, TWAP mode in SwapPanel, and Portfolio TWAP progress section", () => {
+    wagmiMocks.config = mockConfig;
+    const chunkQuote: SwapQuote = {
+      chainId: 369,
+      from: PLS_PLSX_BALANCE,
+      to: PLS_HEX_BALANCE,
+      amountIn: 500n * 10n ** 18n,
+      amountOut: 1_000n * 10n ** 8n,
+      fee: 0.0029,
+      impact: 0.084,
+      hops: [],
+      exchange: {
+        name: "PulseX",
+        chainId: 369,
+        router: "0xda9aba4eacf54e0273f56dffee6b8f1e20b23bba",
+        v2Style: "pulsex",
+        pairFee: 2900,
+      },
+    };
+    swapQueryMocks.quoted = {
+      data: chunkQuote,
+      isError: false,
+      isFetching: false,
+      isPlaceholderData: false,
+      refetch: vi.fn(),
+    };
+
+    // 1. SlippagePanel renders Slippage + TWAP toggle, amount per swap, interval presets, estimated first swap slippage, and Save button.
+    const slippageTwapHtml = renderToStaticMarkup(
+      createElement(SlippagePanel, {
+        onDone: vi.fn(),
+        twap: {
+          from: PLS_PLSX_BALANCE,
+          to: PLS_HEX_BALANCE,
+          totalAmount: 10_000n * 10n ** 18n,
+          inDollars: true,
+          price: 0.1,
+          priceTo: 0.05,
+          draft: {
+            enabled: true,
+            chunkText: "50",
+            chunkUnit: "usd",
+            intervalSeconds: 300,
+          },
+          onDraft: vi.fn(),
+        },
+      }),
+    );
+    expect(slippageTwapHtml).toContain("Instant");
+    expect(slippageTwapHtml).toContain("TWAP");
+    expect(slippageTwapHtml).toContain("Amount per swap");
+    expect(slippageTwapHtml).toContain("20 swaps");
+    expect(slippageTwapHtml).toContain("Est. first swap slippage");
+    expect(slippageTwapHtml).toContain("8.4%");
+    expect(slippageTwapHtml).toContain("Est. first swap output");
+    expect(slippageTwapHtml).toContain("Est. TWAP output");
+    expect(slippageTwapHtml).toContain(">Save<");
+    expect(slippageTwapHtml).not.toMatch(/disabled=""[^>]*>Save<\/button>/);
+
+    // Save disables when TWAP is enabled without a chunk amount.
+    const slippageEmptyTwapHtml = renderToStaticMarkup(
+      createElement(SlippagePanel, {
+        onDone: vi.fn(),
+        twap: {
+          from: PLS_PLSX_BALANCE,
+          to: PLS_HEX_BALANCE,
+          totalAmount: 10_000n * 10n ** 18n,
+          inDollars: true,
+          price: 0.1,
+          priceTo: 0.05,
+          draft: {
+            enabled: true,
+            chunkText: "",
+            chunkUnit: "usd",
+            intervalSeconds: 300,
+          },
+          onDraft: vi.fn(),
+        },
+      }),
+    );
+    expect(slippageEmptyTwapHtml).toMatch(/disabled=""[^>]*>Save<\/button>/);
+
+    // 2. SwapPanel in TWAP mode shows TWAP · 0.5%, TWAP summary, and Start TWAP submit button.
+    amountMocks.value = 10_000n * 10n ** 8n;
+    amountMocks.text = "1000";
+    amountMocks.inDollars = true;
+    const swapTwapHtml = renderToStaticMarkup(
+      createElement(SwapPanel, {
+        account: ACCOUNT,
+        own: OWN,
+        priceOf: (chainId, symbol) =>
+          chainId === 369 && symbol === "HEX"
+            ? 0.1
+            : chainId === 369 && symbol === "PLSX"
+              ? 0.05
+              : undefined,
+        draft: {
+          from: PLS_HEX_BALANCE,
+          to: "PLSX",
+          twap: {
+            enabled: true,
+            chunkText: "50",
+            chunkUnit: "usd",
+            intervalSeconds: 300,
+          },
+        },
+        onDraft: vi.fn(),
+        onFrom: vi.fn(),
+        onTo: vi.fn(),
+        onSlippage: vi.fn(),
+        onDone: vi.fn(),
+      }),
+    );
+    expect(swapTwapHtml).toContain("TWAP · 0.5%");
+    expect(swapTwapHtml).toContain("20 swaps of");
+    expect(swapTwapHtml).toContain("Est. first swap slippage: 8.4%");
+    expect(swapTwapHtml).toContain("Keep this tab open");
+    expect(swapTwapHtml).toContain(">Start TWAP<");
+
+    // 3. Portfolio TwapOrders section and TwapOrderPanel detail drawer render live progress & controls.
+    const keeper = createKeeperKey();
+    saveKeeperKey(true, keeper.address, keeper.privateKey);
+    const activeOrder: TwapOrder = {
+      key: `369:${DEMO_TWAP_ADDRESS}:1`,
+      chainId: 369,
+      contract: DEMO_TWAP_ADDRESS,
+      orderId: 1n,
+      owner: ACCOUNT,
+      keeper: keeper.address,
+      tokenIn: PLS_PLSX_BALANCE.token,
+      tokenOut: PLS_HEX_BALANCE.token,
+      symbolIn: "PLSX",
+      symbolOut: "HEX",
+      decimalsIn: 18,
+      decimalsOut: 8,
+      totalAmount: 10_000n * 10n ** 18n,
+      remaining: 7_000n * 10n ** 18n,
+      chunkSize: 1_000n * 10n ** 18n,
+      minOutPerChunk: 500n * 10n ** 8n,
+      totalReceived: 3_000n * 10n ** 8n,
+      createdAt: 1_700_000_000,
+      lastExecutedAt: 1_700_000_100,
+      lastExecutedBlock: 100n,
+      minInterval: 300,
+      totalChunks: 10,
+      filledChunks: 3,
+      active: true,
+      chainTime: 1_700_000_200,
+      chainBlock: 101n,
+      fetchedAt: Date.now(),
+    };
+    const twapQc = new QueryClient();
+    twapQueryMocks.orders = [activeOrder];
+    try {
+      const sectionHtml = renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: twapQc },
+          createElement(TwapOrders, {
+            accounts: [ACCOUNT],
+            connected: ACCOUNT,
+            own: OWN,
+          }),
+        ),
+      );
+      expect(sectionHtml).toContain(">TWAP<");
+      expect(sectionHtml).toContain("3 of 10 swaps");
+      expect(sectionHtml).toContain("3,000 HEX");
+
+      const detailHtml = renderToStaticMarkup(
+        createElement(TwapOrderPanel, {
+          order: activeOrder,
+          connected: ACCOUNT,
+          own: OWN,
+          onDone: vi.fn(),
+        }),
+      );
+      expect(detailHtml).toContain("3 of 10 swaps");
+      expect(detailHtml).toContain("30%");
+      expect(detailHtml).toContain(">Pause<");
+      expect(detailHtml).toContain(">Cancel TWAP<");
+
+      // Without local keeper key, prompts to Resume on this browser.
+      removeKeeperKey(true, keeper.address);
+      const otherBrowserHtml = renderToStaticMarkup(
+        createElement(TwapOrderPanel, {
+          order: activeOrder,
+          connected: ACCOUNT,
+          own: OWN,
+          onDone: vi.fn(),
+        }),
+      );
+      expect(otherBrowserHtml).toContain("Resume on this browser");
+
+      // Completed / cancelled TWAPs are cleared from the Portfolio TWAP section automatically.
+      twapQueryMocks.orders = [
+        {
+          ...activeOrder,
+          active: false,
+          remaining: 0n,
+          filledChunks: activeOrder.totalChunks,
+        },
+      ];
+      const clearedHtml = renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: twapQc },
+          createElement(TwapOrders, {
+            accounts: [ACCOUNT],
+            connected: ACCOUNT,
+            own: OWN,
+          }),
+        ),
+      );
+      expect(clearedHtml).not.toContain(">TWAP<");
+      expect(clearedHtml).not.toContain("PLSX");
+    } finally {
+      twapQueryMocks.orders = [];
+      removeKeeperKey(true, keeper.address);
+    }
   });
 });

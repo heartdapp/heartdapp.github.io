@@ -309,6 +309,9 @@ export const sv: Messages = {
   nextBonus: "Nästa bonus",
   poolStake: "Poolens stake",
   poolPart: "Din del",
+  fairValue: "Verkligt värde",
+  poolDiscount: "{share} rabatt",
+  poolPremium: "{share} premie",
   poolHolds: "Poolen håller den här staken, så du kan inte avsluta den själv.",
   previewOnly:
     "Det här är en förhandsvisning. Anslut {wallet} för att göra det.",
@@ -342,4 +345,51 @@ export const sv: Messages = {
   viewTransaction: "Visa transaktion",
   again: "Igen",
   done: "Klar",
+  twap: "TWAP",
+  instant: "Direkt",
+  twapPerSwap: "Belopp per byte",
+  twapInterval: "Varje",
+  twapSwaps: "{count} byten",
+  twapFirstImpact: "Ber. glidning 1:a bytet",
+  twapFirstOutput: "Ber. utfall 1:a bytet",
+  twapTotalOutput: "Ber. totalt TWAP-utfall",
+  twapDuration: "Total tid",
+  twapSummary:
+    "{count} byten på {amount} varje {interval}. Ber. glidning 1:a bytet: {share}.",
+  twapKeepOpen:
+    "Håll den här fliken öppen så att bytena fortsätter automatiskt.",
+  twapTooMany:
+    "För många byten (max {max}). Använd ett större belopp per byte.",
+  twapEnterChunk: "Ange belopp per byte",
+  twapNotDeployed:
+    "TWAP är inte driftsatt på {network} ännu. Byt till Demo för att prova.",
+  twapStart: "Starta TWAP",
+  twapStarted: "TWAP startad",
+  twapStartedDetail: "{count} byten på {amount} → {symbol}",
+  twapProgress: "{done} av {total} byten",
+  twapReceived: "Mottaget",
+  twapRemaining: "Återstår",
+  twapNextSwap: "Nästa byte",
+  twapSwapping: "Byter…",
+  twapDueNow: "När som helst",
+  twapPaused: "Pausad",
+  twapPause: "Pausa",
+  twapResume: "Återuppta",
+  twapCancel: "Avbryt TWAP",
+  twapCancelled: "Avbruten",
+  twapResumeHere: "Återuppta i denna webbläsare",
+  twapNoKeeper:
+    "Startad i en annan webbläsare. Återuppta här för att fortsätta automatiskt.",
+  twapPausedImpact:
+    "Pausad: prispåverkan ({share}) är för hög just nu. Försöker automatiskt igen.",
+  twapPausedFloor:
+    "Pausad: marknadspriset ligger under din säkerhetsgräns. Försöker automatiskt igen.",
+  twapPausedAllowance:
+    "Pausad: saldo eller godkännande är för lågt för nästa byte.",
+  twapPausedGas: "Pausad: keeper behöver mer {symbol} för gas.",
+  twapLastTx: "Visa senaste transaktion",
+  twapEveryBlock: "1 block",
+  twapShortHours: "{hours}t",
+  twapShortHoursMinutes: "{hours}t {minutes}m",
+  twapShortMinutes: "{minutes}m",
 };

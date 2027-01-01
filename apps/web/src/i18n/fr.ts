@@ -315,6 +315,9 @@ export const fr: Messages = {
   nextBonus: "Prochain bonus",
   poolStake: "Le stake du pool",
   poolPart: "Votre part",
+  fairValue: "Juste valeur",
+  poolDiscount: "décote de {share}",
+  poolPremium: "prime de {share}",
   poolHolds:
     "Le pool détient ce stake, vous ne pouvez donc pas le terminer vous-même.",
   previewOnly: "Ceci est un aperçu. Pour le faire, connectez {wallet}.",
@@ -348,4 +351,52 @@ export const fr: Messages = {
   viewTransaction: "Voir la transaction",
   again: "À nouveau",
   done: "Terminé",
+  twap: "TWAP",
+  instant: "Instantané",
+  twapPerSwap: "Montant par échange",
+  twapInterval: "Toutes les",
+  twapSwaps: "{count} échanges",
+  twapFirstImpact: "Glissement est. du 1er échange",
+  twapFirstOutput: "Sortie est. du 1er échange",
+  twapTotalOutput: "Sortie totale est. TWAP",
+  twapDuration: "Durée totale",
+  twapSummary:
+    "{count} échanges de {amount} toutes les {interval}. Glissement est. du 1er échange : {share}.",
+  twapKeepOpen:
+    "Gardez cet onglet ouvert pour que les échanges continuent automatiquement.",
+  twapTooMany:
+    "Trop d'échanges (max. {max}). Utilisez un montant par échange plus élevé.",
+  twapEnterChunk: "Saisissez le montant par échange",
+  twapNotDeployed:
+    "TWAP n'est pas encore déployé sur {network}. Passez en mode Démo pour l'essayer.",
+  twapStart: "Démarrer le TWAP",
+  twapStarted: "TWAP démarré",
+  twapStartedDetail: "{count} échanges de {amount} → {symbol}",
+  twapProgress: "{done} sur {total} échanges",
+  twapReceived: "Reçu",
+  twapRemaining: "Restant",
+  twapNextSwap: "Prochain échange",
+  twapSwapping: "Échange en cours…",
+  twapDueNow: "Imminent",
+  twapPaused: "En pause",
+  twapPause: "Pause",
+  twapResume: "Reprendre",
+  twapCancel: "Annuler le TWAP",
+  twapCancelled: "Annulé",
+  twapResumeHere: "Reprendre dans ce navigateur",
+  twapNoKeeper:
+    "Démarré dans un autre navigateur. Reprenez ici pour continuer automatiquement.",
+  twapPausedImpact:
+    "En pause : l'impact sur le prix ({share}) est trop élevé actuellement. Nouvelle tentative automatique.",
+  twapPausedFloor:
+    "En pause : le prix du marché est sous votre seuil de sécurité. Nouvelle tentative automatique.",
+  twapPausedAllowance:
+    "En pause : le solde ou l'autorisation est insuffisant pour le prochain échange.",
+  twapPausedGas:
+    "En pause : l'exécuteur a besoin de plus de {symbol} pour les frais.",
+  twapLastTx: "Voir la dernière transaction",
+  twapEveryBlock: "1 bloc",
+  twapShortHours: "{hours} h",
+  twapShortHoursMinutes: "{hours} h {minutes} min",
+  twapShortMinutes: "{minutes} min",
 };

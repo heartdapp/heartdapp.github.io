@@ -44,6 +44,7 @@ import {
 } from "../src/lib/stake-reads";
 import { LOCKS } from "../src/lib/stakes";
 import { EXCHANGES, swapAbis } from "../src/lib/swap";
+import { twapAbi } from "../src/lib/twap";
 import { validatorAbi } from "../src/mock/bridge";
 import { storeDayAbi } from "../src/mock/days";
 
@@ -322,9 +323,24 @@ describe("the site's own ABIs", () => {
       "lib/stake-actions.ts",
       "lib/stake-reads.ts",
       "lib/swap.ts",
+      "lib/twap.ts",
       "mock/bridge.ts",
       "mock/days.ts",
     ]);
+  });
+
+  it("matches the compiled TwapSwap Solidity ABI", () => {
+    const compiled = JSON.parse(
+      readFileSync(
+        new URL("../../../contracts/twap/abi/TwapSwap.json", import.meta.url),
+        "utf8",
+      ),
+    ) as Abi;
+    expect(twapAbi).not.toHaveLength(0);
+    const mismatches = twapAbi
+      .filter((ours) => !compiled.some((theirs) => isSame(ours, theirs)))
+      .map((item) => item.name);
+    expect(mismatches).toEqual([]);
   });
 
   it.each(USED)("can be signed clearly: %s", async (name, abi, on) => {

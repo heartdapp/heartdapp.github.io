@@ -302,6 +302,13 @@ export interface SwapDraft {
   from?: Pick<TokenBalance, "chainId" | "symbol">;
   /** A token's symbol. Missing until it is chosen. */
   to?: string;
+  /** Optional TWAP split configuration for this swap. */
+  twap?: {
+    enabled: boolean;
+    chunkText: string;
+    chunkUnit?: "usd" | "units";
+    intervalSeconds: 0 | 60 | 300 | 900 | 3600;
+  };
 }
 
 /** Finds what was chosen among every token there is. */

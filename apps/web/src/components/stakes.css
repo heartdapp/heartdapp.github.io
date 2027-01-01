@@ -152,8 +152,13 @@
 }
 .stake-line:not(.stake-details),
 .stake-earned,
+.stake-value,
 .stake-progress {
   font-family: var(--mono);
+}
+.stake-value {
+  margin-inline-start: auto;
+  text-align: end;
 }
 .stake-amount {
   display: block;
@@ -173,6 +178,11 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 8rem;
 }
+.stakes > .stake + .stake {
+  margin-top: 0.375rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--fill);
+}
 .stake-main {
   font-size: 1rem;
   font-weight: 600;
@@ -181,6 +191,20 @@
   display: grid;
   margin-inline-start: auto;
   text-align: end;
+}
+.stake-earned:has(.stake-earned-usd) {
+  gap: 0.375rem;
+}
+.stake-earned-item {
+  display: grid;
+}
+.stake-earned:has(.stake-earned-usd) .stake-earned-amount,
+.stake-fair-value {
+  color: CanvasText;
+}
+.stake-earned-usd {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 .stake-bar {
   height: 0.375rem;

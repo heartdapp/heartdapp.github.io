@@ -13,6 +13,7 @@ import {
   RpcRequestError,
 } from "viem";
 import { type RpcObject, SENT_METHOD, type SentTransaction } from "./sent";
+import { DEMO_TWAP_ADDRESS, TWAP_SWAP_RUNTIME_BYTECODE } from "./twap-bytecode";
 
 /*
  * One of Demo's two chains: TEVM's engine, started from a saved copy of the real chain. The copy has the
@@ -1387,6 +1388,10 @@ async function startWorkerChain(
         empty,
         wasm,
         trackMissing: Boolean(onMissing),
+        twap:
+          chainId === 1 || chainId === 369
+            ? { address: DEMO_TWAP_ADDRESS, code: TWAP_SWAP_RUNTIME_BYTECODE }
+            : undefined,
       },
       onMissing,
       leasePending,
@@ -1627,6 +1632,36 @@ export async function startChain(
           throw new Error(`zevm_setAccount failed for ${address}: ${text}`);
       }
     }
+    if (
+      (chainId === 1 || chainId === 369) &&
+      !(
+        savedMeta?.accounts &&
+        DEMO_TWAP_ADDRESS.toLowerCase() in savedMeta.accounts
+      ) &&
+      !entries.some(
+        ([address]) =>
+          address.toLowerCase() === DEMO_TWAP_ADDRESS.toLowerCase(),
+      )
+    ) {
+      const raw = engine.rpc(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "zevm_setAccount",
+          params: [
+            DEMO_TWAP_ADDRESS,
+            {
+              balance: "0x0",
+              nonce: "0x0",
+              code: TWAP_SWAP_RUNTIME_BYTECODE,
+              storage: {},
+            },
+          ],
+        }),
+      );
+      const text = typeof raw === "string" || raw === null ? raw : await raw;
+      if (text !== null)
+        throw new Error(`zevm_setAccount failed for TwapSwap: ${text}`);
+    }
   } else {
     const syncAccounts: [Address, LoadedAccount][] = [];
     for (const [address, account] of entries) {
@@ -1684,6 +1719,19 @@ export async function startChain(
         ]);
         if (p) await p;
       }
+    }
+    if (
+      (chainId === 1 || chainId === 369) &&
+      !entries.some(
+        ([address]) =>
+          address.toLowerCase() === DEMO_TWAP_ADDRESS.toLowerCase(),
+      )
+    ) {
+      const p = push("anvil_setCode", [
+        DEMO_TWAP_ADDRESS,
+        TWAP_SWAP_RUNTIME_BYTECODE,
+      ]);
+      if (p) await p;
     }
     let p = push("anvil_autoImpersonateAccount", [true]);
     if (p) await p;
