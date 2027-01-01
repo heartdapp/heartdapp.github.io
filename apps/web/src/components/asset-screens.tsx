@@ -76,6 +76,7 @@ export function AssetScreens({
   accounts,
   connected,
   own,
+  onClose,
 }: {
   asset: Holding;
   parts: WalletPart[];
@@ -83,6 +84,7 @@ export function AssetScreens({
   accounts: Address[];
   connected: Address | undefined;
   own: ChainSnapshot[];
+  onClose: () => void;
 }) {
   const t = useTranslate();
   const screens = useScreens<View>("asset");
@@ -227,7 +229,7 @@ export function AssetScreens({
                 held={stakeable}
                 own={own}
                 priceOf={priceOf}
-                onDone={back}
+                onDone={onClose}
               />
             ) : (
               <p className="drawer-note">{t("sendConnect")}</p>
@@ -244,7 +246,7 @@ export function AssetScreens({
                 onFrom={() => push("swapFrom")}
                 onTo={() => push("swapTo")}
                 onSlippage={() => push("slippage")}
-                onDone={back}
+                onDone={onClose}
               />
             ) : (
               <p className="drawer-note">{t("sendConnect")}</p>
@@ -278,7 +280,7 @@ export function AssetScreens({
                 onDraft={setDraft}
                 onFrom={() => push("from")}
                 onTo={() => push("to")}
-                onDone={back}
+                onDone={onClose}
               />
             ) : (
               <p className="drawer-note">{t("sendConnect")}</p>
@@ -361,7 +363,7 @@ export function AssetScreens({
                   first={isCoin ? "wrap" : "unwrap"}
                   own={own}
                   priceOf={priceOf}
-                  onDone={back}
+                  onDone={onClose}
                 />
               )
             );

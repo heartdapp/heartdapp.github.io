@@ -150,6 +150,7 @@ export function StakedScreens({
   priceOf,
   connected,
   own,
+  onClose,
 }: {
   asset: Holding;
   parts: WalletPart[];
@@ -160,12 +161,13 @@ export function StakedScreens({
   connected: AddressType | undefined;
   /** The connected wallet's part of the portfolio. */
   own: ChainSnapshot[];
+  onClose: () => void;
 }) {
   const t = useTranslate();
   const config = useConfig();
   const sends = canSend(config);
   const screens = useScreens<View>("asset");
-  const { path, push, back, backTo } = screens;
+  const { path, push, backTo } = screens;
   const { symbol } = asset;
   const [opened, choose] = useState<Stake>();
   // What it is can change while this is open. Once it is gone, keep the latest observed snapshot.
@@ -232,10 +234,6 @@ export function StakedScreens({
       ...(renewal(stake, chain) ? ["extend" as const] : []),
     ];
   };
-  /** Back to the stake if there is one still, or else to the list (and always on terminal end/sell). */
-  const done = (terminal = false) =>
-    terminal || !current ? backTo("asset") : back();
-
   const walletConnect = findWalletConnect(config);
   const before = path[path.indexOf("connect") - 1];
   // Once a wallet is connected, this goes on from where it was needed.
@@ -271,9 +269,7 @@ export function StakedScreens({
               how={action}
               own={panel.own}
               priceOf={priceOf}
-              onDone={(completed) =>
-                done(Boolean(completed) && action === "sell")
-              }
+              onDone={onClose}
             />
           )
         );
@@ -287,27 +283,28 @@ export function StakedScreens({
             chosen={chosen}
             own={panel.own}
             priceOf={priceOf}
-            onDone={(ended) => done(ended)}
+            onDone={onClose}
           />
         );
       case "hedron":
-        return (
-          <MintHedronPanel key={stake.key} {...panel} onDone={() => done()} />
-        );
+        return <MintHedronPanel key={stake.key} {...panel} onDone={onClose} />;
       case "communis":
         return (
-          <MintCommunisPanel key={stake.key} {...panel} onDone={() => done()} />
+          <MintCommunisPanel key={stake.key} {...panel} onDone={onClose} />
         );
       case "bonus":
-        return (
-          <ClaimBonusPanel key={stake.key} {...panel} onDone={() => done()} />
-        );
+        return <ClaimBonusPanel key={stake.key} {...panel} onDone={onClose} />;
       case "rewards":
         return (
-          <ClaimRewardsPanel key={stake.key} {...panel} rewards={rewards} />
+          <ClaimRewardsPanel
+            key={stake.key}
+            {...panel}
+            rewards={rewards}
+            onDone={onClose}
+          />
         );
       case "extend":
-        return <ExtendPanel key={stake.key} {...panel} onDone={() => done()} />;
+        return <ExtendPanel key={stake.key} {...panel} onDone={onClose} />;
     }
   };
 

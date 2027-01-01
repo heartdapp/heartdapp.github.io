@@ -162,7 +162,7 @@ export function HsiPanel({
 }) {
   const t = useTranslate();
   const tokens = useTokens();
-  const { mutate, isPending, isSuccess, error, sent, reset, waitingFor } =
+  const { mutate, isPending, isSuccess, error, sent, waitingFor } =
     useStakeAction(readOnly ? undefined : (sender ?? account));
   const { chainId, raw, tokenId } = stake;
   const isPayment = how === "pay" || how === "repay";
@@ -208,11 +208,7 @@ export function HsiPanel({
         isSuccess={isSuccess}
         error={error}
         done={t(DONE[sentAction])}
-        onDone={() => {
-          const completed = isSuccess;
-          reset();
-          onDone(completed);
-        }}
+        onDone={() => onDone(isSuccess)}
       >
         <span className="sent-detail">{sentStaked && tokens(sentStaked)}</span>
       </TransactionStatus>

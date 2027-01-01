@@ -285,10 +285,7 @@ export function StakePanel({
         isSuccess={isSuccess}
         error={error}
         done={t("stakeStarted")}
-        onDone={() => {
-          reset();
-          onDone();
-        }}
+        onDone={onDone}
       >
         <span className="sent-detail">
           {term
@@ -727,11 +724,7 @@ export function EndPanel({
         isSuccess={isSuccess}
         error={error}
         done={t("stakeFinished")}
-        onDone={() => {
-          const endedFully = isSuccess && isFullEnd;
-          reset();
-          onDone(endedFully);
-        }}
+        onDone={() => onDone(isSuccess && isFullEnd)}
       >
         <span className="sent-detail">{returned.map(tokens).join(" + ")}</span>
       </TransactionStatus>
