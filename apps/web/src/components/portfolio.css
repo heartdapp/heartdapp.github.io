@@ -197,10 +197,6 @@
     translate: 0 0.375rem;
   }
 }
-/* The space it keeps for rolling digits would make the lines taller. */
-.portfolio-legend number-flow-react {
-  margin-block: -0.25em;
-}
 .portfolio-dot {
   width: 1rem;
   height: 1rem;

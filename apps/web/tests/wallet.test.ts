@@ -24,19 +24,23 @@ import { config as live } from "../src/lib/wagmi";
 import * as wallet from "../src/lib/wallet";
 import { createMockConfig } from "../src/mock/config";
 
-vi.mock("@wagmi/core", () => ({
-  estimateGas: vi.fn(),
-  getBlock: vi.fn(),
-  getBytecode: vi.fn(),
-  getConnection: vi.fn(),
-  multicall: vi.fn(),
-  readContract: vi.fn(),
-  sendTransaction: vi.fn(),
-  simulateContract: vi.fn(),
-  switchChain: vi.fn(),
-  waitForTransactionReceipt: vi.fn(),
-  writeContract: vi.fn(),
-}));
+vi.mock("@wagmi/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@wagmi/core")>();
+  return {
+    ...actual,
+    estimateGas: vi.fn(),
+    getBlock: vi.fn(),
+    getBytecode: vi.fn(),
+    getConnection: vi.fn(),
+    multicall: vi.fn(),
+    readContract: vi.fn(),
+    sendTransaction: vi.fn(),
+    simulateContract: vi.fn(),
+    switchChain: vi.fn(),
+    waitForTransactionReceipt: vi.fn(),
+    writeContract: vi.fn(),
+  };
+});
 
 const nothing = async () => null;
 const mock = createMockConfig(DEMO_ACCOUNT, { 1: nothing, 369: nothing });
@@ -418,11 +422,17 @@ function findWalletGuardViolations(path: string, code: string): string[] {
     violations.push("raw signing/sending RPC method string");
   }
 
-  // Block direct wallet SDK imports outside connector setup files.
-  const directSdk = /["'`](@safe-global\/|@walletconnect\/|@coinbase\/)/g;
-  for (const match of code.matchAll(directSdk)) {
+  // Block third-party wallet SDKs everywhere and owned wallet connectors outside setup files.
+  const thirdPartySdk = /["'`](@safe-global\/|@walletconnect\/|@coinbase\/)/g;
+  for (const match of code.matchAll(thirdPartySdk)) {
+    violations.push(`direct wallet SDK reference: ${match[1]}`);
+  }
+  const ownedWalletSdk =
+    /["'`](@heartdapp\/(?:safe|walletconnect|coinbase-wallet))\b/g;
+  for (const match of code.matchAll(ownedWalletSdk)) {
     const sdk = match[1];
-    if (path === "lib/walletconnect.ts" && sdk === "@walletconnect/") continue;
+    if (path === "lib/walletconnect.ts" && sdk === "@heartdapp/walletconnect")
+      continue;
     if (path === "lib/wagmi.ts") continue;
     violations.push(`direct wallet SDK reference: ${sdk}`);
   }
@@ -431,11 +441,14 @@ function findWalletGuardViolations(path: string, code: string): string[] {
   const dynamicImports = code.matchAll(/\bimport\s*\(([\s\S]*?)\)/g);
   for (const [, arg = ""] of dynamicImports) {
     const trimmed = arg.trim();
-    if (path === "components/scan-panel.tsx" && trimmed === '"qr/decode.js"')
+    if (
+      path === "components/scan-panel.tsx" &&
+      trimmed === '"@heartdapp/qr/decode"'
+    )
       continue;
     if (
       path === "lib/walletconnect.ts" &&
-      trimmed === '"@walletconnect/universal-provider"'
+      trimmed === '"@heartdapp/walletconnect"'
     )
       continue;
     violations.push(`dynamic import(${trimmed})`);

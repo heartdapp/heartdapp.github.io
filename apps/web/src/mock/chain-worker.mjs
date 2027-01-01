@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { parentPort } from "node:worker_threads";
-import { createWasmBackend } from "@evmts/zevm/browser";
+import { createWasmBackend } from "@heartdapp/mock-evm/browser";
 import {
   decodeAbiParameters,
   encodeAbiParameters,
@@ -822,7 +822,7 @@ async function startInstance(
       if (maxFee < maxTip)
         throw new Error("maxFeePerGas below maxPriorityFeePerGas");
       const effective = base + maxTip > maxFee ? maxFee : base + maxTip;
-      // @evmts/zevm's eth_sendTransaction only parses legacy gasPrice, not EIP-1559 fields.
+      // @heartdapp/mock-evm's eth_sendTransaction only parses legacy gasPrice, not EIP-1559 fields.
       const gasPrice = numberToHex(effective);
       const gas =
         rest.gas ??

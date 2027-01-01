@@ -1,3 +1,4 @@
+import { Drawer } from "@heartdapp/drawer";
 import {
   type ReactNode,
   useEffect,
@@ -5,7 +6,6 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { Drawer } from "vaul";
 import { useTranslate } from "../i18n";
 import { BackIcon } from "./icons";
 

@@ -1,4 +1,4 @@
-import NumberFlow from "@number-flow/react";
+import NumberFlow from "@heartdapp/number-flow";
 import { Fragment, useLayoutEffect, useState } from "react";
 import { messages } from "../i18n";
 import type { MessageKey } from "../i18n/en";

@@ -1,3 +1,4 @@
+import { Drawer } from "@heartdapp/drawer";
 import {
   type CSSProperties,
   Fragment,
@@ -7,7 +8,6 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Drawer } from "vaul";
 import { useTranslate } from "../i18n";
 import { useKeyboardHeight } from "../lib/use-keyboard-height";
 import { DrawerScreen } from "./drawer-screen";

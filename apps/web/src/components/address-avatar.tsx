@@ -1,4 +1,4 @@
-import Avatar from "boring-avatars";
+import Avatar from "@heartdapp/avatar";
 
 // Gold, cyan, mint, rose and violet from palette.css. Hex, because the library picks a black or white face
 // from it; styles.css swaps in the P3 versions. It pairs each color with the one three places on, so

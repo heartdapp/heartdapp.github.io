@@ -1,5 +1,5 @@
+import { encode } from "@heartdapp/qr";
 import { useMemo } from "react";
-import { encode } from "uqr";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import { isDemo } from "../lib/demo";

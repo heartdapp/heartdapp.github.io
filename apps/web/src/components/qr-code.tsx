@@ -1,5 +1,5 @@
+import { encode } from "@heartdapp/qr";
 import { useMemo } from "react";
-import { encode } from "uqr";
 
 /** Always dark on white, because many wallet cameras cannot read the reverse. */
 export function QrCode({ value, label }: { value: string; label: string }) {

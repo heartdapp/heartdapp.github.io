@@ -1,4 +1,7 @@
-import { createWasmBackend, type WasmSource } from "@evmts/zevm/browser";
+import {
+  createWasmBackend,
+  type WasmSource,
+} from "@heartdapp/mock-evm/browser";
 import {
   type Address,
   decodeAbiParameters,
@@ -1837,7 +1840,7 @@ export async function startChain(
       if (maxFee < maxTip)
         throw new Error("maxFeePerGas below maxPriorityFeePerGas");
       const effective = base + maxTip > maxFee ? maxFee : base + maxTip;
-      // @evmts/zevm's eth_sendTransaction only parses legacy gasPrice, not EIP-1559 fields.
+      // @heartdapp/mock-evm's eth_sendTransaction only parses legacy gasPrice, not EIP-1559 fields.
       gasPrice = numberToHex(effective);
       const gas =
         rest.gas ??

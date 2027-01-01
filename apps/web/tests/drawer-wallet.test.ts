@@ -1,7 +1,7 @@
+import { encode } from "@heartdapp/qr";
 import type { Config } from "@wagmi/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { encode } from "uqr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanPastedAddress } from "../src/components/address-field";
 import {

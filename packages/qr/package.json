@@ -1,0 +1,33 @@
+{
+  "name": "@heartdapp/qr",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-dependency QR code encoder and lazy-loadable camera frame decoder.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./decode": {
+      "types": "./dist/decode.d.ts",
+      "default": "./dist/decode.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@heartdapp/tsconfig": "workspace:*",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}
