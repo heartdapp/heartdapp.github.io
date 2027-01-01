@@ -78,6 +78,7 @@ export function createRpcClient(url: string): PublicClient {
       retryDelay: 250,
       // They answer in under a second. Now and then a request hangs, and asking again is quicker.
       timeout: 10_000,
+      fetchOptions: { redirect: "error" },
     }),
   });
 }
@@ -185,9 +186,18 @@ export async function readImplementationSlot(
       client.getStorageAt({ address, slot }),
     ),
   );
+  // Inspect EVERY slot (never short-circuit on slot 0) so an unused EIP-1967 slot 0 cannot shadow
+  // an active malicious upgrade in OZ-legacy slot 1 (USDC), EternalStorage slot 2, or Beacon slot 3.
+  const populated: { slot: Hex; address: Address }[] = [];
   for (let index = 0; index < IMPLEMENTATION_SLOTS.length; index += 1) {
     const parsed = parseSlotAddress(words[index]);
-    if (parsed.error || parsed.address) return parsed;
+    if (parsed.error) return parsed;
+    if (parsed.address) {
+      populated.push({
+        slot: IMPLEMENTATION_SLOTS[index] as Hex,
+        address: parsed.address,
+      });
+    }
   }
   const beacon = parseSlotAddress(words[IMPLEMENTATION_SLOTS.length]);
   if (beacon.error) return beacon;
@@ -203,14 +213,21 @@ export async function readImplementationSlot(
           error: `beacon ${beacon.address} returned zero implementation address`,
         };
       }
-      return { address: lower(impl) };
+      populated.push({ slot: BEACON_SLOT, address: lower(impl) });
     } catch (error) {
       return {
         error: `beacon ${beacon.address} implementation() failed: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
   }
-  return {};
+  if (populated.length === 0) return {};
+  const distinct = [...new Set(populated.map((item) => item.address))];
+  if (distinct.length > 1) {
+    return {
+      error: `multiple proxy implementation slots disagree (${distinct.join(" vs ")})`,
+    };
+  }
+  return { address: distinct[0] };
 }
 
 /**

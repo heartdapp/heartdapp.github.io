@@ -216,13 +216,34 @@ describe.each(files)("$path", ({ path, descriptor, examples }) => {
   });
 
   it("leaves nothing out", () => {
+    const listed = deploymentsOf(descriptor)
+      .filter(({ chainId }) => chainId in chains)
+      .map(({ chainId, address }) => {
+        const contract = getContract(chainId, address);
+        if (!contract) throw new Error(`${address} isn't listed on ${chainId}`);
+        return (abis as Record<string, Abi>)[`${contract.abi}Abi`] ?? [];
+      });
     for (const [key, format] of formats) {
+      const ours = functionOf(key);
       const used = pathsIn(format);
-      const missing = namesIn(functionOf(key).inputs).filter(
+      const missing = namesIn(ours.inputs).filter(
         (name) =>
           !used.some((path) => path === name || path.startsWith(`${name}.`)),
       );
       expect(missing, key).toEqual([]);
+      const payable = listed.some((abi) =>
+        abi.some(
+          (item): item is AbiFunction =>
+            item.type === "function" &&
+            toFunctionSelector(item) === toFunctionSelector(ours) &&
+            item.stateMutability === "payable",
+        ),
+      );
+      if (payable) {
+        expect(used, `${key} is payable and must cover @.value`).toContain(
+          "@.value",
+        );
+      }
       const hidden = JSON.stringify(format).match(/"visible":"never"/g) ?? [];
       // Nobody can read the signatures of a claim, and the bridge checks them.
       expect(hidden).toHaveLength(key.includes("bytes _signatures") ? 1 : 0);

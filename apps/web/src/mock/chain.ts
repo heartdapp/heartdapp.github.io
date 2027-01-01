@@ -152,11 +152,21 @@ export const hexDaySlot = (day: number): Hash => {
   return slot;
 };
 
+const HEX_WORD_STR_RE = /^0x[0-9a-fA-F]{1,64}$/;
+const HEX_BYTES_STR_RE = /^0x[0-9a-fA-F]*$/;
+
+function assertHexString(value: string, label: string): string {
+  if (!HEX_BYTES_STR_RE.test(value)) {
+    throw new Error(`Invalid hex ${label}: ${value}`);
+  }
+  return value;
+}
+
 /** The engine takes every slot and value in full. */
 export const word = (value: Hex | bigint): Hash => {
   if (typeof value === "string") {
     const len = value.length;
-    if (len > 2 && len <= 66 && value.startsWith("0x")) {
+    if (len > 2 && len <= 66 && HEX_WORD_STR_RE.test(value)) {
       if (len === 66) return toLowerHex(value) as Hash;
       return `0x${ZERO_PAD.slice(0, 66 - len)}${value.slice(2).toLowerCase()}` as Hash;
     }
@@ -184,12 +194,20 @@ function normalizeStorage(
     }
   }
   if (!needsCopy) return rawStorage;
-  const out: Record<Hex, Hex> = {};
+  const out: Record<Hex, Hex> = Object.create(null);
   for (let i = 0; i < keys.length; i += 1) {
     const rawSlot = keys[i] as Hex | undefined;
     if (rawSlot === undefined) continue;
     const value = rawStorage[rawSlot];
-    if (value !== undefined) out[word(rawSlot)] = value;
+    if (value !== undefined) {
+      const normalized = word(rawSlot);
+      if (Object.hasOwn(out, normalized)) {
+        throw new Error(
+          `Duplicate storage slot after normalization: ${normalized}`,
+        );
+      }
+      out[normalized] = value;
+    }
   }
   return out;
 }
@@ -218,13 +236,16 @@ function normalizeAccounts(
     }
   }
   if (!needsCopy) return rawAccounts;
-  const out: Record<Address, SavedAccount> = {};
+  const out: Record<Address, SavedAccount> = Object.create(null);
   for (let i = 0; i < keys.length; i += 1) {
     const rawAddress = keys[i];
     if (rawAddress === undefined) continue;
     const acc = rawAccounts[rawAddress];
     if (!acc) continue;
     const address = toLowerHex(rawAddress) as Address;
+    if (Object.hasOwn(out, address)) {
+      throw new Error(`Duplicate account after normalization: ${address}`);
+    }
     const storage = normalizeStorage(acc.storage);
     out[address] =
       storage && storage !== acc.storage ? { ...acc, storage } : acc;
@@ -290,6 +311,10 @@ const serializeAccountNotification = (
   accStorage?: Record<Hex, Hex>,
   emptySlots?: Hash[],
 ): string => {
+  assertHexString(address, "address");
+  assertHexString(balance, "balance");
+  assertHexString(nonce, "nonce");
+  assertHexString(code, "code");
   const isHex = address === HEX_ADDRESS && hexDays.length > 0;
   if (!isHex && !accStorage && (!emptySlots || emptySlots.length === 0)) {
     return `{"jsonrpc":"2.0","method":"zevm_setAccount","params":["${address}",{"balance":"${balance}","nonce":"${nonce}","code":"${code}","storage":{}}]}`;
@@ -300,8 +325,9 @@ const serializeAccountNotification = (
     for (const slot of Object.keys(accStorage) as Hash[]) {
       const value = accStorage[slot];
       if (value === undefined) continue;
-      parts.push(`"${slot}":"${word(value)}"`);
-      if (seen) seen.add(slot);
+      const safeSlot = word(slot);
+      parts.push(`"${safeSlot}":"${word(value)}"`);
+      if (seen) seen.add(safeSlot);
     }
   }
   if (isHex) {
@@ -317,9 +343,12 @@ const serializeAccountNotification = (
   if (emptySlots && seen) {
     for (let j = 0; j < emptySlots.length; j += 1) {
       const slot = emptySlots[j];
-      if (slot !== undefined && !seen.has(slot)) {
-        seen.add(slot);
-        parts.push(`"${slot}":"${ZERO_WORD}"`);
+      if (slot !== undefined) {
+        const safeSlot = word(slot);
+        if (!seen.has(safeSlot)) {
+          seen.add(safeSlot);
+          parts.push(`"${safeSlot}":"${ZERO_WORD}"`);
+        }
       }
     }
   }

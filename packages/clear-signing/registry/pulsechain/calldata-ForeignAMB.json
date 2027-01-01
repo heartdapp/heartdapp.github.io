@@ -11,6 +11,30 @@
         "$id": "claim",
         "intent": "Claim from PulseChain",
         "fields": [
+          {
+            "path": "_data.[32:52]",
+            "label": "Bridge sender",
+            "format": "addressName",
+            "params": { "types": ["contract"] },
+            "visible": {
+              "mustMatch": [
+                "0x4fD0aaa7506f3d9cB8274bdB946Ec42A1b8751Ef",
+                "0x0e18d0d556b652794EF12Bf68B2dC857EF5f3996"
+              ]
+            }
+          },
+          {
+            "path": "_data.[52:72]",
+            "label": "Bridge executor",
+            "format": "addressName",
+            "params": { "types": ["contract"] },
+            "visible": {
+              "mustMatch": [
+                "0x1715a3E4A142d8b698131108995174F37aEBA10D",
+                "0xe20E337DB2a00b1C37139c873B92a0AAd3F468bF"
+              ]
+            }
+          },
           { "path": "_data.[76:82]", "label": "Bridge message", "format": "raw", "visible": { "mustMatch": ["0x020100017101"] } },
           {
             "path": "_data.[82:]",

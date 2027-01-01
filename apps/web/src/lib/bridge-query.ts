@@ -28,6 +28,8 @@ import type { ChainId } from "./transfer";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
+const MAX_SENT_RECORDS = 100;
+const MAX_FUTURE_SKEW_MS = 5 * MINUTE_MS;
 
 /** A transfer, and the wallet that sent it. */
 export interface SentTransfer extends BridgeTransfer {
@@ -50,7 +52,7 @@ export function parseSent(text: string, now = Date.now()): SentTransfer[] {
     return [];
   }
   if (!Array.isArray(list)) return [];
-  return list.flatMap((item): SentTransfer[] => {
+  return list.slice(0, MAX_SENT_RECORDS).flatMap((item): SentTransfer[] => {
     const { hash, from, symbol, arrives, amount, sentAt } = item ?? {};
     const account = parseAddress(String(item?.account));
     const chain = portfolioChains.find(({ id }) => id === from);
@@ -63,8 +65,10 @@ export function parseSent(text: string, now = Date.now()): SentTransfer[] {
       typeof arrives === "string" &&
       typeof amount === "number" &&
       Number.isFinite(amount) &&
+      amount >= 0 &&
       typeof sentAt === "number" &&
       Number.isFinite(sentAt) &&
+      sentAt <= now + MAX_FUTURE_SKEW_MS &&
       now - sentAt < 2 * DAY_MS;
     if (!isValid) return [];
     const normalizedHash = hash.toLowerCase() as Hash;
@@ -96,11 +100,25 @@ export function rememberSent(transfer: SentTransfer, replaced?: Hash) {
     account: getAddress(transfer.account),
   };
   const others = parseSent(stored.get()).filter(
-    ({ hash: existing }) =>
-      existing.toLowerCase() !== hash &&
-      existing.toLowerCase() !== replacedLower,
+    ({ hash: existing, from }) =>
+      !(
+        from === transfer.from &&
+        (existing.toLowerCase() === hash ||
+          existing.toLowerCase() === replacedLower)
+      ),
   );
-  stored.set(JSON.stringify([normalized, ...others]));
+  stored.set(
+    JSON.stringify([normalized, ...others].slice(0, MAX_SENT_RECORDS)),
+  );
+}
+
+/** Purges locally remembered bridge transfers for a removed or disconnected wallet. */
+export function clearSentForAccount(account: Address): void {
+  const normalized = getAddress(account);
+  const remaining = parseSent(stored.get()).filter(
+    (item) => item.account !== normalized,
+  );
+  stored.set(JSON.stringify(remaining));
 }
 
 interface HistoryTransfer extends BridgeTransfer {
@@ -147,7 +165,13 @@ function useStatusQuery() {
   const config = useConfig();
   const queryClient = useQueryClient();
   return (transfer: BridgeTransfer & { clockOffset?: number }) => {
-    const queryKey = ["bridge", "status", transfer.key];
+    const queryKey = [
+      "bridge",
+      "status",
+      transfer.from,
+      transfer.key,
+      transfer.message?.id ?? "",
+    ];
     return queryOptions({
       queryKey,
       queryFn: async (): Promise<BridgeStatus> => {
@@ -163,6 +187,8 @@ function useStatusQuery() {
         // Stop 12s polling when status query fails without data; user can retry explicitly.
         if (error && !data) return false;
         const now = Date.now() + (transfer.clockOffset ?? 0);
+        // Treat far-future untrusted timestamps as stale instead of defeating the 24h backoff.
+        if (transfer.sentAt > now + MAX_FUTURE_SKEW_MS) return 5 * MINUTE_MS;
         const age = Math.max(0, now - transfer.sentAt);
         // Back off rapid polling on stale/abandoned transfers older than 24h or errored refetches.
         if (error || (age >= DAY_MS && data?.stage !== "ready"))
@@ -220,8 +246,8 @@ export function useBridgeTransfers(accounts: Address[]) {
   const sentForAccounts = sent.filter(({ account }) =>
     normalizedAccounts.includes(account),
   );
-  const sentHashes = new Set(
-    sentForAccounts.map(({ hash }) => hash.toLowerCase()),
+  const sentKeys = new Set(
+    sentForAccounts.map(({ from, hash }) => `${from}:${hash.toLowerCase()}`),
   );
   const indexed = histories.flatMap(({ data = [] }, index) => {
     const account = reads[index]?.account;
@@ -230,15 +256,19 @@ export function useBridgeTransfers(accounts: Address[]) {
       ...transfer,
       account,
       // Never let untrusted subgraph hide a recently locally-sent transfer as arrived without receipt verification.
-      settled: sentHashes.has(transfer.hash.toLowerCase())
+      settled: sentKeys.has(`${transfer.from}:${transfer.hash.toLowerCase()}`)
         ? undefined
         : transfer.settled,
     }));
   });
-  const hashes = new Set(indexed.map(({ hash }) => hash.toLowerCase()));
+  const indexedKeys = new Set(
+    indexed.map(({ from, hash }) => `${from}:${hash.toLowerCase()}`),
+  );
   const all = [
     ...sentForAccounts
-      .filter(({ hash }) => !hashes.has(hash.toLowerCase()))
+      .filter(
+        ({ from, hash }) => !indexedKeys.has(`${from}:${hash.toLowerCase()}`),
+      )
       .map((transfer) => ({
         ...transfer,
         settled: undefined as "arrived" | "failed" | undefined,

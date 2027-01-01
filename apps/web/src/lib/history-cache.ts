@@ -1,6 +1,13 @@
 import type { Config } from "@wagmi/core";
-import { type Address, getAddress, type Hash, type Hex } from "viem";
+import {
+  type Address,
+  getAddress,
+  type Hash,
+  type Hex,
+  zeroAddress,
+} from "viem";
 import { isMock } from "../mock/config";
+import { isDemo } from "./demo";
 import type { ChainId } from "./transfer";
 
 /** Finality margin matching the bridge's confirmation window (~13 min on Ethereum, ~11 min on PulseChain). */
@@ -23,6 +30,10 @@ const MAX_COMMUNIS_PAID = 1_000;
 const MAX_BRIDGE_SETTLED = 2_000;
 const MAX_BRIDGE_RECEIPTS = 200;
 const MAX_BRIDGE_ACCOUNTS = 20;
+const MAX_BRIDGE_TRANSFERS_PER_ACCOUNT = 500;
+const MAX_BRIDGE_MESSAGE_HEX_LENGTH = 2 + 16_384 * 2;
+const MIN_BRIDGE_MESSAGE_HEX_LENGTH = 2 + 79 * 2;
+const MAX_CLOCK_SKEW_SEC = 5 * 60;
 
 export interface HexDailyState {
   days: bigint[];
@@ -224,7 +235,9 @@ class FinalizedFactCache<Value> {
 
   private savePersisted(map: Map<string, FinalizedEntry<Value>>): void {
     trimLru(map, this.maxEntries);
-    const out: Record<string, StoredFinalizedEntry<unknown>> = {};
+    const out: Record<string, StoredFinalizedEntry<unknown>> = Object.create(
+      null,
+    );
     for (const [key, entry] of map) {
       out[key] = {
         v: this.serializeValue(entry.value),
@@ -234,6 +247,45 @@ class FinalizedFactCache<Value> {
       };
     }
     writeJson(this.storageKey, out);
+  }
+
+  /** Removes a provisional (or specified) entry so reverted/reorged facts cannot later promote via stale timestamps. */
+  delete(config: Config, key: string, onlyProvisional = true): void {
+    if (isMock(config)) return;
+    const mem = this.memOf(config);
+    const inMem = mem.get(key);
+    if (inMem && (!onlyProvisional || !inMem.finalized)) {
+      mem.delete(key);
+    }
+    if (!canPersist(config)) return;
+    const persisted = this.loadPersisted();
+    const stored = persisted.get(key);
+    if (stored && (!onlyProvisional || !stored.finalized)) {
+      persisted.delete(key);
+      this.savePersisted(persisted);
+    }
+  }
+
+  /** Removes all persisted and in-memory entries whose keys match `predicate` (used on wallet removal/disconnect). */
+  deleteMatching(predicate: (key: string) => boolean, config?: Config): void {
+    if (config && !isMock(config)) {
+      const mem = this.memory.get(config);
+      if (mem) {
+        for (const key of [...mem.keys()]) {
+          if (predicate(key)) mem.delete(key);
+        }
+      }
+    }
+    if (!storageOf()) return;
+    const persisted = this.loadPersisted();
+    let changed = false;
+    for (const key of [...persisted.keys()]) {
+      if (predicate(key)) {
+        persisted.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) this.savePersisted(persisted);
   }
 
   /**
@@ -523,6 +575,9 @@ export const cacheRewardClaimed = (
   now?: number,
 ): void => claimedRewards.set(config, key, true, { blockNumber, now });
 
+export const invalidateRewardClaimed = (config: Config, key: string): void =>
+  claimedRewards.delete(config, key, true);
+
 // ---------------------------------------------------------------------------
 // 3. Icosa Past Pool Payouts (immutable for day < icosa.currentDay())
 // ---------------------------------------------------------------------------
@@ -581,7 +636,8 @@ export const cacheIcosaPayout = (
 const parseCachedAddress = (raw: unknown): Address | undefined => {
   if (typeof raw !== "string" || !ADDRESS_RE.test(raw)) return undefined;
   try {
-    return getAddress(raw);
+    const address = getAddress(raw);
+    return address === zeroAddress ? undefined : address;
   } catch {
     return undefined;
   }
@@ -612,11 +668,14 @@ export const cacheHsiToken = (
   address: Address,
   blockNumber?: bigint,
   now?: number,
-): void =>
-  hsiTokens.set(config, hsiTokenKey(chainId, tokenId), getAddress(address), {
+): void => {
+  const normalized = getAddress(address);
+  if (normalized === zeroAddress) return;
+  hsiTokens.set(config, hsiTokenKey(chainId, tokenId), normalized, {
     blockNumber,
     now,
   });
+};
 
 // ---------------------------------------------------------------------------
 // 5. Communis Paid Start/End Bonus Payouts (non-zero payouts are write-once)
@@ -663,6 +722,13 @@ export const cacheCommunisPaid = (
   });
 };
 
+export const invalidateCommunisPaid = (
+  config: Config,
+  chainId: ChainId,
+  stakeId: bigint,
+  kind: "start" | "end",
+): void => communisPaid.delete(config, communisPaidKey(chainId, stakeId, kind));
+
 // ---------------------------------------------------------------------------
 // 6. Bridge Settled Transfers, Verified Receipts, Sent Blocks & Diff History
 // ---------------------------------------------------------------------------
@@ -693,6 +759,12 @@ export const cacheBridgeSettled = (
 ): void =>
   bridgeSettled.set(config, bridgeSettledKey(from, messageId), state, { now });
 
+export const invalidateBridgeSettled = (
+  config: Config,
+  from: ChainId,
+  messageId: Hash,
+): void => bridgeSettled.delete(config, bridgeSettledKey(from, messageId));
+
 interface StoredBridgeReceipt {
   block: string;
   message?: CachedBridgeMessage;
@@ -716,7 +788,10 @@ const bridgeReceipts = new FinalizedFactCache<{
         typeof message.id !== "string" ||
         typeof message.data !== "string" ||
         !HASH_RE.test(message.id) ||
-        !HEX_BYTES_RE.test(message.data)
+        !HEX_BYTES_RE.test(message.data) ||
+        message.data.length < MIN_BRIDGE_MESSAGE_HEX_LENGTH ||
+        message.data.length > MAX_BRIDGE_MESSAGE_HEX_LENGTH ||
+        message.data.slice(0, 66).toLowerCase() !== message.id.toLowerCase()
       ) {
         return undefined;
       }
@@ -790,8 +865,10 @@ function parseCachedTransfer(
     item.arrives.length === 0 ||
     typeof item.amount !== "number" ||
     !Number.isFinite(item.amount) ||
+    item.amount < 0 ||
     typeof item.sentAt !== "number" ||
-    !Number.isFinite(item.sentAt)
+    !Number.isFinite(item.sentAt) ||
+    item.sentAt < 0
   ) {
     return undefined;
   }
@@ -805,7 +882,11 @@ function parseCachedTransfer(
       typeof item.message.id !== "string" ||
       typeof item.message.data !== "string" ||
       !HASH_RE.test(item.message.id) ||
-      !HEX_BYTES_RE.test(item.message.data)
+      !HEX_BYTES_RE.test(item.message.data) ||
+      item.message.data.length < MIN_BRIDGE_MESSAGE_HEX_LENGTH ||
+      item.message.data.length > MAX_BRIDGE_MESSAGE_HEX_LENGTH ||
+      item.message.data.slice(0, 66).toLowerCase() !==
+        item.message.id.toLowerCase()
     ) {
       return undefined;
     }
@@ -859,8 +940,13 @@ function loadBridgeHistoryMap(
       }
       parsed.push(transfer);
     }
-    if (valid)
-      map.set(account.toLowerCase(), { highWaterSec, transfers: parsed });
+    if (valid) {
+      const maxSec = Math.floor(Date.now() / 1_000) + MAX_CLOCK_SKEW_SEC;
+      map.set(account.toLowerCase(), {
+        highWaterSec: Math.min(highWaterSec, maxSec),
+        transfers: parsed.slice(0, MAX_BRIDGE_TRANSFERS_PER_ACCOUNT),
+      });
+    }
   }
   trimLru(map, MAX_BRIDGE_ACCOUNTS);
   return map;
@@ -870,7 +956,7 @@ export function loadBridgeHistory(
   account: Address,
   from: ChainId,
 ): BridgeHistoryCacheEntry | undefined {
-  if (!storageOf()) return undefined;
+  if (isDemo(account) || !storageOf()) return undefined;
   return loadBridgeHistoryMap(from).get(account.toLowerCase());
 }
 
@@ -879,8 +965,26 @@ export function saveBridgeHistory(
   from: ChainId,
   entry: BridgeHistoryCacheEntry,
 ): void {
-  if (!storageOf()) return;
+  if (isDemo(account) || !storageOf()) return;
+  const maxSec = Math.floor(Date.now() / 1_000) + MAX_CLOCK_SKEW_SEC;
+  const bounded: BridgeHistoryCacheEntry = {
+    highWaterSec: Math.max(0, Math.min(entry.highWaterSec, maxSec)),
+    transfers: entry.transfers.slice(0, MAX_BRIDGE_TRANSFERS_PER_ACCOUNT),
+  };
   const map = loadBridgeHistoryMap(from);
-  touchLru(map, account.toLowerCase(), entry, MAX_BRIDGE_ACCOUNTS);
+  touchLru(map, account.toLowerCase(), bounded, MAX_BRIDGE_ACCOUNTS);
   writeJson(bridgeHistoryStorageKey(from), Object.fromEntries(map));
+}
+
+/** Purges wallet-scoped history caches from localStorage and memory when a wallet is removed or disconnected. */
+export function clearWalletHistory(account: Address, config?: Config): void {
+  const lower = account.toLowerCase();
+  claimedRewards.deleteMatching((key) => key.includes(`:${lower}:`), config);
+  if (!storageOf()) return;
+  for (const chainId of [1, 369] as const) {
+    const map = loadBridgeHistoryMap(chainId);
+    if (map.delete(lower)) {
+      writeJson(bridgeHistoryStorageKey(chainId), Object.fromEntries(map));
+    }
+  }
 }

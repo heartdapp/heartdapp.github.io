@@ -58,7 +58,8 @@ export const stakesQuery = (
   const account = getAddress(rawAccount);
   return queryOptions({
     queryKey: ["stakes", chainId, account],
-    queryFn: () => readStakes(config, chainId, account),
+    queryFn: (ctx?: { signal?: AbortSignal }) =>
+      readStakes(config, chainId, account, ctx?.signal),
     staleTime: MINUTE_MS,
     refetchInterval: 5 * MINUTE_MS,
     refetchOnWindowFocus: true,
@@ -69,7 +70,8 @@ export const stakesQuery = (
 export const chainStakingQuery = (config: Config, chainId: ChainId) =>
   queryOptions({
     queryKey: ["staking", chainId],
-    queryFn: () => readChainStaking(config, chainId),
+    queryFn: (ctx?: { signal?: AbortSignal }) =>
+      readChainStaking(config, chainId, ctx?.signal),
     staleTime: MINUTE_MS,
     refetchInterval: () =>
       Math.min(5 * MINUTE_MS, msUntilUtcMidnight() + MIDNIGHT_BUFFER_MS),
@@ -237,18 +239,21 @@ export function useMintable(account: Address | undefined, own: OwnStake[]) {
     enabled: !!normalized,
     staleTime: MINUTE_MS,
     refetchOnWindowFocus: true,
-    queryFn: async () => {
+    queryFn: async (ctx?: { signal?: AbortSignal }) => {
+      const signal = ctx?.signal;
       const amounts = new Map<string, number>();
       if (!normalized || ready.length === 0) return amounts;
       let succeeded = 0;
       let firstError: unknown;
       for (let from = 0; from < ready.length; from += MINT_READS) {
+        signal?.throwIfAborted();
         const settled = await Promise.allSettled(
           ready.slice(from, from + MINT_READS).map(async ({ stake }) => ({
             key: stake.key,
             amount: await readMintable(config, normalized, stake),
           })),
         );
+        signal?.throwIfAborted();
         for (const result of settled) {
           if (result.status === "fulfilled") {
             succeeded += 1;
@@ -303,11 +308,13 @@ export function useCommunisMints(
         reads.every(({ query }) => query.data || query.isError)),
     staleTime: MINUTE_MS,
     refetchOnWindowFocus: true,
-    queryFn: async () => {
+    queryFn: async (ctx?: { signal?: AbortSignal }) => {
+      const signal = ctx?.signal;
       const mints = new Map<string, CommunisMint>();
       if (!normalized || native.length === 0) return mints;
       const settled = await Promise.allSettled(
         reads.map(async ({ query, chainId }) => {
+          signal?.throwIfAborted();
           if (chainId === undefined)
             return [] as readonly [string, CommunisMint][];
           const stakes = native
@@ -328,6 +335,7 @@ export function useCommunisMints(
               id,
               stakes,
               communis,
+              signal,
             )),
           ];
         }),

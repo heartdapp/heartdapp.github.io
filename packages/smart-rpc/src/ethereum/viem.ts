@@ -138,14 +138,17 @@ export function connectViem(url: string, options: ViemConnectionOptions): ViemCo
         throw new Error("Subscriptions require a documented WebSocket endpoint.");
       }
       watcher ??= watchSocket(value, resetIdentity);
-      watcher.check();
+      watcher.acquire();
       try {
         await ensureIdentity(instance);
       } catch (error) {
+        watcher.release();
         throw redact(error);
       }
-      if (closed) throw new Error("Connection is closed.");
-      watcher.acquire();
+      if (closed) {
+        watcher.release();
+        throw new Error("Connection is closed.");
+      }
       let released = false;
       let upstream: Awaited<ReturnType<typeof value.subscribe>>;
       try {
@@ -164,7 +167,12 @@ export function connectViem(url: string, options: ViemConnectionOptions): ViemCo
             if (!identityVerified) {
               void ensureIdentity(instance).then(
                 () => { if (!released && !closed) args.onData(...params); },
-                () => undefined,
+                (error: unknown) => {
+                  if (released || closed) return;
+                  args.onError?.(
+                    redact(error) as Parameters<NonNullable<EthereumSubscriptionOptions["onError"]>>[0],
+                  );
+                },
               );
               return;
             }
@@ -260,8 +268,11 @@ function watchSocket(value: object, onReplace: () => void): SocketWatcher {
     socket.addEventListener("close", onClose);
   };
   const detach = (): void => {
-    current?.removeEventListener("close", onClose);
-    current = undefined;
+    if (current) {
+      current.removeEventListener("close", onClose);
+      current = undefined;
+      onReplace();
+    }
   };
   const check = (): void => {
     if (refs === 0) return;

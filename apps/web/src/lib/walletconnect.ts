@@ -15,6 +15,7 @@ import {
   UserRejectedRequestError,
 } from "viem";
 import { isDeclined } from "./declined";
+import { mode } from "./settings";
 import { WALLETCONNECT_METHODS } from "./wallet";
 
 // Set from the first pairing until disconnect. WalletConnect keeps the session itself in IndexedDB,
@@ -308,12 +309,23 @@ async function createEip1193Provider(
     chainId = defaultChainId;
   };
 
-  const setChainId = (nextChainId: number) => {
+  let syncingChain = false;
+
+  const setChainId = (nextChainId: number, fromSigner = false) => {
     if (!isValidChainId(nextChainId)) return;
+    if (fromSigner && syncingChain) return;
+    const changed = chainId !== nextChainId;
     chainId = nextChainId;
-    signer.setDefaultChain?.(`${NAMESPACE}:${chainId}`);
+    if (!fromSigner && !syncingChain) {
+      syncingChain = true;
+      try {
+        signer.setDefaultChain?.(`${NAMESPACE}:${chainId}`);
+      } finally {
+        syncingChain = false;
+      }
+    }
     persistChainId();
-    emit("chainChanged", numberToHex(chainId));
+    if (changed || !fromSigner) emit("chainChanged", numberToHex(chainId));
   };
 
   signer.on("display_uri", (uri) => {
@@ -334,7 +346,7 @@ async function createEip1193Provider(
   signer.on("chainChanged", (next) => {
     const id = parseChainId(next);
     if (!isValidChainId(id)) return;
-    setChainId(id);
+    setChainId(id, true);
   });
 
   signer.on("session_update", (payload) => {
@@ -658,7 +670,8 @@ export function walletConnect(
       },
 
       async getProvider({ chainId } = {}) {
-        if (!wanted && !hasSavedWalletConnect()) return undefined;
+        if (!wanted && (!hasSavedWalletConnect() || mode.get() === "demo"))
+          return undefined;
         if (!provider_) {
           if (!providerPromise) {
             providerPromise = initProvider().catch((error) => {

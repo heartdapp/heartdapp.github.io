@@ -74,19 +74,25 @@ const list = (
     })
     .join(", ");
 
+/** Collapses control characters/newlines from untrusted explorer ABI strings so reports stay single-line. */
+const cleanText = (value: string): string =>
+  value.replace(/[\r\n\t\p{Cc}]+/gu, " ").trim();
+
 /** One line for everything in it: functions, events, errors, the constructor, and what takes plain transfers. */
 function describeAbi(abi: Abi): Set<string> {
   return new Set(
     abi.map((item) =>
-      [
-        item.type,
-        `${"name" in item ? item.name : ""}(${"inputs" in item ? list(item.inputs) : ""})`,
-        "anonymous" in item && item.anonymous && "anonymous",
-        "stateMutability" in item && item.stateMutability,
-        "outputs" in item && `returns (${list(item.outputs)})`,
-      ]
-        .filter(Boolean)
-        .join(" "),
+      cleanText(
+        [
+          item.type,
+          `${"name" in item ? item.name : ""}(${"inputs" in item ? list(item.inputs) : ""})`,
+          "anonymous" in item && item.anonymous && "anonymous",
+          "stateMutability" in item && item.stateMutability,
+          "outputs" in item && `returns (${list(item.outputs)})`,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      ),
     ),
   );
 }

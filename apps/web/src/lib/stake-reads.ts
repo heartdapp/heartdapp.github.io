@@ -1,12 +1,13 @@
 import { contracts, tokenList } from "@heartdapp/contracts";
 import { type Config, getBlock, readContract } from "@wagmi/core";
-import { type Address, getAddress, parseAbi } from "viem";
+import { type Address, getAddress, parseAbi, zeroAddress } from "viem";
 import {
   cacheHsiToken,
   cacheIcosaPayout,
   cacheRewardClaimed,
   getCachedHsiToken,
   getCachedIcosaPayout,
+  invalidateRewardClaimed,
   isRewardClaimedCached,
   loadHexDaily,
   mergeHexDaily,
@@ -156,6 +157,10 @@ const RESOLUTION = 10n ** 18n;
 const READ_CHUNK = 32;
 const MAX_IN_FLIGHT = 3;
 const DAILY_DATA_CHUNK = 500n;
+/** Sanity ceilings protecting against untrusted public RPC count/period/day amplification. */
+const MAX_READ_ITEMS = 2_000;
+const MAX_LOCK_PERIOD = 10_000;
+const MAX_HEX_STORED_DAYS = 65_535;
 
 /** Runs `read` over `items` in bounded chunks with bounded concurrency so large stake ladders stay within RPC limits. */
 export async function mapBatched<Input, Output>(
@@ -163,7 +168,9 @@ export async function mapBatched<Input, Output>(
   read: (item: Input) => Promise<Output>,
   chunkSize = READ_CHUNK,
   maxInFlight = MAX_IN_FLIGHT,
+  signal?: AbortSignal,
 ): Promise<Output[]> {
+  signal?.throwIfAborted();
   if (items.length === 0) return [];
   const chunks: Input[][] = [];
   for (let i = 0; i < items.length; i += chunkSize)
@@ -172,6 +179,7 @@ export async function mapBatched<Input, Output>(
   let next = 0;
   const worker = async () => {
     while (next < chunks.length) {
+      signal?.throwIfAborted();
       const current = next;
       next += 1;
       const chunk = chunks[current];
@@ -181,18 +189,29 @@ export async function mapBatched<Input, Output>(
   await Promise.all(
     Array.from({ length: Math.min(maxInFlight, chunks.length) }, worker),
   );
+  signal?.throwIfAborted();
   return results.flat();
 }
 
 const upTo = <Item>(
   count: bigint,
   read: (index: bigint) => Promise<Item>,
+  signal?: AbortSignal,
 ): Promise<Item[]> => {
+  signal?.throwIfAborted();
+  if (count <= 0n) return Promise.resolve([]);
+  if (count > BigInt(MAX_READ_ITEMS)) {
+    throw new Error(
+      `RPC count ${count} exceeded safety bound ${MAX_READ_ITEMS}`,
+    );
+  }
   const total = Number(count);
-  if (total <= 0) return Promise.resolve([]);
   return mapBatched(
     Array.from({ length: total }, (_, index) => BigInt(index)),
     read,
+    READ_CHUNK,
+    MAX_IN_FLIGHT,
+    signal,
   );
 };
 
@@ -294,7 +313,9 @@ export async function readStakes(
   config: Config,
   chainId: ChainId,
   rawAccount: Address,
+  signal?: AbortSignal,
 ): Promise<AccountStakes> {
+  signal?.throwIfAborted();
   const account = getAddress(rawAccount);
   const hexAddr = tokenAddress(chainId, "HEX");
   const hedronAddr = tokenAddress(chainId, "HDRN");
@@ -420,30 +441,42 @@ export async function readStakes(
             index,
           ),
         ),
-        upTo(asNfts, async (index) => {
-          const tokenId = await readContract(config, {
-            ...hsim,
-            functionName: "tokenOfOwnerByIndex",
-            args: [account, index],
-            ...atBlock,
-          });
-          let address = getCachedHsiToken(
-            config,
-            chainId,
-            tokenId,
-            blockNumber,
-          );
-          if (!address) {
-            address = await readContract(config, {
+        upTo(
+          asNfts,
+          async (index) => {
+            const tokenId = await readContract(config, {
               ...hsim,
-              functionName: "hsiToken",
-              args: [tokenId],
+              functionName: "tokenOfOwnerByIndex",
+              args: [account, index],
               ...atBlock,
             });
-            cacheHsiToken(config, chainId, tokenId, address, blockNumber);
-          }
-          return readHsi(address, index, tokenId);
-        }),
+            let address = getCachedHsiToken(
+              config,
+              chainId,
+              tokenId,
+              blockNumber,
+            );
+            let fromCache = !!address;
+            if (!address) {
+              address = await readContract(config, {
+                ...hsim,
+                functionName: "hsiToken",
+                args: [tokenId],
+                ...atBlock,
+              });
+              fromCache = false;
+            }
+            if (getAddress(address) === zeroAddress) {
+              throw new Error(`Invalid zero HSI contract for token ${tokenId}`);
+            }
+            const stake = await readHsi(address, index, tokenId);
+            if (!fromCache) {
+              cacheHsiToken(config, chainId, tokenId, address, blockNumber);
+            }
+            return stake;
+          },
+          signal,
+        ),
       ]);
       return dedupHsis(hsis.flat());
     };
@@ -645,7 +678,10 @@ export async function readStakes(
             args: [account, BigInt(one), ticker, BigInt(id)],
             ...atBlock,
           });
-          if (amount === 0n) return;
+          if (amount === 0n) {
+            invalidateRewardClaimed(config, claimKey);
+            return;
+          }
           const claimed = await readContract(config, {
             chainId,
             address: payer,
@@ -658,6 +694,7 @@ export async function readStakes(
             cacheRewardClaimed(config, claimKey, blockNumber);
             return;
           }
+          invalidateRewardClaimed(config, claimKey);
           return {
             symbol,
             stakeId: id,
@@ -666,36 +703,54 @@ export async function readStakes(
             amount: Number(amount) / 10 ** decimals,
           };
         },
+        READ_CHUNK,
+        MAX_IN_FLIGHT,
+        signal,
       );
       return rewards.flatMap((one) => one ?? []);
     };
 
     const readLocked = async ({ symbol, pool }: (typeof LOCKS)[number]) => {
       const periods = await poolPeriodsPromise;
-      const period = periods[pool] ?? 0;
+      const rawPeriod = periods[pool] ?? 0;
+      if (
+        !Number.isSafeInteger(rawPeriod) ||
+        rawPeriod < 0 ||
+        rawPeriod > MAX_LOCK_PERIOD
+      ) {
+        throw new Error(`RPC period ${rawPeriod} out of safety bounds`);
+      }
+      const period = rawPeriod;
       const club = lockContract(symbol, chainId);
       // A stake is numbered after the first period it serves. Those are odd, up to the next one.
-      const stakes = await upTo(BigInt((period + 3) >> 1), async (index) => {
-        const id = 2 * Number(index) + 1;
-        const [, amount, , expiryPeriod, exists] = await readContract(config, {
-          chainId,
-          address: club,
-          abi: stakeAbis.diamondHandsClub,
-          functionName: "stakes",
-          args: [account, BigInt(id)],
-          ...atBlock,
-        });
-        if (!exists) return;
-        const stake = {
-          id,
-          symbol,
-          pool,
-          amount,
-          expiryPeriod: Number(expiryPeriod),
-        };
-        const rewards = await readRewards(stake, period);
-        return { stake, rewards };
-      });
+      const stakes = await upTo(
+        BigInt(Math.floor((period + 3) / 2)),
+        async (index) => {
+          const id = 2 * Number(index) + 1;
+          const [, amount, , expiryPeriod, exists] = await readContract(
+            config,
+            {
+              chainId,
+              address: club,
+              abi: stakeAbis.diamondHandsClub,
+              functionName: "stakes",
+              args: [account, BigInt(id)],
+              ...atBlock,
+            },
+          );
+          if (!exists) return;
+          const stake = {
+            id,
+            symbol,
+            pool,
+            amount,
+            expiryPeriod: Math.min(Number(expiryPeriod), MAX_LOCK_PERIOD),
+          };
+          const rewards = await readRewards(stake, period);
+          return { stake, rewards };
+        },
+        signal,
+      );
       return stakes.flatMap((one) => one ?? []);
     };
 
@@ -758,7 +813,9 @@ export async function readStakes(
 export async function readChainStaking(
   config: Config,
   chainId: ChainId,
+  signal?: AbortSignal,
 ): Promise<ChainStaking> {
+  signal?.throwIfAborted();
   const hexAddr = tokenAddress(chainId, "HEX");
 
   return withPinnedBlock(config, chainId, async (blockNumber) => {
@@ -788,6 +845,11 @@ export async function readChainStaking(
         ,
         totalSupply,
       ] = info;
+      if (storedDays < 0n || storedDays > BigInt(MAX_HEX_STORED_DAYS)) {
+        throw new Error(
+          `HEX storedDays ${storedDays} exceeded uint16 safety bound`,
+        );
+      }
       const total = Number(storedDays);
       const cached = loadHexDaily(config, chainId);
       const trusted = trustedHexDays(cached, total);
@@ -814,15 +876,24 @@ export async function readChainStaking(
         const fetched = (
           await mapBatched(
             windows,
-            ([begin, end]) =>
-              readContract(config, {
+            async ([begin, end]) => {
+              const chunk = await readContract(config, {
                 ...hex,
                 functionName: "dailyDataRange",
                 args: [begin, end],
                 ...atBlock,
-              }),
+              });
+              const expected = Number(end - begin);
+              if (chunk.length !== expected) {
+                throw new Error(
+                  `dailyDataRange([${begin}, ${end}]) returned ${chunk.length} days, expected ${expected}`,
+                );
+              }
+              return chunk;
+            },
             1,
             MAX_IN_FLIGHT,
+            signal,
           )
         ).flat();
         days = mergeHexDaily(

@@ -24,6 +24,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/web/src/palette.css",
         "$TURBO_ROOT$/apps/web/src/lib/token-colors.ts",
+        "$TURBO_ROOT$/apps/web/src/lib/frame.ts",
         "$TURBO_ROOT$/apps/web/src/assets/heart.svg"
       ],
       "env": ["SITE_URL", "BASE_PATH"],
@@ -35,6 +36,24 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "@heartdapp/web#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/bunfig.toml",
+        "$TURBO_ROOT$/bun.lock",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/osv-scanner.toml",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/apps/docs/astro.config.ts",
+        "$TURBO_ROOT$/apps/docs/src/**",
+        "$TURBO_ROOT$/packages/*/src/**"
+      ]
+    },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,
@@ -44,8 +63,11 @@
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/**",
+        "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/apps/web/src/palette.css",
-        "$TURBO_ROOT$/apps/web/src/lib/token-colors.ts"
+        "$TURBO_ROOT$/apps/web/src/lib/token-colors.ts",
+        "$TURBO_ROOT$/apps/web/src/lib/frame.ts"
       ]
     },
     "audit:rpc": {

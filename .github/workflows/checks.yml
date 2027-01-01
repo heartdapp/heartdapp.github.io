@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
@@ -57,21 +59,40 @@ jobs:
           for (const root of ["apps/web/dist", "apps/docs/dist"]) {
             const htmls = walk(root);
             if (!htmls.length) throw new Error(`No HTML files found under ${root}`);
-            const missingCsp = [];
+            const badCsp = [];
             const missingFrame = [];
             for (const file of htmls) {
               const html = readFileSync(file, "utf8");
-              if (!/<meta\s[^>]*http-equiv=["']?content-security-policy["']?/i.test(html)) {
-                missingCsp.push(file);
-              }
-              if (!html.includes("app.safe.global")) {
+              const match = html.match(
+                /<meta\s[^>]*http-equiv=["']?content-security-policy["']?[^>]*\bcontent=(?:"([^"]+)"|'([^']+)')/i,
+              );
+              const csp = match?.[1] ?? match?.[2] ?? "";
+              const scriptSrc =
+                csp.match(/(?:^|;)\s*script-src\s+([^;]+)/i)?.[1] ?? "";
+              const connectSrc =
+                csp.match(/(?:^|;)\s*connect-src\s+([^;]+)/i)?.[1] ?? "";
+              const cspOk =
+                csp.includes("default-src 'none'") &&
+                csp.includes("base-uri 'none'") &&
+                csp.includes("form-action 'none'") &&
+                scriptSrc.length > 0 &&
+                !/'unsafe-inline'|'unsafe-eval'|\*|https?:|data:|blob:/i.test(
+                  scriptSrc,
+                ) &&
+                connectSrc.length > 0 &&
+                !/\*|\bhttp:|\bws:|privy\.io/i.test(connectSrc);
+              if (!cspOk) badCsp.push(file);
+              if (
+                !html.includes("https://app.safe.global") ||
+                !html.includes("document.documentElement.innerHTML")
+              ) {
                 missingFrame.push(file);
               }
             }
-            if (missingCsp.length || missingFrame.length) {
+            if (badCsp.length || missingFrame.length) {
               throw new Error(
                 `HTML security check failed in ${root} (${htmls.length} pages): ` +
-                  `missing CSP=[${missingCsp.join(", ")}], ` +
+                  `invalid CSP=[${badCsp.join(", ")}], ` +
                   `missing frame guard=[${missingFrame.join(", ")}]`,
               );
             }
@@ -91,6 +112,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
@@ -115,6 +138,8 @@ jobs:
       OSV_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Install osv-scanner
         run: |
           curl -fsSL --retry 3 -o osv-scanner "https://github.com/google/osv-scanner/releases/download/$OSV_VERSION/osv-scanner_linux_amd64"
@@ -138,6 +163,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
@@ -164,6 +191,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json

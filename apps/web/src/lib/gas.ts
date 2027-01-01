@@ -130,6 +130,11 @@ function fallbackTipFromBaseFee(baseFee: bigint): bigint {
   return share > 1n ? share : 1n;
 }
 
+/** Hard upper bounds so a single compromised public PulseChain RPC cannot inject absurd EIP-1559 fees. */
+export const MAX_PULSECHAIN_BASE_FEE = 500_000_000n * 10n ** 9n; // 0.5 PLS / gas (~1,000x normal mainnet)
+export const MAX_PULSECHAIN_PRIORITY_FEE = 100_000_000n * 10n ** 9n; // 0.1 PLS / gas
+const MAX_TIP_TO_BASE_FEE_RATIO = 2n;
+
 /**
  * Computes resilient EIP-1559 fee parameters for PulseChain from `eth_feeHistory` (bypassing
  * `go-pulse`'s 500 Gwei `eth_maxPriorityFeePerGas` cap and guarding against 10s-block base-fee swings).
@@ -141,7 +146,8 @@ export function computePulsechainFees({
   multiply = (base) => base * BigInt(PULSECHAIN_BASE_FEE_MULTIPLIER),
 }: ComputePulsechainFeesInput): PulsechainFees {
   const recentBaseFees = feeHistory?.baseFeePerGas.slice(-RECENT_BLOCKS) ?? [];
-  const baseFeeAnchor = maxBigInt([latestBaseFee, ...recentBaseFees]);
+  const rawBaseFeeAnchor = maxBigInt([latestBaseFee, ...recentBaseFees]);
+  const baseFeeAnchor = minBigInt(rawBaseFeeAnchor, MAX_PULSECHAIN_BASE_FEE);
 
   let maxPriorityFeePerGas: bigint;
 
@@ -186,6 +192,16 @@ export function computePulsechainFees({
       maxPriorityFeePerGas = bufferPriorityFee(fallbackPriorityFee);
     }
   }
+
+  // Bound priority tips against both base-fee ratio and an absolute ceiling from untrusted RPCs.
+  const ratioCeiling = maxBigInt([
+    1n,
+    baseFeeAnchor * MAX_TIP_TO_BASE_FEE_RATIO,
+  ]);
+  maxPriorityFeePerGas = minBigInt(
+    maxPriorityFeePerGas,
+    minBigInt(ratioCeiling, MAX_PULSECHAIN_PRIORITY_FEE),
+  );
 
   const multipliedBase = multiply(baseFeeAnchor);
   const maxFeePerGas =

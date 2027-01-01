@@ -140,6 +140,13 @@
             "visible": "always"
           },
           {
+            "path": "_token",
+            "label": "Wrapped token",
+            "format": "addressName",
+            "params": { "types": ["token"] },
+            "visible": { "mustMatch": ["0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"] }
+          },
+          {
             "path": "_recipient",
             "label": "Unwrapped by",
             "format": "addressName",
@@ -152,7 +159,8 @@
             "format": "addressName",
             "params": { "types": ["eoa", "wallet", "contract"], "sources": ["local", "ens"] },
             "visible": "always"
-          }
+          },
+          { "path": "_data.[20:]", "label": "Message to receiver", "format": "raw", "visible": { "ifNotIn": ["0x"] } }
         ]
       }
     }

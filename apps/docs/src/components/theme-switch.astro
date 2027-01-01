@@ -42,7 +42,10 @@ const OPTIONS = [
 {/* Before anything is drawn, so the pill doesn't start in the wrong place. */}
 <script is:inline>
   {
-    const theme = localStorage.getItem("starlight-theme") || "auto";
+    let theme = "auto";
+    try {
+      theme = localStorage.getItem("starlight-theme") || "auto";
+    } catch {}
     const { previousElementSibling } = document.currentScript;
     for (const button of previousElementSibling.querySelectorAll("button"))
       button.ariaPressed = String(button.value === theme);
@@ -54,10 +57,20 @@ const OPTIONS = [
   const STORAGE_KEY = "starlight-theme";
   const light = matchMedia("(prefers-color-scheme: light)");
 
+  function readStoredTheme(): string {
+    try {
+      return localStorage.getItem(STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
   function setTheme(theme: string): void {
     document.documentElement.dataset.theme =
       theme === "auto" ? (light.matches ? "light" : "dark") : theme;
-    localStorage.setItem(STORAGE_KEY, theme === "auto" ? "" : theme);
+    try {
+      localStorage.setItem(STORAGE_KEY, theme === "auto" ? "" : theme);
+    } catch {}
     // One is in the header, and one in the phone's menu.
     for (const button of document.querySelectorAll<HTMLButtonElement>(
       "[data-theme-switch] button",
@@ -72,7 +85,7 @@ const OPTIONS = [
     if (button) setTheme(button.value);
   });
   light.addEventListener("change", () => {
-    if (!localStorage.getItem(STORAGE_KEY)) setTheme("auto");
+    if (!readStoredTheme()) setTheme("auto");
   });
 </script>
 

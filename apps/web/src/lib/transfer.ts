@@ -249,7 +249,7 @@ export async function confirmTransaction(
         }
       },
     });
-    return signal ? raceWithAbort(wait, signal) : wait;
+    return signal ? raceWithAbort(Promise.resolve(wait), signal) : wait;
   });
   if (replaced) throw new Error("Transaction replaced");
 }

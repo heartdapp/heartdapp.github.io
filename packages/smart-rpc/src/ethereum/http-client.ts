@@ -55,9 +55,30 @@ export function createHttpConnection(
   const { fetchUrl, baseHeaders } = buildRequestConfig(parsed, options.headers);
   const isBatchable = options.isBatchable ?? isIdempotentMethod;
   const effectivePublicUrl = options.publicUrl ?? defaultPublicUrl(url);
-  const redactionPairs = effectivePublicUrl !== undefined && effectivePublicUrl !== url
-    ? urlRedactionPairs(url, effectivePublicUrl, [[fetchUrl, effectivePublicUrl]])
-    : [];
+  const headerRedactions: Array<readonly [string, string]> = [];
+  for (const [name, value] of Object.entries(baseHeaders)) {
+    if (
+      typeof value === "string" &&
+      value.length >= 6 &&
+      /auth|key|token|secret|pass|cookie/i.test(name)
+    ) {
+      headerRedactions.push([value, "[redacted]"]);
+      const bearer = value.replace(/^(?:Bearer|Basic)\s+/i, "");
+      if (bearer !== value && bearer.length >= 6) {
+        headerRedactions.push([bearer, "[redacted]"]);
+      }
+    }
+  }
+  const urlRedactions =
+    effectivePublicUrl !== undefined && effectivePublicUrl !== url
+      ? urlRedactionPairs(url, effectivePublicUrl, [[fetchUrl, effectivePublicUrl]])
+      : [];
+  const redactionPairs =
+    headerRedactions.length > 0
+      ? [...urlRedactions, ...headerRedactions].sort(
+          ([left], [right]) => right.length - left.length,
+        )
+      : urlRedactions;
   const hint = retryHint();
   const activeBatches = new Set<BatchSlot>();
   let currentBatch: BatchSlot | undefined;

@@ -1,4 +1,11 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -38,6 +45,22 @@ const SYSTEM: Address[] = [
   "0x0000f90827f1c53a10cb7a02335b175320002935",
 ];
 const CACHE = join(tmpdir(), "heartdapp-mock-chains");
+const HEX_KEY_RE = /^0x[0-9a-f]+$/i;
+
+function ensurePrivateCacheDir(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(dir);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(
+      `Unsafe mock-chains cache path (not a real directory): ${dir}`,
+    );
+  }
+  if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+    throw new Error(
+      `Unsafe mock-chains cache directory owned by uid ${stat.uid}: ${dir}`,
+    );
+  }
+}
 const hexAbi = parseAbi([
   "function globalInfo() view returns (uint256[13])",
   "function dailyDataRange(uint256 beginDay, uint256 endDay) view returns (uint256[] list)",
@@ -117,12 +140,22 @@ export async function record(
   if (!server) throw new Error(`No server for chain ${chainId}`);
   const real = createPublicClient({
     chain: server.chain,
-    transport: http(server.url, { retryCount: 6, retryDelay: 400 }),
+    transport: http(server.url, {
+      retryCount: 6,
+      retryDelay: 400,
+      fetchOptions: { redirect: "error" },
+    }),
   });
+  const servedChain = await real.getChainId();
+  if (servedChain !== chainId) {
+    throw new Error(
+      `RPC ${server.url} served chain ${servedChain}, expected ${chainId}`,
+    );
+  }
   const number = blockNumber ?? (await real.getBlockNumber()) - 3n;
   const at = { blockNumber: number } as const;
   const tag = numberToHex(number);
-  mkdirSync(CACHE, { recursive: true });
+  ensurePrivateCacheDir(CACHE);
   const file = join(CACHE, `${chainId}-${number}.json`);
   let cache: Cache;
   try {
@@ -165,16 +198,29 @@ export async function record(
     accounts,
     slots,
     save: () => {
-      const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-      writeFileSync(temp, JSON.stringify(cache));
+      ensurePrivateCacheDir(CACHE);
+      const temp = `${file}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+      writeFileSync(temp, JSON.stringify(cache), { flag: "wx", mode: 0o600 });
       renameSync(temp, file);
     },
     add(more) {
-      Object.assign(codes, more.codes);
-      Object.assign(accounts, more.accounts);
+      for (const [address, code] of Object.entries(more.codes)) {
+        if (HEX_KEY_RE.test(address)) codes[address as Address] = code;
+      }
+      for (const [address, account] of Object.entries(more.accounts)) {
+        if (HEX_KEY_RE.test(address)) accounts[address as Address] = account;
+      }
       for (const [address, read] of Object.entries(more.slots)) {
-        slots[address as Address] ??= {};
-        Object.assign(slots[address as Address] ?? {}, read);
+        if (!HEX_KEY_RE.test(address)) continue;
+        const addr = address as Address;
+        let target = slots[addr];
+        if (!target) {
+          target = Object.create(null) as Record<Hash, Hex>;
+          slots[addr] = target;
+        }
+        for (const [slot, val] of Object.entries(read)) {
+          if (HEX_KEY_RE.test(slot)) target[slot as Hash] = val;
+        }
       }
     },
     source: {

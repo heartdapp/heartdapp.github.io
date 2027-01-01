@@ -73,6 +73,7 @@ export function isReadOnlyRpcMethod(
 }
 
 const guardedProviders = new WeakMap<object, object>();
+const guardedProxySet = new WeakSet<object>();
 
 /** Wraps an EIP-1193 provider so non-read-only RPC methods fail closed while Live is read-only. */
 export function guardReadOnlyProvider<T>(
@@ -80,6 +81,7 @@ export function guardReadOnlyProvider<T>(
   isAllowed: () => boolean,
 ): T {
   if (!provider || typeof provider !== "object") return provider;
+  if (guardedProxySet.has(provider)) return provider;
   const cached = guardedProviders.get(provider);
   if (cached) return cached as T;
 
@@ -153,6 +155,7 @@ export function guardReadOnlyProvider<T>(
     },
   });
   guardedProviders.set(provider, proxy);
+  guardedProxySet.add(proxy);
   return proxy as T;
 }
 

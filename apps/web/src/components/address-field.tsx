@@ -41,7 +41,7 @@ export function AddressField({
   label: string;
   field: RefObject<HTMLTextAreaElement | null>;
   text: string;
-  onText: (text: string) => void;
+  onText: (text: string, chainId?: 1 | 369) => void;
   /** Called when an EIP-681 payment URI specifies a supported `@chainId`. */
   onChainId?: (chainId: 1 | 369) => void;
   onScan: () => void;
@@ -62,7 +62,7 @@ export function AddressField({
         const target = parsePaymentTarget(clipboard);
         const pasted = cleanPastedAddress(clipboard);
         if (pasted) {
-          onText(pasted);
+          onText(pasted, target?.chainId);
           if (target?.chainId) onChainId?.(target.chainId);
         }
       },
@@ -118,6 +118,7 @@ export function AddressField({
             onText(
               // Spaces stay, because typing one is what accepts a text replacement.
               parsed?.address ?? target.value.replace(/[\r\n\t]/g, ""),
+              parsed?.chainId,
             );
             if (parsed?.chainId) onChainId?.(parsed.chainId);
           }}

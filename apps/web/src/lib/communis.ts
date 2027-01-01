@@ -1,6 +1,10 @@
 import { type Config, readContract } from "@wagmi/core";
 import { type Address, getAddress, parseAbi } from "viem";
-import { cacheCommunisPaid, getCachedCommunisPaid } from "./history-cache";
+import {
+  cacheCommunisPaid,
+  getCachedCommunisPaid,
+  invalidateCommunisPaid,
+} from "./history-cache";
 import { mapBatched, stakeAbis, tokenAddress } from "./stake-reads";
 import type { CommunisStake, HexStake, Stake } from "./stakes";
 import type { ChainId } from "./transfer";
@@ -188,7 +192,9 @@ export async function readCommunisMints(
   chainId: ChainId,
   stakes: Stake[],
   wallet: CommunisStake,
+  signal?: AbortSignal,
 ): Promise<Map<string, CommunisMint>> {
+  signal?.throwIfAborted();
   const native = stakes.flatMap((stake) =>
     stake.kind === "hex" &&
     stake.raw.shares >= MIN_SHARES &&
@@ -216,40 +222,48 @@ export async function readCommunisMints(
       functionName: "addressRestakeEndDebt",
       args: [account],
     }),
-    mapBatched(native, async ({ key, raw }) => {
-      try {
-        const id = BigInt(raw.id);
-        const readPaid = async (kind: "start" | "end") => {
-          const cached = getCachedCommunisPaid(config, chainId, id, kind);
-          if (cached !== undefined) return cached;
-          const amount =
-            (await readContract(config, {
-              ...com,
-              functionName:
-                kind === "start"
-                  ? "stakeIdStartBonusPayout"
-                  : "stakeIdEndBonusPayout",
-              args: [id],
-            })) ?? 0n;
-          if (amount > 0n) cacheCommunisPaid(config, chainId, id, kind, amount);
-          return amount;
-        };
-        const [start, end] = await Promise.all([
-          readPaid("start"),
-          raw.stakedDays >= MIN_END_DAYS ? readPaid("end") : 0n,
-        ]);
-        return {
-          status: "fulfilled" as const,
-          value: {
-            key,
-            stake: raw,
-            paid: { start, end },
-          },
-        };
-      } catch (reason) {
-        return { status: "rejected" as const, reason };
-      }
-    }),
+    mapBatched(
+      native,
+      async ({ key, raw }) => {
+        try {
+          const id = BigInt(raw.id);
+          const readPaid = async (kind: "start" | "end") => {
+            const cached = getCachedCommunisPaid(config, chainId, id, kind);
+            if (cached !== undefined) return cached;
+            const amount =
+              (await readContract(config, {
+                ...com,
+                functionName:
+                  kind === "start"
+                    ? "stakeIdStartBonusPayout"
+                    : "stakeIdEndBonusPayout",
+                args: [id],
+              })) ?? 0n;
+            if (amount > 0n)
+              cacheCommunisPaid(config, chainId, id, kind, amount);
+            else invalidateCommunisPaid(config, chainId, id, kind);
+            return amount;
+          };
+          const [start, end] = await Promise.all([
+            readPaid("start"),
+            raw.stakedDays >= MIN_END_DAYS ? readPaid("end") : 0n,
+          ]);
+          return {
+            status: "fulfilled" as const,
+            value: {
+              key,
+              stake: raw,
+              paid: { start, end },
+            },
+          };
+        } catch (reason) {
+          return { status: "rejected" as const, reason };
+        }
+      },
+      undefined,
+      undefined,
+      signal,
+    ),
   ]);
   const fulfilled = settled.flatMap((item) =>
     item.status === "fulfilled" ? [item.value] : [],

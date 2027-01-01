@@ -17,12 +17,48 @@ const number = (value) => value.toLocaleString("en-US");
 const count = (value, one, many = `${one}s`) =>
   `${number(value)} ${value === 1 ? one : many}`;
 const sum = (list, of) => list.reduce((total, item) => total + of(item), 0);
+const ADVISORY_HOSTS = new Set([
+  "github.com",
+  "advisories.npmjs.com",
+  "npmjs.com",
+  "www.npmjs.com",
+  "nvd.nist.gov",
+  "cve.org",
+  "www.cve.org",
+  "osv.dev",
+  "deps.dev",
+]);
+const safeAdvisoryUrl = (value) => {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || /[\s()<>|]/.test(trimmed)) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username ||
+      parsed.password ||
+      !ADVISORY_HOSTS.has(parsed.hostname.toLowerCase())
+    ) {
+      return undefined;
+    }
+    return parsed.href.replace(/[()]/g, encodeURIComponent);
+  } catch {
+    return undefined;
+  }
+};
+const safeWarning = (value) =>
+  String(value)
+    .replaceAll("%", "%25")
+    .replaceAll("\r", "%0D")
+    .replaceAll("\n", "%0A");
 const text = (value) =>
   String(value)
     .replace(/\s+/g, " ")
     .replace(/[\\`*_[\]|~]/g, "\\$&")
     .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;");
+    .replaceAll("<", "&lt;")
+    .replace(/\b(https?):\/\//gi, "$1&#58;//");
 const table = (head, rows) =>
   [head, head.map(() => "---"), ...rows]
     .map((cells) => `| ${cells.join(" | ")} |`)
@@ -198,12 +234,15 @@ function dependencies() {
       ? [
           table(
             ["Package", "Severity", "Vulnerability", "Versions"],
-            found.map(({ name, severity, title, url, vulnerable_versions }) => [
-              text(name),
-              text(severity),
-              `[${text(title)}](${url})`,
-              text(vulnerable_versions),
-            ]),
+            found.map(({ name, severity, title, url, vulnerable_versions }) => {
+              const href = safeAdvisoryUrl(url);
+              return [
+                text(name),
+                text(severity),
+                href ? `[${text(title)}](${href})` : text(title),
+                text(vulnerable_versions),
+              ];
+            }),
           ),
         ]
       : [],
@@ -225,7 +264,7 @@ function osv() {
     })),
   );
   const link = (name, version) =>
-    `[${version}](https://deps.dev/npm/${encodeURIComponent(name)}/${version})`;
+    `[${text(version)}](https://deps.dev/npm/${encodeURIComponent(String(name))}/${encodeURIComponent(String(version))})`;
   return {
     message: count(found.length, "vulnerability", "vulnerabilities"),
     color: found.length ? "red" : "brightgreen",
@@ -238,8 +277,8 @@ function osv() {
               found.map(({ name, version, severity, id, title }) => [
                 text(name),
                 link(name, version),
-                severity || "none",
-                `[${id}](https://osv.dev/vulnerability/${id}) ${text(title ?? "")}`,
+                text(severity || "none"),
+                `[${text(id)}](https://osv.dev/vulnerability/${encodeURIComponent(String(id))}) ${text(title ?? "")}`,
               ]),
             ),
           ]
@@ -407,7 +446,9 @@ const rows = reports.map(([file, title, jobName, make]) => {
   try {
     report = make(conclusion);
   } catch (error) {
-    console.log(`::warning::No result for ${title}: ${error.message}`);
+    console.log(
+      `::warning::No result for ${safeWarning(title)}: ${safeWarning(error.message)}`,
+    );
     report = {
       message: "no result",
       color: "red",

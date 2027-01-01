@@ -192,7 +192,7 @@ export function AssetScreens({
 
   return (
     <DrawerScreens screens={screens} titleOf={titleOf}>
-      {(screen) => {
+      {(screen, active) => {
         switch (screen) {
           case "asset":
             return (
@@ -331,8 +331,13 @@ export function AssetScreens({
           case "scan":
             return (
               <ScanPanel
-                onScan={(scanned) => {
-                  setDraft((current) => ({ ...current, recipient: scanned }));
+                active={active}
+                onScan={(scanned, chainId) => {
+                  setDraft((current) => ({
+                    ...current,
+                    recipient: scanned,
+                    targetChain: chainId,
+                  }));
                   back();
                 }}
               />

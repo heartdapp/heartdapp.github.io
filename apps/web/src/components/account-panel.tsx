@@ -3,6 +3,7 @@ import { type Address as AddressType, formatUnits } from "viem";
 import {
   useBalance,
   useChains,
+  useConfig,
   useConnection,
   useDisconnect,
   useEnsName,
@@ -10,8 +11,10 @@ import {
 } from "wagmi";
 import { mainnet } from "wagmi/chains";
 import { useTranslate } from "../i18n";
+import { clearSentForAccount } from "../lib/bridge-query";
 import { isDeclined } from "../lib/declined";
 import { COMPACT_FORMAT, DOLLARS_FORMAT, numberLocale } from "../lib/format";
+import { clearWalletHistory } from "../lib/history-cache";
 import { useNativePrice } from "../lib/portfolio-query";
 import { denomination, language, mode } from "../lib/settings";
 import { useCopy } from "../lib/use-copy";
@@ -104,6 +107,7 @@ export function AccountPanel({
   onDisconnect: () => void;
 }) {
   const t = useTranslate();
+  const config = useConfig();
   const demo = mode.use() === "demo";
   const [copied, copy] = useCopy();
   const chains = useChains();
@@ -175,6 +179,10 @@ export function AccountPanel({
           resetSwitch();
           void disconnectAsync()
             .then(() => {
+              if (!demo) {
+                clearWalletHistory(address, config);
+                clearSentForAccount(address);
+              }
               onDisconnect();
             })
             .catch(() => {

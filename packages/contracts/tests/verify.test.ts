@@ -422,6 +422,50 @@ describe("proxy storage-slot verification (M92)", () => {
     ]);
   });
 
+  it("flags multi-slot proxy shadowing when unused EIP-1967 slot 0 holds benign impl and OZ-legacy slot 1 holds evil impl", async () => {
+    const eip1967Slot = IMPLEMENTATION_SLOTS[0];
+    const ozSlot = IMPLEMENTATION_SLOTS[1];
+    const client = {
+      getStorageAt: async ({ slot }: { address: Address; slot: Hex }) => {
+        if (slot === eip1967Slot) {
+          return `0x${usdc.implementation?.slice(2).padStart(64, "0")}` as Hex;
+        }
+        if (slot === ozSlot) {
+          return `0x${evilImpl.slice(2).padStart(64, "0")}` as Hex;
+        }
+        return "0x0" as Hex;
+      },
+      readContract: async () =>
+        "0x0000000000000000000000000000000000000000" as Address,
+    };
+    const resolved = await resolveProxyImplementation(
+      client,
+      usdc,
+      usdc.implementation,
+    );
+    expect(
+      resolved.issues.some((i) =>
+        /multiple proxy implementation slots disagree/.test(i),
+      ),
+    ).toBe(true);
+  });
+
+  it("discovers undeclared backdoor selectors in resumed dispatcher branches located after an earlier handler body", () => {
+    // Bytecode layout:
+    //   0x00: PUSH4 a9059cbb EQ PUSH1 0x10 JUMPI   (declared transfer -> handler at 0x10)
+    //   0x09: PUSH4 b0000000 GT PUSH1 0x12 JUMPI   (binary-search branch -> resumed dispatcher at 0x12)
+    //   0x10: JUMPDEST STOP                         (handler body for transfer)
+    //   0x12: JUMPDEST PUSH4 deadbeef EQ PUSH1 0x1e JUMPI STOP (resumed dispatcher with undeclared 0xdeadbeef)
+    //   0x1e: JUMPDEST STOP
+    const code =
+      "0x63a9059cbb1460105763b0000000116012575b005b63deadbeef14601e57005b00" as Hex;
+    const abi = parseAbi([
+      "function transfer(address to, uint256 value) payable returns (bool)",
+    ]);
+    const problems = compareBytecode({ unverified: true }, abi, code);
+    expect(problems.some((p) => p.includes("0xdeadbeef"))).toBe(true);
+  });
+
   it("detects undeclared proxies and undeclared pool fees", async () => {
     const eip1967Slot = IMPLEMENTATION_SLOTS[0];
     const hex = contracts.find((c) => c.chainId === 1 && c.name === "HEX");

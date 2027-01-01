@@ -250,6 +250,7 @@ export function parseSourcify(response: SourcifyResponse): VerifiedSource {
 async function fetchOk(url: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(url, {
     ...init,
+    redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -287,6 +288,7 @@ async function etherscan(address: Address): Promise<VerifiedSource> {
 async function sourcify(address: Address): Promise<VerifiedSource> {
   const url = `https://sourcify.dev/server/v2/contract/1/${address}?fields=abi,compilation`;
   const response = await fetch(url, {
+    redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   // Sourcify answers 404 with `match: null` for a contract it has not verified.

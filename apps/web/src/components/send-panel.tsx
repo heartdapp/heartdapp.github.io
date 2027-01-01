@@ -265,7 +265,8 @@ export function SendPanel({
     (one) => crossing && one.chainId === plan.to && one.symbol === arrives,
   );
 
-  const targetChain = parsePaymentTarget(draft.recipient)?.chainId;
+  const targetChain =
+    draft.targetChain ?? parsePaymentTarget(draft.recipient)?.chainId;
   const recipientError =
     lookup.problem ??
     (targetChain !== undefined && targetChain !== plan.to

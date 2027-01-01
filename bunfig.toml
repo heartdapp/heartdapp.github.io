@@ -1,0 +1,4 @@
+# Supply-chain lockdown: disable npm lifecycle scripts (preinstall/install/postinstall)
+# on local installs to match CI (`bun install --frozen-lockfile --ignore-scripts`).
+[install]
+ignoreScripts = true

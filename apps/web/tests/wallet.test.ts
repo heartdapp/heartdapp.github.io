@@ -410,6 +410,7 @@ function findWalletGuardViolations(path: string, code: string): string[] {
   const mockRpcAllowed = new Set([
     "mock/bridge.ts",
     "mock/chain.ts",
+    "mock/chain-worker.mjs",
     "mock/config.ts",
     "mock/worker.ts",
   ]);
@@ -450,23 +451,31 @@ function findWalletGuardViolations(path: string, code: string): string[] {
     if (!allowedGetProvider) violations.push("getProvider call");
   }
 
-  // Block direct window.ethereum / globalThis.ethereum access everywhere.
-  if (/\b(window|globalThis)\s*(\?\.|\.|\[["'`])ethereum\b/.test(code)) {
-    violations.push("direct window.ethereum access");
+  // Block direct window.ethereum / globalThis.ethereum / self.ethereum / EIP-6963 announce access everywhere.
+  if (
+    /\b(window|globalThis|self)\s*(\?\.|\.|\[["'`])ethereum\b/.test(code) ||
+    /eip6963:announceProvider/.test(code)
+  ) {
+    violations.push("direct ethereum / EIP-6963 provider access");
   }
 
   return violations;
 }
 
 it("is the only way to the wallet", () => {
-  const src = new URL("../src/", import.meta.url);
-  const around = readdirSync(src, { recursive: true, encoding: "utf8" })
-    .filter((path) => /\.(tsx?|astro)$/.test(path))
-    .flatMap((path) => {
-      const code = readFileSync(new URL(path, src), "utf8");
-      const found = findWalletGuardViolations(path, code);
-      return found.length ? [`${path}: ${found.join(", ")}`] : [];
-    });
+  const roots = [
+    { prefix: "", url: new URL("../src/", import.meta.url) },
+    { prefix: "docs/", url: new URL("../../docs/src/", import.meta.url) },
+  ];
+  const around = roots.flatMap(({ prefix, url }) =>
+    readdirSync(url, { recursive: true, encoding: "utf8" })
+      .filter((path) => /\.(tsx?|mjs|cjs|js|astro)$/.test(path))
+      .flatMap((path) => {
+        const code = readFileSync(new URL(path, url), "utf8");
+        const found = findWalletGuardViolations(`${prefix}${path}`, code);
+        return found.length ? [`${prefix}${path}: ${found.join(", ")}`] : [];
+      }),
+  );
   expect(around).toEqual([]);
 });
 
@@ -511,6 +520,18 @@ it("catches static-guard bypass patterns across .ts, .astro, and mock/", () => {
     findWalletGuardViolations(
       "mock/evil.ts",
       'import { writeContract } from "@wagmi/core";',
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "lib/evil.mjs",
+      "self.ethereum.request({ method: 'eth_accounts' });",
+    ),
+  ).not.toEqual([]);
+  expect(
+    findWalletGuardViolations(
+      "docs/evil.astro",
+      'window.addEventListener("eip6963:announceProvider", handler);',
     ),
   ).not.toEqual([]);
 });

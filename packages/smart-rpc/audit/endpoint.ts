@@ -370,7 +370,10 @@ export class Endpoint {
   }
 
   #checkHost(host: string, what: string): void {
-    const normalized = host.toLowerCase().replace(/\.+$/, "");
+    const normalized = host
+      .toLowerCase()
+      .replace(/[.,;:!?\]})*'"]+$/, "")
+      .replace(/\.+$/, "");
     if (!normalized) return;
     const labels = normalized.split(".");
     for (let index = 0; index < labels.length - 1; index += 1) {
@@ -414,7 +417,8 @@ export class Endpoint {
       this.flag("a response contains a script");
     if (hasDisallowedControl(value))
       this.flag("a response contains terminal control codes");
-    for (const [link] of value.matchAll(/https?:\/\/[^\s"'\\<>)]+/gi)) {
+    for (const [rawLink] of value.matchAll(/https?:\/\/[^\s"'\\<>)]+/gi)) {
+      const link = rawLink.replace(/[.,;:!?\]})*'^|]+$/, "");
       if (URL.canParse(link))
         this.#checkHost(new URL(link).hostname, "a link it returned");
     }

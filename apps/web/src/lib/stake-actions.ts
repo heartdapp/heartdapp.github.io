@@ -980,6 +980,7 @@ export async function sendAction(
       account,
       { chainId, spender: wanted.address, ...wanted.takes },
       onStep,
+      signal,
     );
   }
   signal?.throwIfAborted();

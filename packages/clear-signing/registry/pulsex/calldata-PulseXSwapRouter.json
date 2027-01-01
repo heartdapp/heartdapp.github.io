@@ -17,7 +17,7 @@
         "intent": "Swap",
         "fields": [
           { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
-          { "path": "data.[]", "label": "Step", "format": "calldata", "params": { "calleePath": "@.to" }, "visible": "always" },
+          { "path": "data.[]", "label": "Step", "format": "calldata", "params": { "calleePath": "@.to", "amount": 0 }, "visible": "always" },
           { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" }, "visible": "always" }
         ]
       },
@@ -25,6 +25,7 @@
         "$id": "swapExactTokensForTokensV1",
         "intent": "Swap",
         "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
           {
             "path": "amountIn",
             "label": "Amount to Send",
@@ -52,6 +53,7 @@
         "$id": "swapExactTokensForTokensV2",
         "intent": "Swap",
         "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
           {
             "path": "amountIn",
             "label": "Amount to Send",
@@ -80,6 +82,7 @@
         "intent": "Unwrap to PLS",
         "interpolatedIntent": "Unwrap at least {amountMinimum}, and send it to {recipient}",
         "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
           {
             "path": "amountMinimum",
             "label": "Minimum to Receive",
@@ -96,12 +99,19 @@
           }
         ]
       },
-      "refundETH()": { "$id": "refundETH", "intent": "Return unused PLS", "fields": [] },
+      "refundETH()": {
+        "$id": "refundETH",
+        "intent": "Return unused PLS",
+        "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } }
+        ]
+      },
       "sweepToken(address token, uint256 amountMinimum, address recipient)": {
         "$id": "sweepToken",
         "intent": "Return unused tokens",
         "interpolatedIntent": "Return at least {amountMinimum}, and send it to {recipient}",
         "fields": [
+          { "path": "@.value", "label": "PLS to Send", "format": "amount", "visible": { "ifNotIn": [0] } },
           {
             "path": "amountMinimum",
             "label": "Minimum to Receive",
