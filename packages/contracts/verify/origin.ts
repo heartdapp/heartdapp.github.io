@@ -66,8 +66,8 @@ export class LinksDisagreementError extends Error {
 }
 
 /**
- * Canonical root `type: "contract"` spenders/infrastructure not referenced by any token contract on-chain.
- * All other `type: "contract"` entries (bridges, AMBs, fee managers, HSI impls, TEAM distributor,
+ * Canonical root `type: "contract"` spenders/infrastructure not referenced by any public getter/bytecode on-chain.
+ * All other `type: "contract"` entries (bridges, AMBs, fee managers, PulseChain HSI impl twin, TEAM distributor,
  * PulseChain DHCs, all 8 Reward Buckets, all 8 unverified Reward Distributors) MUST be confirmed
  * dynamically via on-chain links or pre-fork identical-codeHash twins.
  */
@@ -79,6 +79,12 @@ export const PINNED_CONTRACTS: Readonly<
     codeHash:
       "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891",
     by: "pinned canonical Multicall3",
+  },
+  // Hedron HEXStakeInstance EIP-1167 implementation (private slot 0x0f in HEXStakeInstanceManager; PulseChain twin confirmed by identical codeHash)
+  "1_0x64de999ce2fcbcf4f37ab16341de78ddf8722ad2": {
+    codeHash:
+      "0xeca79c396becff1109101261d9d697e5ce49d5b1616dc262b832edae2370a5c8",
+    by: "pinned Hedron HEXStakeInstance implementation",
   },
   // Maximus Diamond Hands Clubs on Ethereum (PulseChain twins + all 8 Reward Buckets & 8 unverified Reward Distributors follow via on-chain links)
   "1_0x992678ad242230dd795107fee8b572e27083002a": {
