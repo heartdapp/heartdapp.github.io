@@ -663,7 +663,7 @@ export async function tryEverything(
   };
 
   if (part === "swaps") {
-    for (const lab of Object.values(labs)) await trySwaps(lab);
+    await Promise.all(Object.values(labs).map(trySwaps));
   } else if (part === "bridge") {
     say(`The bridge: ${BRIDGE_ROUTES.length} ways across`);
     for (const route of BRIDGE_ROUTES) await tryRoute(route);

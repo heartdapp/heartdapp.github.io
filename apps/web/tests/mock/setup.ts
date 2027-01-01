@@ -29,15 +29,23 @@ export async function openCopies() {
     const empty: Record<Address, Hash[]> = read(
       `../../mock-chains/empty-${chainId}.json`,
     );
+    const emptySets: Partial<Record<Address, Set<Hash>>> = {};
+    for (const [address, slots] of Object.entries(empty) as [Address, Hash[]][])
+      emptySets[address] = new Set(slots);
     return openLab(
       chainId,
-      savedSource(saved, (address, slot) => {
-        if (!slot || !empty[address]?.includes(slot))
-          missing.push([chainId, address, slot].join(" "));
-      }),
+      savedSource(
+        saved,
+        (address, slot) => {
+          if (!slot || !emptySets[address]?.has(slot))
+            missing.push([chainId, address, slot].join(" "));
+        },
+        empty,
+      ),
     );
   };
-  const labs = { 1: await open(1), 369: await open(369) };
+  const [ethereum, pulsechain] = await Promise.all([open(1), open(369)]);
+  const labs = { 1: ethereum, 369: pulsechain };
   const listen =
     (chainId: ChainId): Lab["chain"]["request"] =>
     (request) => {

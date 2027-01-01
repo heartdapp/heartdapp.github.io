@@ -5,7 +5,7 @@ import { DEMO_ACCOUNT } from "../lib/demo";
 import { createQueryClient } from "../lib/query-client";
 import type { ChainId } from "../lib/transfer";
 import { createMockConfig, type MockRequest } from "./config";
-import type { Answer, Question } from "./worker";
+import type { Answer, FromWorker, Question } from "./worker";
 
 /** About as long as it takes to read a request and approve it. */
 const APPROVAL_MS = 900;
@@ -19,60 +19,87 @@ export interface MockNetwork {
   close(): void;
 }
 
+interface ChainWorkerSlot {
+  worker?: Worker;
+  failures: number;
+  nextRetryAt: number;
+  waiting: Map<number, (answer: Answer) => void>;
+}
+
 /** The mock chains as a network of their own, with the demo wallet connected. */
 export function createMockNetwork(): MockNetwork {
-  let worker: Worker | undefined;
+  const slots: Record<ChainId, ChainWorkerSlot> = {
+    1: { failures: 0, nextRetryAt: 0, waiting: new Map() },
+    369: { failures: 0, nextRetryAt: 0, waiting: new Map() },
+  };
   let lastId = 0;
   let closed = false;
-  let failures = 0;
-  let nextRetryAt = 0;
-  const waiting = new Map<number, (answer: Answer) => void>();
 
-  const rejectAll = (message: string) => {
-    for (const [id, tell] of waiting)
+  const rejectSlot = (slot: ChainWorkerSlot, message: string) => {
+    for (const [id, tell] of slot.waiting)
       tell({ id, error: { code: -32603, message } });
-    waiting.clear();
+    slot.waiting.clear();
   };
 
-  const recordFailure = () => {
-    failures += 1;
+  const recordFailure = (slot: ChainWorkerSlot) => {
+    slot.failures += 1;
     const delay = Math.min(
-      BASE_BACKOFF_MS * 2 ** (failures - 1),
+      BASE_BACKOFF_MS * 2 ** (slot.failures - 1),
       MAX_BACKOFF_MS,
     );
-    nextRetryAt = Date.now() + delay;
+    slot.nextRetryAt = Date.now() + delay;
   };
 
-  function startWorker() {
+  function startWorker(chainId: ChainId) {
+    const slot = slots[chainId];
     let started: Worker;
     try {
       started = new Worker(new URL("./worker.ts", import.meta.url), {
         type: "module",
       });
     } catch (error) {
-      recordFailure();
+      recordFailure(slot);
       throw error;
     }
-    started.onmessage = ({ data }: MessageEvent<Answer>) => {
-      failures = 0;
-      nextRetryAt = 0;
-      waiting.get(data.id)?.(data);
-      waiting.delete(data.id);
+    started.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+      if ("type" in data) {
+        if (closed) return;
+        try {
+          const target = ensureWorker(369);
+          target?.postMessage(data);
+        } catch (error) {
+          console.error("Failed to relay bridge carry", error);
+        }
+        return;
+      }
+      slot.failures = 0;
+      slot.nextRetryAt = 0;
+      slot.waiting.get(data.id)?.(data);
+      slot.waiting.delete(data.id);
     };
     started.onmessageerror = () => {
-      rejectAll("Mock chain message could not be read");
+      rejectSlot(slot, "Mock chain message could not be read");
     };
     // It couldn't be loaded or crashed. Terminate it and back off before respawning.
     started.onerror = () => {
-      if (worker === started) worker = undefined;
+      if (slot.worker === started) slot.worker = undefined;
       started.terminate();
-      recordFailure();
-      rejectAll("No mock chains");
+      recordFailure(slot);
+      rejectSlot(slot, "No mock chains");
     };
     return started;
   }
 
-  /** Asks one of the mock chains, which start with the first question. */
+  function ensureWorker(chainId: ChainId): Worker | undefined {
+    const slot = slots[chainId];
+    if (slot.worker) return slot.worker;
+    if (slot.failures >= MAX_RESPAWNS || Date.now() < slot.nextRetryAt)
+      return undefined;
+    slot.worker = startWorker(chainId);
+    return slot.worker;
+  }
+
+  /** Asks one of the mock chains, which start lazily on the first question for that chain. */
   const askChain =
     (chainId: ChainId): MockRequest =>
     async (request) => {
@@ -83,25 +110,24 @@ export function createMockNetwork(): MockNetwork {
           url: "",
         });
       }
+      const worker = ensureWorker(chainId);
       if (!worker) {
-        if (failures >= MAX_RESPAWNS || Date.now() < nextRetryAt) {
-          throw new RpcRequestError({
-            body: { ...request },
-            error: { code: -32603, message: "No mock chains" },
-            url: "",
-          });
-        }
-        worker = startWorker();
+        throw new RpcRequestError({
+          body: { ...request },
+          error: { code: -32603, message: "No mock chains" },
+          url: "",
+        });
       }
+      const slot = slots[chainId];
       lastId += 1;
       const question: Question = { id: lastId, chainId, request };
       const answered = new Promise<Answer>((tell) => {
-        waiting.set(question.id, tell);
+        slot.waiting.set(question.id, tell);
       });
       try {
         worker.postMessage(question);
       } catch (error) {
-        waiting.delete(question.id);
+        slot.waiting.delete(question.id);
         throw error;
       }
       const { result, error } = await answered;
@@ -112,9 +138,11 @@ export function createMockNetwork(): MockNetwork {
 
   const close = () => {
     closed = true;
-    worker?.terminate();
-    worker = undefined;
-    rejectAll("Mock chains closed");
+    for (const slot of [slots[1], slots[369]]) {
+      slot.worker?.terminate();
+      slot.worker = undefined;
+      rejectSlot(slot, "Mock chains closed");
+    }
   };
 
   const config = createMockConfig(

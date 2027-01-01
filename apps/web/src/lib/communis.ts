@@ -188,7 +188,13 @@ export async function readCommunisMints(
   stakes: Stake[],
   wallet: CommunisStake,
 ): Promise<Map<string, CommunisMint>> {
-  const native = stakes.flatMap((stake) => (stake.kind === "hex" ? stake : []));
+  const native = stakes.flatMap((stake) =>
+    stake.kind === "hex" &&
+    stake.raw.shares >= MIN_SHARES &&
+    stake.raw.stakedDays >= MIN_START_DAYS
+      ? stake
+      : [],
+  );
   if (native.length === 0) return new Map();
   const account = getAddress(rawAccount);
   const com = {
@@ -211,16 +217,21 @@ export async function readCommunisMints(
     }),
     mapBatched(native, async ({ key, raw }) => {
       try {
-        const [start, end] = await Promise.all(
-          (["stakeIdStartBonusPayout", "stakeIdEndBonusPayout"] as const).map(
-            (functionName) =>
-              readContract(config, {
+        const id = BigInt(raw.id);
+        const [start, end] = await Promise.all([
+          readContract(config, {
+            ...com,
+            functionName: "stakeIdStartBonusPayout",
+            args: [id],
+          }),
+          raw.stakedDays >= MIN_END_DAYS
+            ? readContract(config, {
                 ...com,
-                functionName,
-                args: [BigInt(raw.id)],
-              }),
-          ),
-        );
+                functionName: "stakeIdEndBonusPayout",
+                args: [id],
+              })
+            : 0n,
+        ]);
         return {
           status: "fulfilled" as const,
           value: {
