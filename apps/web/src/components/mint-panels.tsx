@@ -78,9 +78,12 @@ function ActionList({
         error={error}
         done={t(pressed.done)}
         onDone={() => {
-          setPressed(undefined);
-          reset();
-          onDone?.();
+          if (onDone) {
+            onDone();
+          } else {
+            setPressed(undefined);
+            reset();
+          }
         }}
       >
         <span className="sent-detail">{tokens(pressed.amount)}</span>

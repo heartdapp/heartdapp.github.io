@@ -1,4 +1,4 @@
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useTranslate } from "../i18n";
 import type { ChainStaking, Stake } from "../lib/stakes";
@@ -44,6 +44,7 @@ export function AssetList({
 }) {
   const t = useTranslate();
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   const [chosen, setChosen] = useState<Holding>();
   const row = useRef<HTMLButtonElement>(null);
   const shown =
@@ -102,6 +103,7 @@ export function AssetList({
             priceOf={priceOf}
             connected={connected}
             own={own}
+            onClose={close}
           />
         )}
         {shown && !shown.staked && (
@@ -112,6 +114,7 @@ export function AssetList({
             accounts={wallets.map(({ account }) => account)}
             connected={connected}
             own={own}
+            onClose={close}
           />
         )}
       </FloatingDrawer>
